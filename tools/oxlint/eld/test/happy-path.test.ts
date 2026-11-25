@@ -1,0 +1,182 @@
+import { describe, expect, it } from "@effect/vitest"
+import { fixtureRepo, lintRepo } from "./fixtureRepo.ts"
+
+const lint = (root: string): ReadonlyMap<string, ReadonlyArray<string>> =>
+  new Map(
+    Array.from(lintRepo(root), ([path, diagnostics]) => [
+      path,
+      // Unused-directive diagnostics carry no code.
+      diagnostics.flatMap(({ code, message }) => code === undefined ? [message] : code.startsWith("eld(") ? [code] : [])
+    ])
+  )
+
+const source = {
+  "packages/core/src/Route/Route.ts": `
+export const SENTINEL_MODEL = "eld/auto"
+export const SESSION_HEADER = "x-session-id"
+export const isSentinel = (model: string): boolean => model === SENTINEL_MODEL
+`,
+  "packages/inference/src/Upstream/Upstream.ts": `
+export interface Implementation {
+  readonly baseUrl: string
+}
+export const UPSTREAMS = ["openrouter"] as const
+export const implementations: Readonly<Record<string, Implementation>> = {
+  openrouter: { baseUrl: "https://upstream.example" }
+}
+`
+}
+
+const imports = `import { Route } from "@eld/core"
+import { Upstream } from "@eld/inference"
+import { expect, it } from "@effect/vitest"
+`
+
+const fixed = {
+  "packages/core/test/Route/Input.test.ts": `${imports}
+it("routes the sentinel", () => {
+  expect(Route.isRouted(Route.resolve({ model: Route.SENTINEL_MODEL }))).toBe(true)
+})
+`,
+  "packages/core/test/Route/Dummy.test.ts": `${imports}
+it("passes any other model through", () => {
+  expect(Route.isRouted(Route.resolve({ model: "test/dummy-model" }))).toBe(false)
+})
+`,
+  "packages/core/test/Route/Behaviour.test.ts": `${imports}
+it("lists only sentinels", () => {
+  expect(Route.models.data.length).toBeGreaterThan(0)
+  expect(Route.models.data.every((model) => Route.isSentinel(model.id))).toBe(true)
+})
+`,
+  "packages/core/test/Route/Wire.test.ts": `${imports}
+it("never echoes the client's session", () => {
+  // oxlint-disable-next-line eld/no-restated-constant -- wire contract: clients read the x-session-id response header
+  expect(Route.responseHeaders(explicit)).not.toHaveProperty("x-session-id")
+})
+`,
+  "packages/inference/test/Upstream/Upstream.test.ts": `${imports}
+it("has an implementation for every upstream", () => {
+  expect(Object.keys(Upstream.implementations).toSorted()).toEqual([...Upstream.UPSTREAMS].toSorted())
+})
+`,
+  "packages/inference/src/Upstream/OpenRouter.ts": `import { Config, Context, Effect, Layer } from "effect"
+import type { Implementation } from "./Upstream.ts"
+
+export class OpenRouter extends Context.Service<OpenRouter, Implementation>()("OpenRouter") {}
+
+export const layer = Layer.effect(
+  OpenRouter,
+  Effect.gen(function*() {
+    const baseUrl = yield* Config.string("OPENROUTER_BASE_URL")
+    return { baseUrl }
+  })
+)
+`,
+  "packages/core/src/Trace/Call.ts": `import { Wire } from "@eld/core"
+import type { ModelCall } from "./ModelCall.ts"
+
+export const callOf = (model: string, node: number | undefined): ModelCall => Wire.compact<ModelCall>({ model, node })
+`,
+  "packages/core/src/Model/Model.ts": `import { Schema } from "effect"
+import * as Ids from "../Ids.ts"
+
+export const Model = Schema.Struct({ modelId: Ids.ModelId })
+`,
+  "packages/core/src/Taskset/Taskset.ts": `import { Effect, Schema } from "effect"
+import { SqlClient, SqlSchema } from "effect/sql"
+
+const Row = Schema.Struct({ name: Schema.String })
+
+export const list = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+  const find = SqlSchema.findAll({ Request: Schema.Void, Result: Row, execute: () => sql\`SELECT name FROM tasksets\` })
+  return yield* find().pipe(Effect.catchTag("SchemaError", Effect.die))
+})
+`,
+  "packages/daemon/src/BlueBubbles/Client.ts": `import { Effect, Schedule } from "effect"
+import { HttpClient } from "effect/http"
+
+export const make = Effect.map(
+  HttpClient.HttpClient,
+  (client) =>
+    client.pipe(
+      HttpClient.filterStatusOk,
+      HttpClient.timeout("10 seconds"),
+      HttpClient.retryTransient({ times: 2, schedule: Schedule.exponential("200 millis") })
+    )
+)
+`
+}
+
+const flagged = (contents: string, ...expected: ReadonlyArray<string>) => ({ contents, expected })
+
+const wrong = {
+  "packages/core/test/Route/RestatedInput.test.ts": flagged(
+    `${imports}expect(Route.isRouted(Route.resolve({ model: "eld/auto" }))).toBe(true)\n`,
+    "eld(no-restated-constant)"
+  ),
+  "packages/core/test/Route/RestatedExpectation.test.ts": flagged(
+    `${imports}expect(Route.resolve(request).model).toBe("eld/auto")\n`,
+    "eld(no-restated-constant)"
+  ),
+  "packages/core/test/Route/Circular.test.ts": flagged(
+    `${imports}expect(Route.resolve(request).model).toBe(Route.SENTINEL_MODEL)\n`,
+    "eld(no-constant-in-expectation)"
+  ),
+  "packages/core/test/Route/Pin.test.ts": flagged(
+    `${imports}expect(Route.SENTINEL_MODEL).toBe("eld/auto")\n`,
+    "eld(no-constant-pin)",
+    "eld(no-restated-constant)"
+  ),
+  "packages/core/test/Route/UnreasonedDisable.test.ts": flagged(
+    `${imports}// oxlint-disable-next-line eld/no-restated-constant\nexpect(Route.resolve(request).model).toBe("eld/auto")\n`,
+    "eld(require-wire-contract-reason)"
+  ),
+  "packages/core/test/Route/UnusedDisable.test.ts": flagged(
+    `${imports}// oxlint-disable-next-line eld/no-restated-constant -- wire contract: clients send it\nexpect(Route.resolve(request).model).toBe("test/dummy-model")\n`,
+    "Unused oxlint-disable directive (no problems were reported)."
+  ),
+  "packages/inference/test/Upstream/Snapshot.test.ts": flagged(
+    `${imports}expect(Object.keys(Upstream.implementations)).toEqual(["openrouter"])\n`,
+    "eld(no-registry-snapshot)"
+  ),
+  "packages/inference/src/Upstream/StructLambda.ts": flagged(
+    `import { Struct } from "effect"\nexport const build = Struct.lambda((config) => config)\n`,
+    "eld(no-struct-lambda)"
+  ),
+  "packages/core/src/Trace/Mutable.ts": flagged(
+    `import type { Types } from "effect"\nexport const call: Types.Mutable<ModelCall> = { model }\n`,
+    "eld(no-types-mutable)"
+  ),
+  "packages/core/src/Model/PlainId.ts": flagged(
+    `import { Schema } from "effect"\nexport const Model = Schema.Struct({ modelId: Schema.String })\n`,
+    "eld(prefer-branded-id)"
+  ),
+  "packages/core/src/Taskset/HandDecoded.ts": flagged(
+    `import { Effect, Schema } from "effect"\nexport const list = sql\`SELECT name FROM tasksets\`.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(Row))))\n`,
+    "eld(prefer-sql-schema)"
+  ),
+  "packages/daemon/src/BlueBubbles/Within.ts": flagged(
+    `import { Effect } from "effect"\nimport { HttpClient } from "effect/http"\nexport const client = HttpClient.HttpClient\nexport const within = (call: Effect.Effect<string>) => call.pipe(Effect.retry({ times: 2 }))\n`,
+    "eld(prefer-http-client-retry)"
+  )
+}
+
+describe("eld rules together", () => {
+  const diagnostics = lint(
+    fixtureRepo({
+      ...source,
+      ...fixed,
+      ...Object.fromEntries(Object.entries(wrong).map(([path, { contents }]) => [path, contents]))
+    })
+  )
+
+  it.each(Object.keys({ ...source, ...fixed }))("report nothing on a recommended fix: %s", (path) => {
+    expect(diagnostics.get(path) ?? []).toEqual([])
+  })
+
+  it.each(Object.entries(wrong))("report what each rule flags: %s", (path, { expected }) => {
+    expect(diagnostics.get(path)?.toSorted()).toEqual(expected)
+  })
+})

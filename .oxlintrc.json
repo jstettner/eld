@@ -1,0 +1,92 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "jsPlugins": [
+    { "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" },
+    { "name": "anti-slop-effect", "specifier": "./tools/oxlint/anti-slop/effect/index.ts" },
+    { "name": "eld", "specifier": "./tools/oxlint/eld/index.ts" }
+  ],
+  "options": {
+    "reportUnusedDisableDirectives": "error"
+  },
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "rules": {
+    "no-console": "error",
+    "no-underscore-dangle": ["warn", { "allow": ["_tag"] }],
+    "oxc/no-accumulating-spread": "error",
+    "anti-slop/no-array-filter-map": "error",
+    "anti-slop/no-reduce-accumulator-copy": "error",
+    "anti-slop/no-chained-type-assertions": "error",
+    "anti-slop/no-conditional-empty-object-spread": "error",
+    "anti-slop/no-known-value-widening": "error",
+    "anti-slop/no-module-mocking": "error",
+    "anti-slop/no-object-parameters": "error",
+    "anti-slop/no-reflect-apply": "error",
+    "anti-slop/no-reflect-get": "error",
+    "anti-slop/no-runtime-typeof": "error",
+    "anti-slop/no-shape-in-symbol-names": "error",
+    "anti-slop/no-unknown-parameters": "off",
+    "anti-slop/no-unknown-returns": "error",
+    "anti-slop/no-unknown-type-aliases": "error",
+    "anti-slop/no-unsafe-dictionary-type": "error",
+    "anti-slop/no-widen-then-assert": "error",
+    "anti-slop/require-readable-spacing": "error",
+    "anti-slop/require-safety-comment-for-type-assertion": "error",
+    "anti-slop-effect/no-manual-effect-error-tag": "error",
+    "anti-slop-effect/no-manual-tag-comparison": "error",
+    "anti-slop-effect/no-manual-tagged-construction": "error",
+    "anti-slop-effect/no-service-constructor-imports": "error",
+    "anti-slop-effect/prefer-effect-match": "error",
+    "eld/no-restated-constant": "error",
+    "eld/no-constant-pin": "error",
+    "eld/no-constant-in-expectation": "error",
+    "eld/no-registry-snapshot": "error",
+    "eld/no-struct-lambda": "error",
+    "eld/no-types-mutable": "error",
+    "eld/no-unknown-parameters": "error",
+    "eld/no-provide-request": "error",
+    "eld/no-tag-keyed-handlers": "error",
+    "eld/prefer-branded-id": "error",
+    "eld/prefer-http-client-retry": "error",
+    "eld/prefer-sql-schema": "error",
+    "eld/require-wire-contract-reason": "error",
+    "no-restricted-properties": [
+      "error",
+      {
+        "object": "HttpServerResponse",
+        "property": "jsonUnsafe",
+        "message": "Encode the body with its schema: HttpServerResponse.schemaJson(Schema)(body, { status })."
+      },
+      {
+        "object": "HttpBody",
+        "property": "jsonUnsafe",
+        "message": "Encode the body with its schema: HttpBody.jsonSchema(Schema)(body)."
+      }
+    ]
+  },
+  "ignorePatterns": [
+    "reference/**",
+    "**/node_modules/**",
+    "**/.tsbuild/**",
+    "**/dist/**",
+    ".claude/**",
+    ".agents/**",
+    "tools/oxlint/anti-slop/**"
+  ],
+  "overrides": [
+    {
+      "files": ["scripts/**", "**/test/**"],
+      "rules": {
+        "no-console": "off"
+      }
+    },
+    {
+      "files": ["**/test/**"],
+      "rules": {
+        "no-restricted-properties": "off"
+      }
+    }
+  ]
+}

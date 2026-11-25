@@ -1,0 +1,10 @@
+{
+  "reference/effect": {
+    "url": "https://github.com/Effect-TS/effect.git",
+    "ref": "effect@{catalog:effect}"
+  },
+  "reference/pi": {
+    "url": "https://github.com/earendil-works/pi.git",
+    "ref": "v1.6.0"
+  }
+}

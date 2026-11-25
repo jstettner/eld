@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "include": [],
+  "compilerOptions": {
+    "incremental": true,
+    "composite": true,
+    "emitDeclarationOnly": true,
+    "outDir": "${configDir}/.tsbuild",
+    "rootDir": "${configDir}",
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "module": "NodeNext",
+    "moduleDetection": "force",
+    "verbatimModuleSyntax": true,
+    "allowJs": false,
+    "rewriteRelativeImportExtensions": true,
+    "erasableSyntaxOnly": true,
+    "resolveJsonModule": true,
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "noErrorTruncation": true,
+    "types": [],
+    "plugins": [{
+      "name": "@effect/language-service",
+      "namespaceImportPackages": ["effect", "@effect/*"],
+      "effectFn": ["span", "inferred-span"],
+      "diagnosticSeverity": {
+        "unstableApiUsage": "off",
+        "effectFnOpportunity": "warning",
+        "leakingRequirements": "warning",
+        "runEffectInsideEffect": "warning",
+        "catchUnfailableEffect": "warning",
+        "schemaSyncInEffect": "warning",
+        "schemaClassMissingBrand": "off"
+      }
+    }]
+  }
+}

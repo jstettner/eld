@@ -1,0 +1,21 @@
+{
+  "name": "@eld/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Platform-free primitives: schemas, pure decisions, SQL functions over SqlClient, service interfaces.",
+  "sideEffects": false,
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts",
+    "./index": null
+  },
+  "dependencies": {
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -1,0 +1,53 @@
+import { describe, expect, it } from "@effect/vitest"
+import { Time, Trigger } from "@eld/core"
+
+const at = (iso: string): Time.EpochMillis => Time.EpochMillis.make(Date.parse(iso))
+
+const nightly = Trigger.Trigger.cases.Cron.make({
+  expression: Trigger.Expression.make("0 3 * * *"),
+  zone: Trigger.Zone.make("America/New_York")
+})
+
+const every = (minutes: number): Trigger.Trigger =>
+  Trigger.Trigger.cases.Every.make({ minutes: Time.Minutes.make(minutes) })
+
+describe("Trigger", () => {
+  it("refuses an expression Cron can't parse", () => {
+    expect(() => Trigger.Expression.make("every night")).toThrow()
+  })
+
+  it("refuses a zone that isn't one", () => {
+    expect(() => Trigger.Zone.make("Mars/Olympus")).toThrow()
+  })
+
+  it("refuses an interval that never fires", () => {
+    expect(() => every(0)).toThrow()
+  })
+
+  it("fires a cron in its own zone", () => {
+    expect(Trigger.nextAfter(nightly, at("2026-11-25T12:00:00Z"))).toBe(at("2026-11-26T08:00:00Z"))
+  })
+
+  it("fires strictly after the given instant", () => {
+    expect(Trigger.nextAfter(nightly, at("2026-11-26T08:00:00Z"))).toBe(at("2026-11-27T08:00:00Z"))
+  })
+
+  it("waits until the next fire", () => {
+    expect(Trigger.plan(every(30), at("2026-11-25T12:00:00Z"), at("2026-11-25T12:10:00Z"))).toEqual(
+      Trigger.Plan.cases.Wait.make({ until: at("2026-11-25T12:30:00Z") })
+    )
+  })
+
+  it("runs once a fire has passed", () => {
+    expect(Trigger.plan(every(30), at("2026-11-25T12:00:00Z"), at("2026-11-25T12:30:00Z"))._tag).toBe("Run")
+  })
+
+  it("collapses fires missed while asleep into one run", () => {
+    const woke = at("2026-11-25T20:00:00Z")
+
+    expect(Trigger.plan(every(30), at("2026-11-25T12:00:00Z"), woke)._tag).toBe("Run")
+    expect(Trigger.plan(every(30), woke, woke)).toEqual(
+      Trigger.Plan.cases.Wait.make({ until: at("2026-11-25T20:30:00Z") })
+    )
+  })
+})
