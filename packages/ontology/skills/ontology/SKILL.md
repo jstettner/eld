@@ -69,7 +69,8 @@ Partner at Northwind Ventures; runs office hours for [[Acme]].
   - `Status:` is `open`, `waiting on <who or what>`, or `done`. Find task state with `rg "^Status:" tasks/`.
   - `Due:` is `YYYY-MM-DD`, or an ISO-8601 timestamp with an offset when a time is known. Never invent a clock time for a date-only deadline.
   - `Remind:` is an ISO-8601 timestamp with an offset. A blank field means no known value.
-    When eld's reminders extension is loaded, a `Remind:` time wakes the jobs listening for `ontology/remind`: set it to when checking in would actually help, and clear or move it once that moment has passed.
+    To remind the person about something, put a `Remind:` time on its task, creating the task if there isn't one. eld texts them at that time; don't look for another way. Set it to when checking in would actually help, and clear or move it once that moment has passed.
+    To list upcoming reminders, soonest first: `rg --no-heading -o '^Remind: (\S+)' -r '$1' tasks/ | awk -F'\\.md:' '{print $2"\t"$1".md"}' | sort`.
 - Meetings add an `Attendees:` line linking people notes. Dated prep, notes, and follow-ups live on the meeting; the company note stays company-shaped and links to it.
 - Prose above the Log is current understanding: short, updated freely as state changes.
 
