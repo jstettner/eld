@@ -8,15 +8,17 @@ import * as Environment from "./Environment.ts"
 
 const SECTION = "eld"
 
+const CLOCK = "eld-clock"
+
 const personal = (zone: Option.Option<Trigger.Zone>) =>
   Option.match(Option.flatMap(zone, DateTime.zoneMakeNamed), {
     onNone: () => Effect.sync(DateTime.zoneMakeLocal),
     onSome: Effect.succeed
   })
 
-const current = (run: Environment.Run, home: Directory, zone: Option.Option<Trigger.Zone>, index: Skill.Index) =>
+const clock = (zone: Option.Option<Trigger.Zone>) =>
   Effect.all([DateTime.now, personal(zone)]).pipe(
-    Effect.map(([now, named]) => Environment.describe(run, DateTime.setZone(now, named), home, index))
+    Effect.map(([now, named]) => Environment.clock(DateTime.setZone(now, named)))
   )
 
 export const extension = (
@@ -29,9 +31,11 @@ export const extension = (
   hidden: true,
   factory: (pi) => {
     const runtime = Extension.runtime(pi, Layer.empty)
+    const section = Environment.describe(run, home, index)
 
     pi.on("before_agent_start", (event) => {
-      event.systemPromptOptions.sections[SECTION] = runtime.runSync(current(run, home, zone, index))
+      event.systemPromptOptions.sections[SECTION] = section
+      event.systemPromptOptions.sections[CLOCK] = runtime.runSync(clock(zone))
     })
   }
 })

@@ -36,13 +36,17 @@ const situation = (run: Run): ReadonlyArray<string> =>
     ]
   })
 
-export const describe = (run: Run, now: DateTime.Zoned, home: Directory, index: Skill.Index): Section =>
+export const clock = (now: DateTime.Zoned): Section =>
+  Section.make(
+    `It's ${DateTime.format(now, { dateStyle: "full", timeStyle: "short", locale: "en-US" })} (${
+      DateTime.zoneToString(now.zone)
+    }).`
+  )
+
+export const describe = (run: Run, home: Directory, index: Skill.Index): Section =>
   Section.make(
     [
       "You're running in eld, which keeps a person's agents running on their own.",
-      `It's ${DateTime.format(now, { dateStyle: "full", timeStyle: "short", locale: "en-US" })} (${
-        DateTime.zoneToString(now.zone)
-      }).`,
       ...situation(run),
       `eld keeps its files in ${home}: jobs/, sessions/ and runs/. Search there or in a folder you know, never / or the whole home directory.`,
       `${home}/eld.json and ${home}/jobs/ are the person's configuration: change them only when they ask.`,

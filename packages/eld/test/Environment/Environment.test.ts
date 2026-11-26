@@ -54,12 +54,12 @@ const sectionFrom = (zone: Option.Option<Trigger.Zone>) =>
       for (const handler of handlers) await handler({ systemPromptOptions: { sections } })
     })
 
-    return sections["eld"] ?? ""
+    return sections
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 
 describe("Environment", () => {
   it("tells the model the time in the person's zone", () => {
-    const section = Environment.describe(interactive, now, home, index)
+    const section = Environment.clock(now)
 
     expect(section).toContain("November 26, 2026")
     expect(section).toContain("8:41 AM")
@@ -67,14 +67,14 @@ describe("Environment", () => {
   })
 
   it("names the job, and says no one is watching it", () => {
-    const section = Environment.describe(job, now, home, index)
+    const section = Environment.describe(job, home, index)
 
     expect(section).toContain("morning-brief")
     expect(section).toMatch(unattended)
   })
 
   it("names who a chat is with and where its reply goes, with the listener's channel line", () => {
-    const section = Environment.describe(chat("Replies are texts."), now, home, index)
+    const section = Environment.describe(chat("Replies are texts."), home, index)
 
     expect(section).toContain("+15551234567")
     expect(section).toContain("bluebubbles")
@@ -83,15 +83,15 @@ describe("Environment", () => {
   })
 
   it("leaves out a channel line the listener doesn't give", () => {
-    expect(Environment.describe(chat(), now, home, index)).not.toContain("undefined")
+    expect(Environment.describe(chat(), home, index)).not.toContain("undefined")
   })
 
   it("doesn't call the interactive terminal unattended", () => {
-    expect(Environment.describe(interactive, now, home, index)).not.toMatch(unattended)
+    expect(Environment.describe(interactive, home, index)).not.toMatch(unattended)
   })
 
   it("keeps the model away from the secrets file, wherever eld's home is", () => {
-    expect(Environment.describe(job, now, Directory.make("/srv/eld-home"), index)).toContain(
+    expect(Environment.describe(job, Directory.make("/srv/eld-home"), index)).toContain(
       "Never read /srv/eld-home/secrets.json"
     )
   })
@@ -99,21 +99,28 @@ describe("Environment", () => {
   it("points the model at eld's home, whichever it is", () => {
     const elsewhere = Directory.make("/srv/eld-home")
 
-    expect(Environment.describe(job, now, elsewhere, index)).toContain("/srv/eld-home/eld.json")
+    expect(Environment.describe(job, elsewhere, index)).toContain("/srv/eld-home/eld.json")
   })
 
   it.effect("puts the section into the system prompt of every run", () =>
     Effect.gen(function*() {
-      expect(yield* sectionFrom(Option.none())).toContain("morning-brief")
+      expect((yield* sectionFrom(Option.none()))["eld"]).toContain("morning-brief")
     }))
 
   it.effect("tells the time in the person's zone from eld.json", () =>
     Effect.gen(function*() {
-      expect(yield* sectionFrom(Option.some(Trigger.Zone.make("Asia/Tokyo")))).toContain("Asia/Tokyo")
+      expect((yield* sectionFrom(Option.some(Trigger.Zone.make("Asia/Tokyo"))))["eld-clock"]).toContain("Asia/Tokyo")
+    }))
+
+  it.effect("keeps the time out of the eld section, so the section stays the same from turn to turn", () =>
+    Effect.gen(function*() {
+      const sections = yield* sectionFrom(Option.some(Trigger.Zone.make("Asia/Tokyo")))
+
+      expect(sections["eld"]).not.toContain("Asia/Tokyo")
     }))
 
   it("always carries the eld skill's index, and says where its references are", () => {
-    const section = Environment.describe(interactive, now, home, index)
+    const section = Environment.describe(interactive, home, index)
 
     expect(section).toContain(index)
     expect(section).toContain(Skill.directory)

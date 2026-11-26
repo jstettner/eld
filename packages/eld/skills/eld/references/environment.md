@@ -1,8 +1,8 @@
 # What eld tells you every turn
 
-eld adds a section tagged `eld` to your system prompt, rebuilt each turn:
+eld adds two sections to your system prompt. `eld-clock`, updated each turn, has the date, time and time zone
+(`eld.json`'s `zone`, or the machine's). `eld`, the same all session, has:
 
-- the date, time and time zone (`eld.json`'s `zone`, or the machine's);
 - what kind of run this is: the terminal (the person is here), a job (no one is watching, your final message is only
   logged), or a chat (your final message is all the person sees), with the listener's channel line;
 - for jobs and chats: nothing interrupts a command, so avoid ones that can hang and pass `timeout` on long ones;
