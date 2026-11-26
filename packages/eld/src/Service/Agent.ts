@@ -4,7 +4,6 @@ import { Directory, File } from "../Paths.ts"
 export const LABEL = "eld"
 
 export const Launch = Schema.Struct({
-  node: File,
   bin: File,
   cwd: Directory,
   log: File,
@@ -29,7 +28,7 @@ export const plist = (launch: Launch): string =>
     key("Label"),
     string(LABEL),
     key("ProgramArguments"),
-    `<array>${[launch.node, launch.bin, "start"].map(string).join("")}</array>`,
+    `<array>${["/usr/bin/env", "node", launch.bin, "start"].map(string).join("")}</array>`,
     key("EnvironmentVariables"),
     `<dict>${Object.entries(launch.environment).map(([name, value]) => key(name) + string(value)).join("")}</dict>`,
     key("WorkingDirectory"),

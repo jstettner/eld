@@ -76,7 +76,6 @@ export const install = Effect.fn("Launchd.install")(function*() {
   const searchPath = yield* Config.String("PATH").pipe(Config.withDefault("/usr/bin:/bin:/usr/sbin:/sbin"))
 
   const launch: Agent.Launch = {
-    node: File.make(process.execPath),
     bin: File.make(fileURLToPath(new URL("../bin.ts", import.meta.url))),
     cwd: home.cwd,
     log: File.make(path.join(home.root, "eld.log")),

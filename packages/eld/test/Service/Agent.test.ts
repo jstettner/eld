@@ -11,7 +11,6 @@ const asLaunchdReads = (plist: string) =>
   read(execFileSync("plutil", ["-convert", "json", "-o", "-", "-"], { input: plist, encoding: "utf8" }))
 
 const launch = Schema.decodeSync(Agent.Launch)({
-  node: "/opt/homebrew/bin/node",
   bin: "/opt/eld & co/packages/eld/src/bin.ts",
   cwd: "/Users/eld",
   log: "/Users/eld/.eld/eld.log",
@@ -21,8 +20,8 @@ const launch = Schema.decodeSync(Agent.Launch)({
 describe.skipIf(process.platform !== "darwin")("Agent.plist", () => {
   const service = asLaunchdReads(Agent.plist(launch))
 
-  it("runs `eld start` with the node and bin it was installed with", () => {
-    expect(service["ProgramArguments"]).toEqual([launch.node, launch.bin, "start"])
+  it("runs `eld start` with whichever node its PATH finds, so a node upgrade doesn't break it", () => {
+    expect(service["ProgramArguments"]).toEqual(["/usr/bin/env", "node", launch.bin, "start"])
   })
 
   it("passes the environment eld was installed with", () => {
