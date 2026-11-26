@@ -1,6 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { NodeServices } from "@effect/platform-node"
-import { Effect, Layer, ManagedRuntime, Result, Schema } from "effect"
+import { Effect, Layer, Result, Schema } from "effect"
+import { Extension } from "eld"
 import { Home } from "eld/Home"
 import { Type } from "typebox"
 import * as Memory from "./Memory.ts"
@@ -8,8 +9,6 @@ import * as MemoryFiles from "./MemoryFiles.ts"
 import * as Wire from "./Wire.ts"
 
 const services = Home.layer.pipe(Layer.provideMerge(NodeServices.layer))
-
-const runtime = ManagedRuntime.make(services)
 
 const snapshot = Effect.all({ memory: MemoryFiles.read("memory"), user: MemoryFiles.read("user") }).pipe(
   Effect.map(({ memory, user }) => Memory.section(memory, user))
@@ -27,7 +26,7 @@ const DESCRIPTION = [
 ].join("\n\n")
 
 export default function(pi: ExtensionAPI) {
-  pi.on("session_shutdown", () => runtime.dispose())
+  const runtime = Extension.runtime(pi, services)
 
   let section = ""
 

@@ -1,7 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { NodeServices } from "@effect/platform-node"
-import { Layer, ManagedRuntime, Option, Schema } from "effect"
-import { Settings } from "eld"
+import { Layer, Option, Schema } from "effect"
+import { Extension, Settings } from "eld"
 import { Home } from "eld/Home"
 import { Directory } from "eld/Paths"
 import { realpathSync } from "node:fs"
@@ -11,8 +11,6 @@ import * as Dream from "./Dream.ts"
 import * as Guard from "./Guard.ts"
 
 const services = Home.layer.pipe(Layer.provideMerge(NodeServices.layer))
-
-const runtime = ManagedRuntime.make(services)
 
 const real = (path: string): string => {
   try {
@@ -29,7 +27,7 @@ const ToolPath = Schema.String.pipe(Schema.brand("ToolPath"))
 const decodePath = Schema.decodeUnknownOption(Schema.Struct({ path: ToolPath }))
 
 export default function(pi: ExtensionAPI) {
-  pi.on("session_shutdown", () => runtime.dispose())
+  const runtime = Extension.runtime(pi, services)
 
   let current: Option.Option<Dream.Run> = Option.none()
   let skills: ReadonlyArray<Directory> = []

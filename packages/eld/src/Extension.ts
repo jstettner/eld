@@ -1,5 +1,6 @@
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import type { NodeServices } from "@effect/platform-node"
-import { Effect, type Option, Predicate, Schema, type Scope } from "effect"
+import { Effect, type Layer, ManagedRuntime, type Option, Predicate, Schema, type Scope } from "effect"
 import type { HttpClient } from "effect/http"
 import type * as FileError from "./FileError.ts"
 import type { Home } from "./Home.ts"
@@ -101,4 +102,12 @@ export const make = <C, I>(spec: {
     send: (raw, notes, to, text) =>
       Effect.flatMap(configOf(raw), (config) => spec.send(config, notes, to, text).pipe(Effect.mapError(failed)))
   }
+}
+
+export const runtime = <R, E>(pi: ExtensionAPI, layer: Layer.Layer<R, E>) => {
+  const managed = ManagedRuntime.make(layer)
+
+  pi.on("session_shutdown", () => managed.dispose())
+
+  return managed
 }
