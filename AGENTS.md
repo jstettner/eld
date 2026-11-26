@@ -77,7 +77,7 @@ annotation, or an error message we keep. It lives only in pi's session files.
 ## Commits
 
 Conventional commits, scoped by package (`feat(eld): …`, `fix(bluebubbles): …`, `chore(lint): …`). The subject says
-what the change does, in the imperative, lowercase.
+what the change does, in the imperative, lowercase. A commit message is that one line: no body.
 
 ## Reference source (`reference/`)
 
