@@ -3,6 +3,7 @@ import { noConstantInExpectationRule } from "./rules/no-constant-in-expectation.
 import { noConstantPinRule } from "./rules/no-constant-pin.ts"
 import { noRegistrySnapshotRule } from "./rules/no-registry-snapshot.ts"
 import { noRestatedConstantRule } from "./rules/no-restated-constant.ts"
+import { noRunOutsideEntryRule } from "./rules/no-run-outside-entry.ts"
 import { noStructLambdaRule } from "./rules/no-struct-lambda.ts"
 import { noTagKeyedHandlersRule } from "./rules/no-tag-keyed-handlers.ts"
 import { noTypesMutableRule } from "./rules/no-types-mutable.ts"
@@ -18,6 +19,7 @@ export default eslintCompatPlugin({
     "no-constant-pin": noConstantPinRule,
     "no-registry-snapshot": noRegistrySnapshotRule,
     "no-restated-constant": noRestatedConstantRule,
+    "no-run-outside-entry": noRunOutsideEntryRule,
     "no-struct-lambda": noStructLambdaRule,
     "no-tag-keyed-handlers": noTagKeyedHandlersRule,
     "no-types-mutable": noTypesMutableRule,

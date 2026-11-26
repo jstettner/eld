@@ -44,6 +44,7 @@
     "eld/no-constant-in-expectation": "error",
     "eld/no-registry-snapshot": "error",
     "eld/no-struct-lambda": "error",
+    "eld/no-run-outside-entry": "error",
     "eld/no-types-mutable": "error",
     "eld/no-unknown-parameters": "error",
     "eld/no-tag-keyed-handlers": "error",

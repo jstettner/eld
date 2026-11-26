@@ -95,12 +95,24 @@ export const make = Effect.map(
       HttpClient.retryTransient({ times: 2, schedule: Schedule.exponential("200 millis") })
     )
 )
+`,
+  "packages/memory/src/extension.ts": `import { ManagedRuntime } from "effect"
+import { services } from "./Layers.ts"
+import { snapshot } from "./Memory.ts"
+
+const runtime = ManagedRuntime.make(services)
+
+export const load = () => runtime.runPromise(snapshot)
 `
 }
 
 const flagged = (contents: string, ...expected: ReadonlyArray<string>) => ({ contents, expected })
 
 const wrong = {
+  "packages/memory/src/Bridge.ts": flagged(
+    `import { Effect } from "effect"\nexport const run = (effect: Effect.Effect<string>) => Effect.runPromise(effect)\n`,
+    "eld(no-run-outside-entry)"
+  ),
   "packages/core/test/Route/RestatedInput.test.ts": flagged(
     `${imports}expect(Route.isRouted(Route.resolve({ model: "eld/auto" }))).toBe(true)\n`,
     "eld(no-restated-constant)"
