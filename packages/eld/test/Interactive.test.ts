@@ -1,4 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
+import { Schema } from "effect"
+import { Settings } from "eld"
 import * as Interactive from "eld/Interactive"
 
 describe("Interactive.args", () => {
@@ -17,6 +19,30 @@ describe("Interactive.args", () => {
       "/eld/skills/ontology",
       "--skill",
       "/eld/skills/dream",
+      "--session-dir",
+      "/eld/sessions/main",
+      "--continue"
+    ])
+  })
+
+  it("passes the session's model, thinking and tools to pi", () => {
+    const session = Schema.decodeSync(Settings.Resolved)({
+      extensions: [],
+      skills: [],
+      model: "openai-codex/gpt-6.2-astra",
+      thinking: "high",
+      tools: ["read", "grep"]
+    })
+
+    expect(Interactive.args(session, "/eld/sessions/main")).toEqual([
+      "--no-extensions",
+      "--no-skills",
+      "--model",
+      "openai-codex/gpt-6.2-astra",
+      "--thinking",
+      "high",
+      "--tools",
+      "read,grep",
       "--session-dir",
       "/eld/sessions/main",
       "--continue"

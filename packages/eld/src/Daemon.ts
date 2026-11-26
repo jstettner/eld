@@ -10,17 +10,17 @@ import * as Time from "./Time.ts"
 
 interface Runnable {
   readonly job: Job.Job
-  readonly resources: Settings.Resources
+  readonly session: Settings.Session
 }
 
 const now = Clock.currentTimeMillis.pipe(Effect.map(Time.EpochMillis.make))
 
-const run = Effect.fn("Daemon.run")(function*({ job, resources }: Runnable) {
+const run = Effect.fn("Daemon.run")(function*({ job, session }: Runnable) {
   const pi = yield* Pi
 
   yield* Effect.logInfo("job started")
 
-  const [took] = yield* Effect.timed(pi.run(job, resources))
+  const [took] = yield* Effect.timed(pi.run(job, session))
 
   yield* Effect.logInfo("job finished").pipe(Effect.annotateLogs({ took: Duration.format(took) }))
 }, (effect, { job }) =>
@@ -38,8 +38,8 @@ export const runnable = Effect.fn("Daemon.runnable")(function*() {
   const settings = yield* SettingsFile.read()
 
   const each = yield* Effect.forEach(jobs, (job) =>
-    Result.match(Settings.resourcesFor(settings, job), {
-      onSuccess: (resources) => Effect.succeed([{ job, resources }]),
+    Result.match(Settings.sessionFor(settings, job), {
+      onSuccess: (session) => Effect.succeed([{ job, session }]),
       onFailure: (reason) => skip(job, reason)
     }))
 

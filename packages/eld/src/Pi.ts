@@ -1,11 +1,13 @@
 import {
   type AgentSession,
   createAgentSession,
+  type CreateAgentSessionOptions,
   DefaultResourceLoader,
   getAgentDir,
+  ModelRuntime,
   SessionManager
 } from "@earendil-works/pi-coding-agent"
-import { Context, Effect, Layer, Path, Record, Schema } from "effect"
+import { Context, Effect, Layer, Option, Path, Record, Schema } from "effect"
 import { Home } from "./Home.ts"
 import type * as Job from "./Job/Job.ts"
 import * as Settings from "./Settings/Settings.ts"
@@ -34,6 +36,12 @@ class NotLoaded extends Schema.TaggedError<NotLoaded>()("NotLoaded", {
   }
 }
 
+class UnknownModel extends Schema.TaggedError<UnknownModel>()("UnknownModel", { model: Settings.ModelName }) {
+  override get message(): string {
+    return `pi has no model ${this.model} for this account; check eld.json and the account's login`
+  }
+}
+
 class ReplyFailed extends Schema.TaggedError<ReplyFailed>()("ReplyFailed", {}) {
   override get message(): string {
     return "the model's reply ended in an error"
@@ -41,7 +49,7 @@ class ReplyFailed extends Schema.TaggedError<ReplyFailed>()("ReplyFailed", {}) {
 }
 
 export class RunError extends Schema.TaggedError<RunError>()("RunError", {
-  reason: Schema.Union([PiFailed, NotLoaded, ReplyFailed])
+  reason: Schema.Union([PiFailed, NotLoaded, UnknownModel, ReplyFailed])
 }) {
   override get message(): string {
     return this.reason.message
@@ -70,8 +78,29 @@ const unloaded = (loader: DefaultResourceLoader): ReadonlyArray<string> => [
   ...loader.getSkills().diagnostics.flatMap(({ type, path }) => type === "error" ? [path ?? "a skill"] : [])
 ]
 
+const choices = Effect.fn("Pi.choices")(function*(session: Settings.Session) {
+  const modelRuntime = yield* Effect.tryPromise({ try: () => ModelRuntime.create(), catch: failed("load") })
+  const options: CreateAgentSessionOptions = { modelRuntime }
+
+  if (session.model !== undefined) {
+    const name = session.model
+    const { provider, id } = Settings.modelParts(name)
+
+    options.model = yield* Option.fromNullishOr(modelRuntime.getModel(provider, id)).pipe(
+      Effect.fromOption,
+      Effect.mapError(() => new RunError({ reason: new UnknownModel({ model: name }) }))
+    )
+  }
+
+  if (session.thinking !== undefined) options.thinkingLevel = session.thinking
+
+  if (session.tools !== undefined) options.tools = [...session.tools]
+
+  return options
+})
+
 export class Pi extends Context.Service<Pi, {
-  readonly run: (job: Job.Job, resources: Settings.Resources) => Effect.Effect<void, RunError>
+  readonly run: (job: Job.Job, session: Settings.Session) => Effect.Effect<void, RunError>
 }>()("eld/Pi") {
   static readonly layer = Layer.effect(
     Pi,
@@ -79,11 +108,11 @@ export class Pi extends Context.Service<Pi, {
       const home = yield* Home
       const path = yield* Path.Path
 
-      const open = (job: Job.Job, resources: Settings.Resources) =>
+      const open = (job: Job.Job, session: Settings.Session) =>
         Effect.tryPromise({
           try: async () => {
             const cwd = job.cwd ?? home.cwd
-            const loaded = Settings.under(resources, home.root)
+            const loaded = Settings.under(session, home.root)
 
             const resourceLoader = new DefaultResourceLoader({
               cwd,
@@ -105,29 +134,35 @@ export class Pi extends Context.Service<Pi, {
             ({ resourceLoader }) => new RunError({ reason: new NotLoaded({ paths: unloaded(resourceLoader) }) })
           ),
           Effect.flatMap(({ cwd, resourceLoader }) =>
-            Effect.tryPromise({
-              try: async () => {
-                const sessionManager = job.session === undefined
-                  ? SessionManager.create(cwd, path.join(home.runs, job.name))
-                  : SessionManager.continueRecent(cwd, path.join(home.sessions, job.session))
+            Effect.flatMap(choices(session), (chosen) =>
+              Effect.tryPromise({
+                try: async () => {
+                  const sessionManager = job.session === undefined
+                    ? SessionManager.create(cwd, path.join(home.runs, job.name))
+                    : SessionManager.continueRecent(cwd, path.join(home.sessions, job.session))
 
-                const { session } = await createAgentSession({ cwd, sessionManager, resourceLoader })
+                  const { session: agent } = await createAgentSession({
+                    ...chosen,
+                    cwd,
+                    sessionManager,
+                    resourceLoader
+                  })
 
-                await session.bindExtensions({ mode: "print" })
+                  await agent.bindExtensions({ mode: "print" })
 
-                return session
-              },
-              catch: failed("start")
-            })
+                  return agent
+                },
+                catch: failed("start")
+              }))
           )
         )
 
       return Pi.of({
-        run: Effect.fn("Pi.run")((job: Job.Job, resources: Settings.Resources) =>
+        run: Effect.fn("Pi.run")((job: Job.Job, session: Settings.Session) =>
           Effect.acquireUseRelease(
-            open(job, resources),
-            (session) => prompt(job, session),
-            (session) => Effect.sync(() => session.dispose())
+            open(job, session),
+            (agent) => prompt(job, agent),
+            (agent) => Effect.sync(() => agent.dispose())
           )
         )
       })

@@ -1,28 +1,39 @@
-import { Effect, Option, Record, Result, Schema } from "effect"
+import { Effect, Option, Record, Result, Schema, Struct } from "effect"
 import { resolve } from "node:path"
 import * as Job from "../Job/Job.ts"
 import type { Directory } from "../Paths.ts"
 
 const Source = Schema.NonEmptyString.pipe(Schema.brand("ResourcePath"))
 
-export const Resources = Schema.Struct({
-  extensions: Schema.Array(Source).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
-  skills: Schema.Array(Source).pipe(Schema.withDecodingDefaultKey(Effect.succeed([])))
-}).annotate({ identifier: "Resources" })
+export const ModelName = Schema.String.check(Schema.isPattern(/^[^/\s]+\/\S+$/)).pipe(Schema.brand("ModelName"))
 
-export type Resources = typeof Resources.Type
+export type ModelName = typeof ModelName.Type
+
+const Thinking = Schema.Literals(["off", "minimal", "low", "medium", "high", "xhigh", "max"])
+
+const ToolName = Schema.NonEmptyString.pipe(Schema.brand("ToolName"))
+
+export const Session = Schema.Struct({
+  extensions: Schema.Array(Source).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  skills: Schema.Array(Source).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  model: Schema.optional(ModelName),
+  thinking: Schema.optional(Thinking),
+  tools: Schema.optional(Schema.Array(ToolName))
+}).annotate({ identifier: "Session" })
+
+export type Session = typeof Session.Type
 
 export const Settings = Schema.Struct({
-  sessions: Schema.Record(Job.SessionName, Resources).pipe(Schema.withDecodingDefaultKey(Effect.succeed({})))
+  sessions: Schema.Record(Job.SessionName, Session).pipe(Schema.withDecodingDefaultKey(Effect.succeed({})))
 }).annotate({ identifier: "Settings" })
 
 export type Settings = typeof Settings.Type
 
 export const empty: Settings = { sessions: {} }
 
-const bare: Resources = { extensions: [], skills: [] }
+const bare: Session = { extensions: [], skills: [] }
 
-export const resourcesFor = (settings: Settings, job: Job.Job): Result.Result<Resources, string> => {
+export const sessionFor = (settings: Settings, job: Job.Job): Result.Result<Session, string> => {
   if (job.session === undefined) return Result.succeed(bare)
 
   const name = job.session
@@ -35,17 +46,24 @@ export const resourcesFor = (settings: Settings, job: Job.Job): Result.Result<Re
   )
 }
 
-export const mainResources = (settings: Settings): Resources =>
+export const mainSession = (settings: Settings): Session =>
   Record.get(settings.sessions, Job.main).pipe(Option.getOrElse(() => bare))
 
-export const Resolved = Schema.Struct({
+export const Resolved = Session.mapFields(Struct.assign({
   extensions: Schema.Array(Schema.String),
   skills: Schema.Array(Schema.String)
-}).annotate({ identifier: "ResolvedResources" })
+})).annotate({ identifier: "ResolvedSession" })
 
 export type Resolved = typeof Resolved.Type
 
-export const under = (resources: Resources, root: Directory): Resolved => ({
-  extensions: resources.extensions.map((each) => resolve(root, each)),
-  skills: resources.skills.map((each) => resolve(root, each))
+export const under = (session: Session, root: Directory): Resolved => ({
+  ...session,
+  extensions: session.extensions.map((each) => resolve(root, each)),
+  skills: session.skills.map((each) => resolve(root, each))
 })
+
+export const modelParts = (name: ModelName) => {
+  const slash = name.indexOf("/")
+
+  return { provider: name.slice(0, slash), id: name.slice(slash + 1) }
+}

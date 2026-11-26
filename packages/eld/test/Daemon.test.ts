@@ -36,9 +36,9 @@ const recordingPi = Effect.fn(function*(gate: Latch.Latch) {
   const loaded = yield* Ref.make<ReadonlyArray<ReadonlyArray<string>>>([])
 
   const pi = Pi.of({
-    run: Effect.fn("Pi.run")(function*(job, resources) {
+    run: Effect.fn("Pi.run")(function*(job, session) {
       yield* Ref.update(started, (names) => [...names, job.name])
-      yield* Ref.update(loaded, (each) => [...each, [...resources.extensions, ...resources.skills]])
+      yield* Ref.update(loaded, (each) => [...each, [...session.extensions, ...session.skills]])
       yield* gate.await
     })
   })

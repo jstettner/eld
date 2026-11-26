@@ -12,32 +12,32 @@ const job = (session?: string): Job.Job =>
 
 describe("Settings", () => {
   it("gives a job its session's extensions and skills", () => {
-    expect(Result.getOrThrow(Settings.resourcesFor(settings, job("inbox")))).toEqual({
+    expect(Result.getOrThrow(Settings.sessionFor(settings, job("inbox")))).toEqual({
       extensions: ["extensions/memory.ts"],
       skills: ["skills/ontology"]
     })
   })
 
   it("loads nothing for a session that lists nothing", () => {
-    expect(Result.getOrThrow(Settings.resourcesFor(settings, job("quiet")))).toEqual({ extensions: [], skills: [] })
+    expect(Result.getOrThrow(Settings.sessionFor(settings, job("quiet")))).toEqual({ extensions: [], skills: [] })
   })
 
   it("loads nothing for a job without a session", () => {
-    expect(Result.getOrThrow(Settings.resourcesFor(settings, job()))).toEqual({ extensions: [], skills: [] })
+    expect(Result.getOrThrow(Settings.sessionFor(settings, job()))).toEqual({ extensions: [], skills: [] })
   })
 
   it("refuses a job whose session eld.json doesn't declare", () => {
-    expect(Result.isFailure(Settings.resourcesFor(settings, job("missing")))).toBe(true)
+    expect(Result.isFailure(Settings.sessionFor(settings, job("missing")))).toBe(true)
   })
 
   it("opens main with what eld.json lists for it", () => {
     const withMain = Schema.decodeSync(Settings.Settings)({ sessions: { main: { skills: ["skills/ontology"] } } })
 
-    expect(Settings.mainResources(withMain)).toEqual({ extensions: [], skills: ["skills/ontology"] })
+    expect(Settings.mainSession(withMain)).toEqual({ extensions: [], skills: ["skills/ontology"] })
   })
 
   it("opens main bare when eld.json doesn't list it", () => {
-    expect(Settings.mainResources(settings)).toEqual({ extensions: [], skills: [] })
+    expect(Settings.mainSession(settings)).toEqual({ extensions: [], skills: [] })
   })
 
   it("resolves a session's paths from eld's home", () => {
@@ -47,9 +47,35 @@ describe("Settings", () => {
       sessions: { main: { extensions: ["extensions/memory.ts"], skills: ["skills/ontology"] } }
     })
 
-    expect(Settings.under(Settings.mainResources(withMain), home)).toEqual({
+    expect(Settings.under(Settings.mainSession(withMain), home)).toEqual({
       extensions: ["/Users/eld/.eld/extensions/memory.ts"],
       skills: ["/Users/eld/.eld/skills/ontology"]
+    })
+  })
+
+  it("reads a session's model, thinking and tools", () => {
+    const withDream = Schema.decodeSync(Settings.Settings)({
+      sessions: { dream: { model: "openai-codex/gpt-6.2-astra", thinking: "high", tools: ["read", "edit"] } }
+    })
+
+    expect(Result.getOrThrow(Settings.sessionFor(withDream, job("dream")))).toMatchObject({
+      model: "openai-codex/gpt-6.2-astra",
+      thinking: "high",
+      tools: ["read", "edit"]
+    })
+  })
+
+  it.each([
+    ["a model without its provider", { model: "gpt-6.2-astra" }],
+    ["an unknown thinking level", { thinking: "extreme" }]
+  ])("refuses %s", (_, session) => {
+    expect(() => Schema.decodeUnknownSync(Settings.Settings)({ sessions: { dream: session } })).toThrow()
+  })
+
+  it("splits a model name into its provider and id", () => {
+    expect(Settings.modelParts(Settings.ModelName.make("openai-codex/gpt-6.2-astra"))).toEqual({
+      provider: "openai-codex",
+      id: "gpt-6.2-astra"
     })
   })
 })
