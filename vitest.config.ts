@@ -25,7 +25,7 @@ const config: ViteUserConfig = {
       "**/.oxlintrc.json"
     ],
     projects: [
-      project("@eld/core", "packages/core"),
+      project("eld", "packages/eld"),
       project("scripts", "scripts", { test: { include: ["*.test.ts"] } }),
       project("oxlint-eld", "tools/oxlint/eld")
     ]

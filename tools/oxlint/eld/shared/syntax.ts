@@ -67,7 +67,7 @@ export const memberPath = (node: ESTree.Node): MemberPath | undefined => {
   return object === undefined ? undefined : { root: object.root, names: [...object.names, node.property.name] }
 }
 
-export const resolve = (sourceCode: SourceCode, identifier: Identifier): Variable | undefined => {
+const resolve = (sourceCode: SourceCode, identifier: Identifier): Variable | undefined => {
   let scope: Scope | null = sourceCode.getScope(identifier)
 
   while (scope !== null) {

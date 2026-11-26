@@ -1,0 +1,45 @@
+import { Clock, Console, Effect, Option } from "effect"
+import { Argument, Command } from "effect/cli"
+import * as Daemon from "./Daemon.ts"
+import * as Job from "./Job/Job.ts"
+import * as State from "./Job/State.ts"
+import * as StateFile from "./Job/StateFile.ts"
+import * as Trigger from "./Job/Trigger.ts"
+import * as Time from "./Time.ts"
+
+const start = Command.make("start", {}, () => Daemon.start).pipe(
+  Command.withDescription("Run due jobs until stopped")
+)
+
+const run = Command.make(
+  "run",
+  { name: Argument.String("job").pipe(Argument.withSchema(Job.Name), Argument.withDescription("The job's name")) },
+  Effect.fn(function*({ name }) {
+    const all = yield* Daemon.runnable()
+    const found = Option.fromNullishOr(all.find(({ job }) => job.name === name))
+
+    if (Option.isNone(found)) return yield* Console.error(`No runnable job named ${name}`)
+
+    yield* Daemon.runNow(found.value)
+  })
+).pipe(Command.withDescription("Run a job now, whatever its schedule"))
+
+const when = (plan: Trigger.Plan): string =>
+  Trigger.Plan.match(plan, { Run: () => "due", Wait: ({ until }) => new Date(until).toISOString() })
+
+const jobs = Command.make(
+  "jobs",
+  {},
+  Effect.fn(function*() {
+    const all = (yield* Daemon.runnable()).map(({ job }) => job)
+    const state = yield* StateFile.read()
+    const at = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
+
+    yield* Effect.forEach(all, (job) => Console.log(`${job.name}\t${when(State.plan(state, job, at))}`))
+  })
+).pipe(Command.withDescription("List jobs and when each runs next"))
+
+export const eld = Command.make("eld").pipe(
+  Command.withDescription("Keeps pi agents running unattended"),
+  Command.withSubcommands([start, run, jobs])
+)

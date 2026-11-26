@@ -5,6 +5,6 @@
   },
   "reference/pi": {
     "url": "https://github.com/earendil-works/pi.git",
-    "ref": "v1.6.0"
+    "ref": "v{catalog:@earendil-works/pi-coding-agent}"
   }
 }

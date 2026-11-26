@@ -46,11 +46,9 @@
     "eld/no-struct-lambda": "error",
     "eld/no-types-mutable": "error",
     "eld/no-unknown-parameters": "error",
-    "eld/no-provide-request": "error",
     "eld/no-tag-keyed-handlers": "error",
     "eld/prefer-branded-id": "error",
     "eld/prefer-http-client-retry": "error",
-    "eld/prefer-sql-schema": "error",
     "eld/require-wire-contract-reason": "error",
     "no-restricted-properties": [
       "error",

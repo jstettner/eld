@@ -12,7 +12,10 @@
       "@effect/vitest": "4.1.5",
       "typescript": "7.0.2",
       "vitest": "5.0.4",
-      "@types/bun": "1.3.14"
+      "@types/bun": "1.3.14",
+      "@effect/platform-node": "4.1.5",
+      "@earendil-works/pi-coding-agent": "1.6.0",
+      "@types/node": "26.6.4"
     }
   },
   "scripts": {
@@ -23,13 +26,15 @@
     "test": "vitest run",
     "test:affected": "vitest run --changed",
     "lint": "oxlint && dprint check && knip",
-    "format": "dprint fmt"
+    "format": "dprint fmt",
+    "eld": "node packages/eld/src/bin.ts"
   },
   "devDependencies": {
     "@effect/tsgo": "0.68.1",
     "@effect/vitest": "catalog:",
     "@oxlint/plugins": "1.87.0",
     "@types/bun": "catalog:",
+    "@types/node": "catalog:",
     "dprint": "0.61.1",
     "effect": "catalog:",
     "knip": "6.41.0",

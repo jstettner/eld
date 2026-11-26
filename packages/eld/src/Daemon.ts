@@ -1,0 +1,77 @@
+import { Clock, Duration, Effect, FiberMap, Result, Schedule } from "effect"
+import * as Job from "./Job/Job.ts"
+import * as JobFiles from "./Job/JobFiles.ts"
+import * as State from "./Job/State.ts"
+import * as StateFile from "./Job/StateFile.ts"
+import { Pi } from "./Pi.ts"
+import * as Settings from "./Settings/Settings.ts"
+import * as SettingsFile from "./Settings/SettingsFile.ts"
+import * as Time from "./Time.ts"
+
+interface Runnable {
+  readonly job: Job.Job
+  readonly resources: Settings.Resources
+}
+
+const now = Clock.currentTimeMillis.pipe(Effect.map(Time.EpochMillis.make))
+
+const run = Effect.fn("Daemon.run")(function*({ job, resources }: Runnable) {
+  const pi = yield* Pi
+
+  yield* Effect.logInfo("job started")
+
+  const [took] = yield* Effect.timed(pi.run(job, resources))
+
+  yield* Effect.logInfo("job finished").pipe(Effect.annotateLogs({ took: Duration.format(took) }))
+}, (effect, { job }) =>
+  effect.pipe(
+    Effect.catchTag("RunError", (error) =>
+      Effect.logError("job failed").pipe(Effect.annotateLogs({ reason: error.reason }))),
+    Effect.annotateLogs({ job: job.name })
+  ))
+
+const skip = (job: Job.Job, reason: string) =>
+  Effect.logWarning("skipping a job").pipe(Effect.annotateLogs({ job: job.name, reason }), Effect.as([]))
+
+export const runnable = Effect.fn("Daemon.runnable")(function*() {
+  const jobs = yield* JobFiles.load()
+  const settings = yield* SettingsFile.read()
+
+  const each = yield* Effect.forEach(jobs, (job) =>
+    Result.match(Settings.resourcesFor(settings, job), {
+      onSuccess: (resources) => Effect.succeed([{ job, resources }]),
+      onFailure: (reason) => skip(job, reason)
+    }))
+
+  return each.flat()
+})
+
+export const tick = Effect.fn("Daemon.tick")(function*(running: FiberMap.FiberMap<string>) {
+  const all = yield* runnable()
+  const jobs = all.map(({ job }) => job)
+  const at = yield* now
+  const state = State.seen(yield* StateFile.read(), jobs, at)
+  const started = State.due(state, jobs, new Set(Array.from(running, ([key]) => key)), at)
+
+  yield* Effect.forEach(
+    all.filter(({ job }) => started.includes(job)),
+    (each) => FiberMap.run(running, Job.sessionKey(each.job), run(each))
+  )
+  yield* StateFile.write(State.ran(state, started, at))
+})
+
+export const start = Effect.gen(function*() {
+  const running = yield* FiberMap.make<string>()
+
+  yield* Effect.logInfo("eld started")
+
+  yield* tick(running).pipe(
+    Effect.catch((error) => Effect.logError("tick failed").pipe(Effect.annotateLogs({ reason: error.reason }))),
+    Effect.repeat(Schedule.spaced("30 seconds"))
+  )
+}).pipe(Effect.scoped)
+
+export const runNow = Effect.fn("Daemon.runNow")(function*(each: Runnable) {
+  yield* StateFile.write(State.ran(yield* StateFile.read(), [each.job], yield* now))
+  yield* run(each)
+})

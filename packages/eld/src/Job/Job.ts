@@ -1,0 +1,92 @@
+import { Result, Schema } from "effect"
+import { Directory } from "../Paths.ts"
+import * as Time from "../Time.ts"
+import * as Trigger from "./Trigger.ts"
+
+const SLUG = /^[a-z0-9][a-z0-9-]*$/
+
+export const Name = Schema.String.check(Schema.isPattern(SLUG)).pipe(Schema.brand("JobName"))
+
+export type Name = typeof Name.Type
+
+export const SessionName = Schema.String.check(Schema.isPattern(SLUG)).pipe(Schema.brand("SessionName"))
+
+export type SessionName = typeof SessionName.Type
+
+const Prompt = Schema.NonEmptyString.pipe(Schema.brand("Prompt"))
+
+export const Job = Schema.Struct({
+  name: Name,
+  trigger: Trigger.Trigger,
+  session: Schema.optional(SessionName),
+  cwd: Schema.optional(Directory),
+  prompt: Prompt
+}).annotate({ identifier: "Job" })
+
+export type Job = typeof Job.Type
+
+const Frontmatter = Schema.Struct({
+  cron: Schema.optional(Trigger.Expression),
+  zone: Schema.optional(Trigger.Zone),
+  every: Schema.optional(Time.Minutes),
+  session: Schema.optional(SessionName),
+  cwd: Schema.optional(Directory)
+})
+
+type Frontmatter = typeof Frontmatter.Type
+
+const decodeFrontmatter = Schema.decodeUnknownResult(Frontmatter, { onExcessProperty: "error" })
+
+const decodeName = Schema.decodeUnknownResult(Name)
+
+const decodePrompt = Schema.decodeUnknownResult(Prompt)
+
+const triggerOf = ({ cron, zone, every }: Frontmatter): Result.Result<Trigger.Trigger, string> => {
+  if (cron !== undefined && every === undefined) {
+    return Result.succeed(Trigger.Trigger.cases.Cron.make({ expression: cron, zone }))
+  }
+
+  if (every !== undefined && cron === undefined && zone === undefined) {
+    return Result.succeed(Trigger.Trigger.cases.Every.make({ minutes: every }))
+  }
+
+  return Result.fail("give either `cron` (with an optional `zone`) or `every`")
+}
+
+export class FileError extends Schema.TaggedError<FileError>()("JobFileError", {
+  file: Schema.String,
+  reason: Schema.String
+}) {}
+
+export const fromFile = (
+  file: string,
+  frontmatter: unknown,
+  body: string
+): Result.Result<Job, FileError> => {
+  const fail = (reason: string) => Result.fail(new FileError({ file, reason }))
+  const name = decodeName(file.replace(/\.md$/, ""))
+
+  if (Result.isFailure(name)) return fail("its name must be lowercase letters, digits and dashes")
+
+  const fields = decodeFrontmatter(frontmatter)
+
+  if (Result.isFailure(fields)) return fail(fields.failure.message)
+
+  const trigger = triggerOf(fields.success)
+
+  if (Result.isFailure(trigger)) return fail(trigger.failure)
+
+  const prompt = decodePrompt(body.trim())
+
+  if (Result.isFailure(prompt)) return fail("its body, the prompt, is empty")
+
+  return Result.succeed({
+    name: name.success,
+    trigger: trigger.success,
+    session: fields.success.session,
+    cwd: fields.success.cwd,
+    prompt: prompt.success
+  })
+}
+
+export const sessionKey = (job: Job): string => job.session === undefined ? `job/${job.name}` : `session/${job.session}`

@@ -47,36 +47,36 @@ agent then re-runs `bun run check`, `bun run lint`, and the affected tests itsel
 
 ## Architecture rules
 
-eld runs pi agents unattended: on a schedule, and in reply to messages (iMessage through BlueBubbles). It is one
-always-on daemon per account, which a CLI and a pi extension talk to.
+eld is to personal agents what pi is to coding agents: a minimal core that does little itself, extended by packages.
+The core keeps pi sessions running unattended in an account of its own, wakes them on a schedule, and decides what
+each session is made of. Everything else, a channel (iMessage through BlueBubbles) first, is an eld extension.
 
-- `@eld/core` is platform-free: it imports only `effect`, never `node:*`, pi, or a provider's client. It holds the
-  schemas, every decision as a pure function (when a job runs: `Trigger.plan`), SQL functions over Effect's
-  `SqlClient`, and the control API's contract (`HttpApi`), which the daemon serves and the CLI and the extension call.
-  Core never names a provider: it sees only the capability (a `Messages` service that sends and receives), and a
-  provider's decisions stay pure in the host package, beside its adapter.
-- `@eld/daemon` is the host, on Node. It runs pi sessions through pi's SDK, the BlueBubbles adapter (its wire
-  format and decisions pure in `BlueBubbles/`, beside the client that does the I/O), storage on SQLite
-  (`@effect/sql-sqlite-node`), the control API over a unix socket in the account's home, and its own launchd install.
-  It is the only package that imports pi's SDK. It reads the binding, calls core, and does the I/O itself.
-- `@eld/cli` (npm `eld`) is the `eld` command: a client of the control API, on Node. It imports only core, `effect`,
-  `@effect/platform-node` and Node's built-ins, never the daemon.
-- `packages/extension` is a pi package: the tools an agent calls (`send_message`, `schedule`), each a call to the
-  control API. It imports core only by the subpaths of the modules that contract is made of, so it carries none of
-  core's SQL, plus pi's extension types.
+- `packages/eld` is the core: the `eld` command and its daemon, on Node. It owns three things:
+  - **Its config** (`eld.json` in eld's home): the sessions, and for each, the pi extensions and skills it loads.
+    A session loads only what its entry lists, never the account's own pi extensions or skills, so what an agent can
+    do is written in one place.
+  - **Jobs**: a job is a markdown file (frontmatter for when it runs and which session it runs in, the body its
+    prompt). eld runs each due job in its session through pi's SDK.
+  - **The extension API** that eld extensions implement. It grows only with what an extension needs and pi's own
+    extension points can't give it.
 
-Each package is added when its first module is. Nothing personal lives in the repo: a person's skills, memory,
-prompts, allowlist and keys live in their account's config, which the daemon reads.
+  It has no database and no channel of its own, keeps its state in files, and never names a provider.
+- An eld extension is a package of its own in `packages/` (`packages/bluebubbles`). It imports the core's extension
+  API; the core imports no extension, and `eld.json` decides which extensions load. Provider code (BlueBubbles' wire
+  format, its webhook, its client) lives only in its extension. What an extension gives an agent (a tool to reply) is
+  a pi extension it ships, which eld loads into the sessions the extension serves.
 
-The daemon runs agents as whoever it runs as. It is meant to run in an account of its own with nothing else in it
-(README, "Isolation"); never widen what it can reach to make a feature work, and say so when a feature needs more.
+Nothing personal lives in the repo: a person's config, jobs, skills, memory, allowlist and keys live in their account.
 
-Message content (what a person texts, an agent's reply, a tool's output) never goes in a log line, a span annotation,
-or an error message we keep. It lives only in pi's session files and the daemon's message store.
+eld runs agents as whoever it runs as. It is meant to run in an account of its own with nothing else in it; never widen
+what it can reach to make a feature work, and say so when a feature needs more.
+
+Message content (a prompt, what a person texts, an agent's reply, a tool's output) never goes in a log line, a span
+annotation, or an error message we keep. It lives only in pi's session files.
 
 ## Commits
 
-Conventional commits, scoped by package (`feat(core): …`, `fix(daemon): …`, `chore(lint): …`). The subject says
+Conventional commits, scoped by package (`feat(eld): …`, `fix(bluebubbles): …`, `chore(lint): …`). The subject says
 what the change does, in the imperative, lowercase.
 
 ## Reference source (`reference/`)

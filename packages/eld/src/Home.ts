@@ -1,0 +1,32 @@
+import { Config, Context, Effect, Layer, Path } from "effect"
+import { homedir } from "node:os"
+import { Directory, File } from "./Paths.ts"
+
+export class Home extends Context.Service<Home, {
+  readonly root: Directory
+  readonly settings: File
+  readonly jobs: Directory
+  readonly state: File
+  readonly sessions: Directory
+  readonly runs: Directory
+  readonly cwd: Directory
+}>()("eld/Home") {
+  static readonly layer = Layer.effect(
+    Home,
+    Effect.gen(function*() {
+      const path = yield* Path.Path
+      const root = yield* Config.String("ELD_HOME").pipe(Config.withDefault(path.join(homedir(), ".eld")))
+      const under = (name: string) => path.resolve(root, name)
+
+      return Home.of({
+        root: Directory.make(path.resolve(root)),
+        settings: File.make(under("eld.json")),
+        jobs: Directory.make(under("jobs")),
+        state: File.make(under("state.json")),
+        sessions: Directory.make(under("sessions")),
+        runs: Directory.make(under("runs")),
+        cwd: Directory.make(homedir())
+      })
+    })
+  )
+}

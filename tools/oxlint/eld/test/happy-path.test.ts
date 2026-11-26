@@ -83,18 +83,7 @@ import * as Ids from "../Ids.ts"
 
 export const Model = Schema.Struct({ modelId: Ids.ModelId })
 `,
-  "packages/core/src/Taskset/Taskset.ts": `import { Effect, Schema } from "effect"
-import { SqlClient, SqlSchema } from "effect/sql"
-
-const Row = Schema.Struct({ name: Schema.String })
-
-export const list = Effect.gen(function*() {
-  const sql = yield* SqlClient.SqlClient
-  const find = SqlSchema.findAll({ Request: Schema.Void, Result: Row, execute: () => sql\`SELECT name FROM tasksets\` })
-  return yield* find().pipe(Effect.catchTag("SchemaError", Effect.die))
-})
-`,
-  "packages/daemon/src/BlueBubbles/Client.ts": `import { Effect, Schedule } from "effect"
+  "packages/bluebubbles/src/Client.ts": `import { Effect, Schedule } from "effect"
 import { HttpClient } from "effect/http"
 
 export const make = Effect.map(
@@ -153,11 +142,7 @@ const wrong = {
     `import { Schema } from "effect"\nexport const Model = Schema.Struct({ modelId: Schema.String })\n`,
     "eld(prefer-branded-id)"
   ),
-  "packages/core/src/Taskset/HandDecoded.ts": flagged(
-    `import { Effect, Schema } from "effect"\nexport const list = sql\`SELECT name FROM tasksets\`.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(Row))))\n`,
-    "eld(prefer-sql-schema)"
-  ),
-  "packages/daemon/src/BlueBubbles/Within.ts": flagged(
+  "packages/bluebubbles/src/Within.ts": flagged(
     `import { Effect } from "effect"\nimport { HttpClient } from "effect/http"\nexport const client = HttpClient.HttpClient\nexport const within = (call: Effect.Effect<string>) => call.pipe(Effect.retry({ times: 2 }))\n`,
     "eld(prefer-http-client-retry)"
   )

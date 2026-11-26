@@ -2,8 +2,7 @@
   "$schema": "https://json.schemastore.org/tsconfig",
   "files": [],
   "references": [
-    { "path": "packages/core" },
-    { "path": "packages/core/test" },
+    { "path": "packages/eld" },
     { "path": "scripts" },
     { "path": "tools/oxlint/eld" }
   ]

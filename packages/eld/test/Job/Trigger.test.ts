@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Time, Trigger } from "@eld/core"
+import { Time, Trigger } from "eld"
 
 const at = (iso: string): Time.EpochMillis => Time.EpochMillis.make(Date.parse(iso))
 
