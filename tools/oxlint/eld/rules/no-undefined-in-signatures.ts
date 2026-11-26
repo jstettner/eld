@@ -52,7 +52,11 @@ export const noUndefinedInSignaturesRule = defineRule({
       before: () => isPackageSource(context.filename),
       ArrowFunctionExpression: check,
       FunctionDeclaration: check,
-      FunctionExpression: check,
+      FunctionExpression(node) {
+        if (node.parent.type === "MethodDefinition" && node.parent.override) return
+
+        check(node)
+      },
       TSFunctionType: check,
       TSMethodSignature: check,
       TSCallSignatureDeclaration: check

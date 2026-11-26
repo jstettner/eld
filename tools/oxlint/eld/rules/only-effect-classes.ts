@@ -1,8 +1,11 @@
 import { defineRule, type ESTree, type SourceCode } from "@oxlint/plugins"
 import { isPackageSource } from "../shared/files.ts"
-import { isEffectModule, memberPath } from "../shared/syntax.ts"
+import { importOrigin, isEffectModule, memberPath } from "../shared/syntax.ts"
 
-const Kind = { error: "error", service: "service" } as const
+const Kind = { error: "error", service: "service", foreign: "foreign" } as const
+
+const isPackageImport = (source: string): boolean =>
+  !source.startsWith(".") && !source.startsWith("/") && source !== "effect" && !source.startsWith("effect/")
 
 const kindOf = (sourceCode: SourceCode, superClass: ESTree.Expression | null): keyof typeof Kind | undefined => {
   let node: ESTree.Node | null = superClass
@@ -20,10 +23,19 @@ const kindOf = (sourceCode: SourceCode, superClass: ESTree.Expression | null): k
   return undefined
 }
 
+const foreignBase = (sourceCode: SourceCode, superClass: ESTree.Expression | null): boolean => {
+  const path = superClass === null ? undefined : memberPath(superClass)
+  const origin = path === undefined ? undefined : importOrigin(sourceCode, path.root)
+
+  return origin !== undefined && isPackageImport(origin.source)
+}
+
 const keyName = (member: ESTree.MethodDefinition | ESTree.PropertyDefinition): string | undefined =>
   member.key.type === "Identifier" ? member.key.name : undefined
 
 const allowed = (kind: keyof typeof Kind, member: ESTree.ClassElement): boolean => {
+  if (kind === "foreign") return true
+
   if (kind === "error") {
     return member.type === "MethodDefinition" && member.kind === "get" && keyName(member) === "message"
   }
@@ -36,11 +48,11 @@ export const onlyEffectClassesRule = defineRule({
     type: "problem",
     docs: {
       description:
-        "Allow only Effect's declaration classes, `Schema.TaggedError` and `Context.Service`, holding only a `message` getter or a static `layer`."
+        "Allow only Effect's declaration classes, `Schema.TaggedError` and `Context.Service`, holding only a `message` getter or a static `layer`, and subclasses an outside package's API requires."
     },
     messages: {
       class:
-        "Code is data and functions over it. The only classes are the ones Effect declares that way: `Schema.TaggedError` and `Context.Service`. Write this as a schema and functions instead.",
+        "Code is data and functions over it. The only classes are the ones Effect declares that way (`Schema.TaggedError`, `Context.Service`) and subclasses an outside package's API requires. Write this as a schema and functions instead.",
       member:
         "A `Schema.TaggedError` holds only fields and a `message` getter derived from them, and a `Context.Service` only a static `layer`. Move this into a function beside the class."
     }
@@ -48,6 +60,7 @@ export const onlyEffectClassesRule = defineRule({
   createOnce(context) {
     const check = (node: ESTree.Class) => {
       const kind = kindOf(context.sourceCode, node.superClass)
+        ?? (foreignBase(context.sourceCode, node.superClass) ? "foreign" : undefined)
 
       if (kind === undefined) {
         context.report({ node, messageId: "class" })
