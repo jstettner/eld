@@ -7,10 +7,14 @@ import {
   ModelRuntime,
   SessionManager
 } from "@earendil-works/pi-coding-agent"
-import { Context, Effect, Layer, Option, Path, Record, Schema } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Path, Record, Schema } from "effect"
+import * as FileError from "./FileError.ts"
 import { Home } from "./Home.ts"
-import type * as Job from "./Job/Job.ts"
+import * as Job from "./Job/Job.ts"
+import { Directory } from "./Paths.ts"
 import * as Settings from "./Settings/Settings.ts"
+import * as Thread from "./Thread/Thread.ts"
+import * as ThreadFiles from "./Thread/ThreadFiles.ts"
 
 const stages = {
   load: "load the session's extensions and skills",
@@ -29,7 +33,7 @@ class PiFailed extends Schema.TaggedError<PiFailed>()("PiFailed", {
 }
 
 class NotLoaded extends Schema.TaggedError<NotLoaded>()("NotLoaded", {
-  paths: Schema.Array(Schema.String)
+  paths: Schema.Array(Settings.ResourcePath)
 }) {
   override get message(): string {
     return `pi couldn't load ${this.paths.join(", ")}`
@@ -62,21 +66,65 @@ export const failed = (stage: PiFailed["stage"]) => (cause: unknown) =>
 const endedInError = (session: AgentSession): boolean =>
   session.state.messages.findLast((message) => message.role === "assistant")?.stopReason === "error"
 
-const prompt = (job: Job.Job, session: AgentSession) =>
+const replyOf = (session: AgentSession): Thread.Reply => {
+  const last = session.state.messages.findLast((message) => message.role === "assistant")
+  const content = last === undefined ? [] : last.content
+
+  return Thread.Reply.make(content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("").trim())
+}
+
+const prompt = (text: Job.Prompt | Thread.Text, session: AgentSession) =>
   Effect.tryPromise({
-    try: () => session.prompt(job.prompt),
+    try: () => session.prompt(text),
     catch: failed("prompt")
   }).pipe(
     Effect.filterOrFail(
       () => !endedInError(session),
       () => new RunError({ reason: new ReplyFailed({}) })
-    )
+    ),
+    Effect.map(() => replyOf(session))
   )
 
-const unloaded = (loader: DefaultResourceLoader): ReadonlyArray<string> => [
-  ...loader.getExtensions().errors.map(({ path }) => path),
-  ...loader.getSkills().diagnostics.flatMap(({ type, path }) => type === "error" ? [path ?? "a skill"] : [])
-]
+const Conversation = Schema.TaggedUnion({
+  Fresh: { directory: Directory },
+  Continued: { directory: Directory, sent: Schema.Array(Thread.Note) }
+})
+
+const recordSent = (sessionManager: SessionManager, sent: ReadonlyArray<Thread.Note>): SessionManager => {
+  for (const note of sent) {
+    sessionManager.appendMessage({
+      role: "assistant",
+      content: [{
+        type: "text",
+        text:
+          `[You sent this to the chat from another of your sessions, such as a scheduled job, not as a reply to a text.]\n\n${note.text}`
+      }],
+      api: "openai-completions",
+      provider: "eld",
+      model: "sent-from-elsewhere",
+      usage: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
+      },
+      stopReason: "stop",
+      timestamp: note.at
+    })
+  }
+
+  return sessionManager
+}
+
+type Conversation = typeof Conversation.Type
+
+const unloaded = (loader: DefaultResourceLoader): ReadonlyArray<Settings.ResourcePath> =>
+  [
+    ...loader.getExtensions().errors.map(({ path }) => path),
+    ...loader.getSkills().diagnostics.flatMap(({ type, path }) => type === "error" ? [path ?? "a skill"] : [])
+  ].map((path) => Settings.ResourcePath.make(path))
 
 const choices = Effect.fn("Pi.choices")(function*(session: Settings.Session) {
   const modelRuntime = yield* Effect.tryPromise({ try: () => ModelRuntime.create(), catch: failed("load") })
@@ -113,17 +161,23 @@ const configure = Effect.fn("Pi.configure")(function*(
 
 export class Pi extends Context.Service<Pi, {
   readonly run: (job: Job.Job, session: Settings.Session) => Effect.Effect<void, RunError>
+  readonly turn: (
+    name: Job.SessionName,
+    session: Settings.Session,
+    thread: Thread.Name,
+    text: Thread.Text
+  ) => Effect.Effect<Thread.Reply, RunError | FileError.FileError>
 }>()("eld/Pi") {
   static readonly layer = Layer.effect(
     Pi,
     Effect.gen(function*() {
       const home = yield* Home
       const path = yield* Path.Path
+      const files = yield* Effect.context<FileSystem.FileSystem | Path.Path | Home>()
 
-      const open = (job: Job.Job, session: Settings.Session) =>
+      const open = (conversation: Conversation, cwd: Directory, session: Settings.Session) =>
         Effect.tryPromise({
           try: async () => {
-            const cwd = job.cwd ?? home.cwd
             const loaded = Settings.under(session, home.root)
 
             const resourceLoader = new DefaultResourceLoader({
@@ -137,21 +191,22 @@ export class Pi extends Context.Service<Pi, {
 
             await resourceLoader.reload()
 
-            return { cwd, resourceLoader }
+            return resourceLoader
           },
           catch: failed("load")
         }).pipe(
           Effect.filterOrFail(
-            ({ resourceLoader }) => unloaded(resourceLoader).length === 0,
-            ({ resourceLoader }) => new RunError({ reason: new NotLoaded({ paths: unloaded(resourceLoader) }) })
+            (resourceLoader) => unloaded(resourceLoader).length === 0,
+            (resourceLoader) => new RunError({ reason: new NotLoaded({ paths: unloaded(resourceLoader) }) })
           ),
-          Effect.flatMap(({ cwd, resourceLoader }) =>
+          Effect.flatMap((resourceLoader) =>
             Effect.flatMap(choices(session), ({ modelRuntime, options }) =>
               Effect.tryPromise({
                 try: async () => {
-                  const sessionManager = job.session === undefined
-                    ? SessionManager.create(cwd, path.join(home.runs, job.name))
-                    : SessionManager.continueRecent(cwd, path.join(home.sessions, job.session))
+                  const sessionManager = Conversation.match(conversation, {
+                    Fresh: ({ directory }) => SessionManager.create(cwd, directory),
+                    Continued: ({ directory, sent }) => recordSent(SessionManager.continueRecent(cwd, directory), sent)
+                  })
 
                   const { session: agent } = await createAgentSession({
                     ...options,
@@ -169,15 +224,43 @@ export class Pi extends Context.Service<Pi, {
           )
         )
 
-      return Pi.of({
-        run: Effect.fn("Pi.run")((job: Job.Job, session: Settings.Session) =>
-          Effect.acquireUseRelease(
-            open(job, session),
-            ({ agent, modelRuntime }) =>
-              configure(agent, modelRuntime, session).pipe(Effect.andThen(prompt(job, agent))),
-            ({ agent }) => Effect.sync(() => agent.dispose())
-          )
+      const ask = (
+        conversation: Conversation,
+        cwd: Directory,
+        session: Settings.Session,
+        text: Job.Prompt | Thread.Text
+      ) =>
+        Effect.acquireUseRelease(
+          open(conversation, cwd, session),
+          ({ agent, modelRuntime }) =>
+            configure(agent, modelRuntime, session).pipe(Effect.andThen(prompt(text, agent))),
+          ({ agent }) => Effect.sync(() => agent.dispose())
         )
+
+      const conversationOf = (job: Job.Job): Conversation =>
+        job.session === undefined
+          ? Conversation.cases.Fresh.make({ directory: Directory.make(path.join(home.runs, job.name)) })
+          : Conversation.cases.Continued.make({
+            directory: Directory.make(path.join(home.sessions, job.session)),
+            sent: []
+          })
+
+      return Pi.of({
+        run: Effect.fn("Pi.run")(function*(job: Job.Job, session: Settings.Session) {
+          yield* ask(conversationOf(job), job.cwd ?? home.cwd, session, job.prompt)
+        }),
+        turn: Effect.fn("Pi.turn")(function*(
+          name: Job.SessionName,
+          session: Settings.Session,
+          thread: Thread.Name,
+          text: Thread.Text
+        ) {
+          const directory = yield* ThreadFiles.directory(name, thread)
+          const sent = yield* ThreadFiles.take(name, thread)
+          const conversation = Conversation.cases.Continued.make({ directory, sent })
+
+          return yield* ask(conversation, home.cwd, session, text)
+        }, Effect.provide(files))
       })
     })
   )

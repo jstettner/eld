@@ -1,12 +1,15 @@
 import { Clock, Console, Effect, Option } from "effect"
-import { Argument, Command } from "effect/cli"
+import { Argument, Command, Flag } from "effect/cli"
 import * as Daemon from "./Daemon.ts"
+import * as Extension from "./Extension.ts"
 import * as Interactive from "./Interactive.ts"
 import * as Job from "./Job/Job.ts"
 import * as State from "./Job/State.ts"
 import * as StateFile from "./Job/StateFile.ts"
 import * as Trigger from "./Job/Trigger.ts"
+import * as Listeners from "./Listeners.ts"
 import * as Launchd from "./Service/Launchd.ts"
+import * as Thread from "./Thread/Thread.ts"
 import * as Time from "./Time.ts"
 
 const start = Command.make("start", {}, () => Daemon.start).pipe(
@@ -59,7 +62,22 @@ const uninstall = Command.make(
   })
 ).pipe(Command.withDescription("Stop eld's launchd service and remove it"))
 
+const send = Command.make(
+  "send",
+  {
+    to: Flag.String("to").pipe(
+      Flag.withSchema(Extension.Recipient),
+      Flag.withDescription("Who to send to; defaults to the listener's home"),
+      Flag.optional
+    ),
+    text: Argument.String("text").pipe(Argument.withSchema(Thread.Text), Argument.withDescription("What to send"))
+  },
+  Effect.fn(function*({ to, text }) {
+    yield* Listeners.send(to, text)
+  })
+).pipe(Command.withDescription("Send a message through eld's listener, with no model involved"))
+
 export const eld = Command.make("eld", {}, () => Interactive.open()).pipe(
   Command.withDescription("Opens your main session; its subcommands keep pi agents running unattended"),
-  Command.withSubcommands([start, run, jobs, install, uninstall])
+  Command.withSubcommands([start, run, jobs, install, uninstall, send])
 )

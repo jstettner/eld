@@ -1,0 +1,104 @@
+import type { NodeServices } from "@effect/platform-node"
+import { Effect, type Option, Predicate, Schema, type Scope } from "effect"
+import type { HttpClient } from "effect/http"
+import type * as FileError from "./FileError.ts"
+import type { Home } from "./Home.ts"
+import type * as Pi from "./Pi.ts"
+import type * as Settings from "./Settings/Settings.ts"
+import type * as Thread from "./Thread/Thread.ts"
+
+const TypeId = "~eld/Extension"
+
+const Name = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]*$/)).pipe(Schema.brand("ExtensionName"))
+
+type Name = typeof Name.Type
+
+export const Recipient = Schema.NonEmptyString.pipe(Schema.brand("Recipient"))
+
+export type Recipient = typeof Recipient.Type
+
+export type Requirements = NodeServices.NodeServices | HttpClient.HttpClient | Home
+
+export interface Notes {
+  readonly note: (thread: Thread.Name, text: Thread.Text) => Effect.Effect<void, FileError.FileError>
+}
+
+export interface Eld extends Notes {
+  readonly turn: (
+    thread: Thread.Name,
+    text: Thread.Text
+  ) => Effect.Effect<Thread.Reply, Pi.RunError | FileError.FileError>
+}
+
+const Issue = Schema.String.pipe(Schema.brand("ConfigIssue"))
+
+class BadConfig extends Schema.TaggedError<BadConfig>()("BadConfig", { issue: Issue }) {
+  override get message(): string {
+    return `its config is invalid: ${this.issue}`
+  }
+}
+
+class Failed extends Schema.TaggedError<Failed>()("Failed", { cause: Schema.Defect() }) {
+  override get message(): string {
+    return `it failed: ${String(this.cause)}`
+  }
+}
+
+class ExtensionError extends Schema.TaggedError<ExtensionError>()("ExtensionError", {
+  extension: Name,
+  reason: Schema.Union([BadConfig, Failed])
+}) {
+  override get message(): string {
+    return `${this.extension} stopped: ${this.reason.message}`
+  }
+}
+
+export interface Extension {
+  readonly [TypeId]: typeof TypeId
+  readonly name: Name
+  readonly run: (
+    config: Settings.ListenerConfig,
+    eld: Eld
+  ) => Effect.Effect<void, ExtensionError, Requirements | Scope.Scope>
+  readonly send: (
+    config: Settings.ListenerConfig,
+    notes: Notes,
+    to: Option.Option<Recipient>,
+    text: Thread.Text
+  ) => Effect.Effect<void, ExtensionError, Requirements>
+}
+
+export const isExtension = (value: unknown): value is Extension =>
+  Predicate.hasProperty(value, TypeId) && value[TypeId] === TypeId
+
+export const make = <C, I>(spec: {
+  readonly name: string
+  readonly config: Schema.Codec<C, I>
+  readonly run: (config: C, eld: Eld) => Effect.Effect<void, unknown, Requirements | Scope.Scope>
+  readonly send: (
+    config: C,
+    notes: Notes,
+    to: Option.Option<Recipient>,
+    text: Thread.Text
+  ) => Effect.Effect<void, unknown, Requirements>
+}): Extension => {
+  const name = Name.make(spec.name)
+  const decode = Schema.decodeUnknownEffect(spec.config)
+
+  const configOf = (raw: Settings.ListenerConfig) =>
+    decode(raw).pipe(
+      Effect.mapError((error) =>
+        new ExtensionError({ extension: name, reason: new BadConfig({ issue: Issue.make(error.message) }) })
+      )
+    )
+
+  const failed = (cause: unknown) => new ExtensionError({ extension: name, reason: new Failed({ cause }) })
+
+  return {
+    [TypeId]: TypeId,
+    name,
+    run: (raw, eld) => Effect.flatMap(configOf(raw), (config) => spec.run(config, eld).pipe(Effect.mapError(failed))),
+    send: (raw, notes, to, text) =>
+      Effect.flatMap(configOf(raw), (config) => spec.send(config, notes, to, text).pipe(Effect.mapError(failed)))
+  }
+}

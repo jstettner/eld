@@ -3,6 +3,7 @@ import * as Job from "./Job/Job.ts"
 import * as JobFiles from "./Job/JobFiles.ts"
 import * as State from "./Job/State.ts"
 import * as StateFile from "./Job/StateFile.ts"
+import * as Listeners from "./Listeners.ts"
 import { Pi } from "./Pi.ts"
 import * as Settings from "./Settings/Settings.ts"
 import * as SettingsFile from "./Settings/SettingsFile.ts"
@@ -64,6 +65,13 @@ export const start = Effect.gen(function*() {
   const running = yield* FiberMap.make<string>()
 
   yield* Effect.logInfo("eld started")
+
+  yield* SettingsFile.read().pipe(
+    Effect.flatMap(Listeners.start),
+    Effect.catch((error) =>
+      Effect.logError("listeners didn't start").pipe(Effect.annotateLogs({ reason: error.message }))
+    )
+  )
 
   yield* tick(running).pipe(
     Effect.catch((error) => Effect.logError("tick failed").pipe(Effect.annotateLogs({ reason: error.message }))),

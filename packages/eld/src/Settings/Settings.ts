@@ -3,7 +3,11 @@ import { resolve } from "node:path"
 import * as Job from "../Job/Job.ts"
 import type { Directory } from "../Paths.ts"
 
-const Source = Schema.NonEmptyString.pipe(Schema.brand("ResourcePath"))
+export const ResourcePath = Schema.NonEmptyString.pipe(Schema.brand("ResourcePath"))
+
+export type ResourcePath = typeof ResourcePath.Type
+
+const Source = ResourcePath
 
 export const ModelName = Schema.String.check(Schema.isPattern(/^[^/\s]+\/\S+$/)).pipe(Schema.brand("ModelName"))
 
@@ -25,13 +29,26 @@ export const Session = Schema.Struct({
 
 export type Session = typeof Session.Type
 
+export const ListenerConfig = Schema.Unknown.pipe(Schema.brand("ListenerConfig"))
+
+export type ListenerConfig = typeof ListenerConfig.Type
+
+export const Listener = Schema.Struct({
+  module: Source,
+  session: Job.SessionName,
+  config: ListenerConfig
+}).annotate({ identifier: "Listener" })
+
+export type Listener = typeof Listener.Type
+
 export const Settings = Schema.Struct({
-  sessions: Schema.Record(Job.SessionName, Session).pipe(Schema.withDecodingDefaultKey(Effect.succeed({})))
+  sessions: Schema.Record(Job.SessionName, Session).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
+  listeners: Schema.Array(Listener).pipe(Schema.withDecodingDefaultKey(Effect.succeed([])))
 }).annotate({ identifier: "Settings" })
 
 export type Settings = typeof Settings.Type
 
-export const empty: Settings = { sessions: {} }
+export const empty: Settings = { sessions: {}, listeners: [] }
 
 const bare: Session = { extensions: [], skills: [] }
 
@@ -47,6 +64,9 @@ export const sessionFor = (settings: Settings, job: Job.Job): Result.Result<Sess
     })
   )
 }
+
+export const named = (settings: Settings, name: Job.SessionName): Option.Option<Session> =>
+  Record.get(settings.sessions, name)
 
 export const mainSession = (settings: Settings): Session =>
   Record.get(settings.sessions, Job.main).pipe(Option.getOrElse(() => bare))

@@ -16,7 +16,9 @@ export type SessionName = typeof SessionName.Type
 
 export const main = SessionName.make("main")
 
-const Prompt = Schema.NonEmptyString.pipe(Schema.brand("Prompt"))
+export const Prompt = Schema.NonEmptyString.pipe(Schema.brand("Prompt"))
+
+export type Prompt = typeof Prompt.Type
 
 export const Job = Schema.Struct({
   name: Name,

@@ -36,6 +36,9 @@ const recordingPi = Effect.fn(function*(gate: Latch.Latch) {
   const loaded = yield* Ref.make<ReadonlyArray<ReadonlyArray<string>>>([])
 
   const pi = Pi.of({
+    turn: Effect.fn("Pi.turn")(function*() {
+      return yield* Effect.die("no chats in these tests")
+    }),
     run: Effect.fn("Pi.run")(function*(job, session) {
       yield* Ref.update(started, (names) => [...names, job.name])
       yield* Ref.update(loaded, (each) => [...each, [...session.extensions, ...session.skills]])

@@ -1,0 +1,155 @@
+import { NodeServices } from "@effect/platform-node"
+import { describe, expect, it } from "@effect/vitest"
+import { Effect, FileSystem, Layer, Option, Path, Ref, Schema } from "effect"
+import { FetchHttpClient } from "effect/http"
+import { Extension, Job, Settings, Thread } from "eld"
+import { Home } from "eld/Home"
+import * as Listeners from "eld/Listeners"
+import { Directory, File } from "eld/Paths"
+import { Pi } from "eld/Pi"
+import * as ThreadFiles from "eld/Thread/ThreadFiles"
+import { fileURLToPath } from "node:url"
+import { attempts, seen } from "./fixtures/RecordingExtension.ts"
+
+const fixture = fileURLToPath(new URL("./fixtures/RecordingExtension.ts", import.meta.url))
+
+const settingsWith = (config: { readonly failFirst: boolean; readonly threads: ReadonlyArray<string> }) => ({
+  sessions: { imessage: { model: "openai-codex/gpt-6.2-astra" } },
+  listeners: [{ module: fixture, session: "imessage", config }]
+})
+
+const homeIn = Effect.fn(function*(settings: typeof Settings.Settings.Encoded) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const root = yield* fs.makeTempDirectoryScoped()
+
+  yield* fs.writeFileString(path.join(root, "eld.json"), JSON.stringify(settings))
+
+  return Home.of({
+    root: Directory.make(root),
+    settings: File.make(path.join(root, "eld.json")),
+    jobs: Directory.make(path.join(root, "jobs")),
+    state: File.make(path.join(root, "state.json")),
+    sessions: Directory.make(path.join(root, "sessions")),
+    runs: Directory.make(path.join(root, "runs")),
+    cwd: Directory.make(root)
+  })
+})
+
+const countingPi = Effect.gen(function*() {
+  const running = yield* Ref.make(new Map<string, number>())
+  const peaks = yield* Ref.make(new Map<string, number>())
+  const sessions = yield* Ref.make<ReadonlyArray<string>>([])
+
+  const pi = Pi.of({
+    run: Effect.fn("Pi.run")(function*() {
+      return yield* Effect.die("no jobs in these tests")
+    }),
+    turn: Effect.fn("Pi.turn")(function*(name, session, thread) {
+      yield* Ref.update(sessions, (all) => [...all, `${name}:${session.model}`])
+
+      const now = (yield* Ref.get(running)).get(thread) ?? 0
+
+      yield* Ref.update(running, (map) => new Map(map).set(thread, now + 1))
+      yield* Ref.update(peaks, (map) => new Map(map).set(thread, Math.max(map.get(thread) ?? 0, now + 1)))
+      yield* Effect.sleep("30 millis")
+      yield* Ref.update(running, (map) => new Map(map).set(thread, (map.get(thread) ?? 1) - 1))
+
+      return Thread.Reply.make("ok")
+    })
+  })
+
+  return { pi, peaks, sessions }
+})
+
+const decodeSettings = Schema.decodeUnknownSync(Settings.Settings)
+
+const services = Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer)
+
+const waitFor = (done: () => boolean) =>
+  Effect.promise(async () => {
+    while (!done()) await new Promise((resolve) => setTimeout(resolve, 10))
+  })
+
+describe("Listeners", () => {
+  it.live("runs one turn at a time per thread, and different threads side by side", () =>
+    Effect.gen(function*() {
+      seen.length = 0
+      attempts.count = 0
+
+      const settings = settingsWith({ failFirst: false, threads: ["a", "a", "b"] })
+      const home = yield* homeIn(settings)
+      const { pi, peaks, sessions } = yield* countingPi
+
+      yield* Listeners.start(decodeSettings(settings)).pipe(
+        Effect.provideService(Home, home),
+        Effect.provideService(Pi, pi)
+      )
+      yield* waitFor(() => seen.includes("done"))
+
+      const peak = yield* Ref.get(peaks)
+
+      expect(peak.get("a")).toBe(1)
+      expect(peak.get("b")).toBe(1)
+      expect(yield* Ref.get(sessions)).toEqual(Array(3).fill("imessage:openai-codex/gpt-6.2-astra"))
+    }).pipe(Effect.scoped, Effect.provide(services)))
+
+  it.live("starts a listener again after it fails", () =>
+    Effect.gen(function*() {
+      seen.length = 0
+      attempts.count = 0
+
+      const settings = settingsWith({ failFirst: true, threads: ["a"] })
+      const home = yield* homeIn(settings)
+      const { pi } = yield* countingPi
+
+      yield* Listeners.start(decodeSettings(settings)).pipe(
+        Effect.provideService(Home, home),
+        Effect.provideService(Pi, pi)
+      )
+      yield* waitFor(() => seen.includes("done"))
+
+      expect(attempts.count).toBe(2)
+    }).pipe(Effect.scoped, Effect.provide(services)), 10_000)
+
+  it.live("sends through the listener and leaves a note for the chat's next turn", () =>
+    Effect.gen(function*() {
+      seen.length = 0
+
+      const home = yield* homeIn(settingsWith({ failFirst: false, threads: [] }))
+      const text = Thread.Text.make("Your 3pm moved to 4.")
+
+      yield* Listeners.send(Option.some(Extension.Recipient.make("+15551234567")), text).pipe(
+        Effect.provideService(Home, home)
+      )
+
+      expect(seen).toEqual(["sent Your 3pm moved to 4. to +15551234567"])
+
+      const notes = yield* ThreadFiles.take(Job.SessionName.make("imessage"), Thread.nameOf("+15551234567")).pipe(
+        Effect.provideService(Home, home)
+      )
+
+      expect(notes.map((note) => note.text)).toEqual([text])
+    }).pipe(Effect.scoped, Effect.provide(services)))
+
+  it.live("refuses a module that isn't an eld extension", () =>
+    Effect.gen(function*() {
+      const settings = {
+        sessions: { imessage: {} },
+        listeners: [{
+          module: fileURLToPath(new URL("./fixtures/../Listeners.test.ts", import.meta.url)),
+          session: "imessage",
+          config: {}
+        }]
+      }
+
+      const home = yield* homeIn(settings)
+
+      const error = yield* Listeners.send(Option.none(), Thread.Text.make("hi")).pipe(
+        Effect.provideService(Home, home),
+        Effect.flip
+      )
+
+      expect(error.message).toContain("doesn't export an eld extension")
+    }).pipe(Effect.scoped, Effect.provide(services)))
+})

@@ -1,0 +1,129 @@
+import { Effect, FileSystem, Option, Path, Schedule, Schema, Semaphore } from "effect"
+import { pathToFileURL } from "node:url"
+import * as Extension from "./Extension.ts"
+import { Home } from "./Home.ts"
+import * as Job from "./Job/Job.ts"
+import { File } from "./Paths.ts"
+import { Pi } from "./Pi.ts"
+import * as Settings from "./Settings/Settings.ts"
+import * as SettingsFile from "./Settings/SettingsFile.ts"
+import type * as Thread from "./Thread/Thread.ts"
+import * as ThreadFiles from "./Thread/ThreadFiles.ts"
+
+class NotLoadable extends Schema.TaggedError<NotLoadable>()("NotLoadable", { cause: Schema.Defect() }) {
+  override get message(): string {
+    return "it can't be loaded"
+  }
+}
+
+class NotAnExtension extends Schema.TaggedError<NotAnExtension>()("NotAnExtension", {}) {
+  override get message(): string {
+    return "it doesn't export an eld extension as its default"
+  }
+}
+
+class LoadError extends Schema.TaggedError<LoadError>()("LoadError", {
+  module: File,
+  reason: Schema.Union([NotLoadable, NotAnExtension])
+}) {
+  override get message(): string {
+    return `${this.module}: ${this.reason.message}`
+  }
+}
+
+class NoSession extends Schema.TaggedError<NoSession>()("NoSession", { session: Job.SessionName }) {
+  override get message(): string {
+    return `eld.json has no session named ${this.session}`
+  }
+}
+
+class NoListener extends Schema.TaggedError<NoListener>()("NoListener", {}) {
+  override get message(): string {
+    return "eld.json has no listener to send through"
+  }
+}
+
+const ExtensionModule = Schema.Struct({ default: Schema.declare(Extension.isExtension) })
+
+const decodeModule = Schema.decodeUnknownEffect(ExtensionModule)
+
+const load = Effect.fn("Listeners.load")(function*(listener: Settings.Listener) {
+  const path = yield* Path.Path
+  const home = yield* Home
+  const module = File.make(path.resolve(home.root, listener.module))
+
+  const loaded = yield* Effect.tryPromise({
+    try: () => import(pathToFileURL(module).href),
+    catch: (cause) => new LoadError({ module, reason: new NotLoadable({ cause }) })
+  })
+
+  return yield* decodeModule(loaded).pipe(
+    Effect.map((each) => each.default),
+    Effect.mapError(() => new LoadError({ module, reason: new NotAnExtension({}) }))
+  )
+})
+
+const notesFor = Effect.fn("Listeners.notesFor")(function*(session: Job.SessionName) {
+  const files = yield* Effect.context<FileSystem.FileSystem | Path.Path | Home>()
+
+  const notes: Extension.Notes = {
+    note: (thread, text) => ThreadFiles.note(session, thread, text).pipe(Effect.provide(files))
+  }
+
+  return notes
+})
+
+const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, settings: Settings.Settings) {
+  const pi = yield* Pi
+  const extension = yield* load(listener)
+
+  const session = yield* Effect.fromOption(Settings.named(settings, listener.session)).pipe(
+    Effect.mapError(() => new NoSession({ session: listener.session }))
+  )
+
+  const locks = new Map<Thread.Name, Semaphore.Semaphore>()
+
+  const lockFor = Effect.fn("Listeners.lockFor")(function*(thread: Thread.Name) {
+    const existing = locks.get(thread)
+
+    if (existing !== undefined) return existing
+
+    const made = yield* Semaphore.make(1)
+
+    locks.set(thread, made)
+
+    return made
+  })
+
+  const eld: Extension.Eld = {
+    ...(yield* notesFor(listener.session)),
+    turn: (thread, text) =>
+      Effect.flatMap(lockFor(thread), (lock) => lock.withPermits(1)(pi.turn(listener.session, session, thread, text)))
+  }
+
+  yield* Effect.logInfo("listener started").pipe(Effect.annotateLogs({ listener: extension.name }))
+  yield* extension.run(listener.config, eld)
+})
+
+export const start = Effect.fn("Listeners.start")(function*(settings: Settings.Settings) {
+  yield* Effect.forEach(settings.listeners, (listener) =>
+    run(listener, settings).pipe(
+      Effect.tapError((error) =>
+        Effect.logError("listener failed").pipe(Effect.annotateLogs({ module: listener.module, reason: error.message }))
+      ),
+      Effect.retry(Schedule.min([Schedule.exponential("1 second"), Schedule.spaced("5 minutes")])),
+      Effect.forkScoped
+    ))
+})
+
+export const send = Effect.fn("Listeners.send")(function*(to: Option.Option<Extension.Recipient>, text: Thread.Text) {
+  const settings = yield* SettingsFile.read()
+
+  const listener = yield* Effect.fromOption(Option.fromNullishOr(settings.listeners[0])).pipe(
+    Effect.mapError(() => new NoListener({}))
+  )
+
+  const extension = yield* load(listener)
+
+  yield* extension.send(listener.config, yield* notesFor(listener.session), to, text)
+})
