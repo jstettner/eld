@@ -22,8 +22,11 @@ const FromMe = Schema.Boolean.pipe(Schema.brand("FromMe"))
 
 const ReactionType = Schema.Union([Schema.String, Schema.Finite]).pipe(Schema.brand("ReactionType"))
 
+const SentAt = Schema.Int.pipe(Schema.brand("MessageSentAt"))
+
 export const Message = Schema.Struct({
   guid: MessageGuid,
+  dateCreated: Schema.optionalKey(Schema.NullOr(SentAt)),
   text: Schema.optionalKey(Schema.NullOr(Body)),
   isFromMe: FromMe,
   handle: Schema.optionalKey(Schema.NullOr(Schema.Struct({ address: Address }))),
@@ -48,3 +51,5 @@ export type Webhook = typeof Webhook.Type
 export const Webhooks = Schema.Struct({ data: Schema.Array(Webhook) })
 
 export const Created = Schema.Struct({ data: Webhook })
+
+export const Found = Schema.Struct({ data: Schema.Array(Schema.Unknown) })

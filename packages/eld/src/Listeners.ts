@@ -2,12 +2,14 @@ import { Effect, FileSystem, Option, Path, Schedule, Schema, Semaphore } from "e
 import { pathToFileURL } from "node:url"
 import * as Environment from "./Environment/Environment.ts"
 import * as Extension from "./Extension.ts"
+import * as FileError from "./FileError.ts"
 import { Home } from "./Home.ts"
 import * as Job from "./Job/Job.ts"
-import { File } from "./Paths.ts"
+import { Directory, File } from "./Paths.ts"
 import { Pi } from "./Pi.ts"
 import * as Settings from "./Settings/Settings.ts"
 import * as SettingsFile from "./Settings/SettingsFile.ts"
+import * as Command from "./Thread/Command.ts"
 import type * as Thread from "./Thread/Thread.ts"
 import * as ThreadFiles from "./Thread/ThreadFiles.ts"
 
@@ -76,6 +78,9 @@ const notesFor = Effect.fn("Listeners.notesFor")(function*(session: Job.SessionN
 
 const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, settings: Settings.Settings) {
   const pi = yield* Pi
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const home = yield* Home
   const extension = yield* load(listener)
 
   const session = yield* Effect.fromOption(Settings.named(settings, listener.session)).pipe(
@@ -96,23 +101,32 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
     return made
   })
 
+  const zone = Settings.zoneOf(settings)
+
+  const chatWith = (thread: Thread.Name) =>
+    Environment.Run.cases.Chat.make({
+      listener: extension.name,
+      thread,
+      channel: Option.getOrUndefined(extension.channel)
+    })
+
+  const answer = (thread: Thread.Name, text: Thread.Text) =>
+    Option.match(Command.parse(text), {
+      onNone: () => pi.turn(listener.session, session, chatWith(thread), zone, text),
+      onSome: Command.Command.match({
+        New: () => pi.fresh(listener.session, thread).pipe(Effect.as(Command.started)),
+        Status: () => pi.status(listener.session, session, chatWith(thread), zone).pipe(Effect.map(Command.describe))
+      })
+    })
+
+  const storage = Directory.make(path.join(home.root, "listeners", extension.name))
+
+  yield* fs.makeDirectory(storage, { recursive: true }).pipe(Effect.mapError(FileError.unwritable(storage)))
+
   const eld: Extension.Eld = {
     ...(yield* notesFor(listener.session)),
-    turn: (thread, text) =>
-      Effect.flatMap(lockFor(thread), (lock) =>
-        lock.withPermits(1)(
-          pi.turn(
-            listener.session,
-            session,
-            Environment.Run.cases.Chat.make({
-              listener: extension.name,
-              thread,
-              channel: Option.getOrUndefined(extension.channel)
-            }),
-            Settings.zoneOf(settings),
-            text
-          )
-        ))
+    storage,
+    turn: (thread, text) => Effect.flatMap(lockFor(thread), (lock) => lock.withPermits(1)(answer(thread, text)))
   }
 
   yield* Effect.logInfo("listener started").pipe(Effect.annotateLogs({ listener: extension.name }))

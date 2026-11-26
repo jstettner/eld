@@ -5,6 +5,7 @@ import type { HttpClient } from "effect/http"
 import * as Redaction from "./Backup/Redaction.ts"
 import type * as FileError from "./FileError.ts"
 import type { Home } from "./Home.ts"
+import type { Directory } from "./Paths.ts"
 import type * as Pi from "./Pi.ts"
 import * as Settings from "./Settings/Settings.ts"
 import type * as Thread from "./Thread/Thread.ts"
@@ -34,6 +35,7 @@ export interface Eld extends Notes {
     thread: Thread.Name,
     text: Thread.Text
   ) => Effect.Effect<Thread.Reply, Pi.RunError | FileError.FileError>
+  readonly storage: Directory
 }
 
 const Issue = Schema.String.pipe(Schema.brand("ConfigIssue"))

@@ -1,10 +1,11 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Fiber, Latch, Layer, Ref, Schedule, Schema, type Scope } from "effect"
+import { Effect, Fiber, FileSystem, Latch, Layer, Path, Ref, Schedule, Schema, type Scope } from "effect"
 import { FetchHttpClient, type HttpClient } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 import { type Extension, Thread } from "eld"
 import * as FileError from "eld/FileError"
+import { Directory } from "eld/Paths"
 import { createServer, type IncomingMessage, type Server } from "node:http"
 import * as Config from "../src/Config.ts"
 import * as Listener from "../src/Listener.ts"
@@ -14,6 +15,7 @@ interface FakeBlueBubbles {
   readonly url: string
   readonly webhooks: Map<number, string>
   readonly sent: Array<{ readonly chatGuid: string; readonly message: string }>
+  readonly history: Array<Sent>
   readonly registered: Promise<string>
   readonly delivered: (count: number) => Promise<void>
 }
@@ -39,7 +41,25 @@ const freePort = () =>
 
 type Hook = { readonly id: number; readonly url: string }
 
-type FakeAnswer = string | null | Hook | ReadonlyArray<Hook> | { readonly guid: string }
+interface Sent {
+  readonly guid: string
+  readonly text: string
+  readonly isFromMe: boolean
+  readonly dateCreated: number
+  readonly handle: { readonly address: string }
+  readonly chats: ReadonlyArray<{ readonly guid: string }>
+}
+
+type FakeAnswer = string | null | Hook | ReadonlyArray<Hook> | { readonly guid: string } | ReadonlyArray<Sent>
+
+const message = (from: string, body: string, minutesAgo: number, guid: string = crypto.randomUUID()): Sent => ({
+  guid,
+  text: body,
+  isFromMe: false,
+  dateCreated: Date.now() - minutesAgo * 60_000,
+  handle: { address: from },
+  chats: [{ guid: `iMessage;-;${from}` }]
+})
 
 const fakeBlueBubbles = Effect.acquireRelease(
   Effect.gen(function*() {
@@ -47,6 +67,7 @@ const fakeBlueBubbles = Effect.acquireRelease(
     const registered = new Promise<string>((resolve) => (resolveRegistered = resolve))
     const webhooks = new Map<number, string>()
     const sent: Array<{ chatGuid: string; message: string }> = []
+    const history: Array<Sent> = []
     let nextId = 1
 
     const server: Server = createServer(async (request, response) => {
@@ -79,10 +100,16 @@ const fakeBlueBubbles = Effect.acquireRelease(
         return answer(null)
       }
 
-      if (url.pathname === "/api/v1/message/text") {
-        const { chatGuid, message } = JSON.parse(await bodyOf(request))
+      if (url.pathname === "/api/v1/message/query" && request.method === "POST") {
+        const { after } = JSON.parse(await bodyOf(request))
 
-        sent.push({ chatGuid, message })
+        return answer(history.filter((each) => each.dateCreated > after))
+      }
+
+      if (url.pathname === "/api/v1/message/text") {
+        const { chatGuid, message: part } = JSON.parse(await bodyOf(request))
+
+        sent.push({ chatGuid, message: part })
 
         return answer({ guid: "sent" })
       }
@@ -102,7 +129,7 @@ const fakeBlueBubbles = Effect.acquireRelease(
 
     return {
       server,
-      fake: { url: `http://127.0.0.1:${port}`, webhooks, sent, registered, delivered }
+      fake: { url: `http://127.0.0.1:${port}`, webhooks, sent, history, registered, delivered }
     }
   }),
   ({ server }) => Effect.promise(() => new Promise<void>((resolve) => server.close(() => resolve())))
@@ -118,27 +145,24 @@ const configFor = (fake: FakeBlueBubbles, port: number, extra: Readonly<Record<s
     ...extra
   })
 
-const text = (hook: string, from: string, body: string) =>
+const deliverHook = (hook: string, data: Sent) =>
   fetch(hook, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      type: "new-message",
-      data: {
-        guid: crypto.randomUUID(),
-        text: body,
-        isFromMe: false,
-        handle: { address: from },
-        chats: [{ guid: `iMessage;-;${from}` }]
-      }
-    })
+    body: JSON.stringify({ type: "new-message", data })
   })
+
+const text = (hook: string, from: string, body: string) => deliverHook(hook, message(from, body, 0))
 
 const scriptedEld = (reply: (thread: Thread.Name, text: Thread.Text) => Effect.Effect<Thread.Reply>) =>
   Effect.gen(function*() {
     const turns = yield* Ref.make<ReadonlyArray<{ readonly thread: string; readonly text: string }>>([])
 
+    const fs = yield* FileSystem.FileSystem
+    const storage = Directory.make(yield* fs.makeTempDirectoryScoped())
+
     const eld: Extension.Eld = {
+      storage,
       note: () => Effect.void,
       turn: Effect.fn("turn")(function*(thread, said) {
         yield* Ref.update(turns, (all) => [...all, { thread, text: said }])
@@ -161,6 +185,18 @@ const listening = (fake: FakeBlueBubbles, eld: Extension.Eld, extra: Readonly<Re
 
 const services = <E>(effect: Effect.Effect<void, E, NodeServices.NodeServices | HttpClient.HttpClient | Scope.Scope>) =>
   effect.pipe(Effect.scoped, Effect.provide(Layer.mergeAll(FetchHttpClient.layer, NodeServices.layer)))
+
+const remember = Effect.fn(function*(eld: Extension.Eld, minutesAgo: number) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+
+  yield* fs.writeFileString(
+    path.join(eld.storage, "seen.json"),
+    JSON.stringify({ after: Date.now() - minutesAgo * 60_000 })
+  )
+})
+
+const settle = Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 100)))
 
 describe("Listener", () => {
   it.live("answers an allowed text in its chat with the model's reply", () =>
@@ -196,6 +232,71 @@ describe("Listener", () => {
 
       expect(runs.map((run) => run.input)).toEqual([{ to: "+15551234567", text: "hi there" }])
       expect(fake.sent).toEqual([])
+    })))
+
+  it.live("answers a text that arrived while it was down, once it starts", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const { eld, turns } = yield* scriptedEld(() => Effect.succeed(Thread.Reply.make("sorry, I was away")))
+
+      yield* remember(eld, 60)
+      fake.history.push(message("+15551234567", "while you were out", 30))
+
+      yield* listening(fake, eld)
+      yield* Effect.promise(() => fake.delivered(1))
+
+      expect(yield* Ref.get(turns)).toEqual([{ thread: "+15551234567", text: "while you were out" }])
+    })))
+
+  it.live("answers a text once, even if it arrives by catch-up and by webhook", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const { eld, turns } = yield* scriptedEld(() => Effect.succeed(Thread.Reply.make("ok")))
+      const missed = message("+15551234567", "the same text", 1, "same-guid")
+
+      yield* remember(eld, 60)
+      fake.history.push(missed)
+
+      const { hook } = yield* listening(fake, eld)
+
+      yield* Effect.promise(() => fake.delivered(1))
+      yield* Effect.promise(() => deliverHook(hook, missed))
+      yield* Effect.promise(() => text(hook, "+15551234567", "something new"))
+      yield* Effect.promise(() => fake.delivered(2))
+
+      expect((yield* Ref.get(turns)).map((turn) => turn.text)).toEqual(["the same text", "something new"])
+    })))
+
+  it.live("answers nothing old the first time it starts", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const { eld, turns } = yield* scriptedEld(() => Effect.succeed(Thread.Reply.make("ok")))
+
+      fake.history.push(message("+15551234567", "from before eld", 30))
+
+      const { hook } = yield* listening(fake, eld)
+
+      yield* settle
+      yield* Effect.promise(() => text(hook, "+15551234567", "hello"))
+      yield* Effect.promise(() => fake.delivered(1))
+
+      expect((yield* Ref.get(turns)).map((turn) => turn.text)).toEqual(["hello"])
+    })))
+
+  it.live("never catches up on texts older than a day", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const { eld, turns } = yield* scriptedEld(() => Effect.succeed(Thread.Reply.make("ok")))
+
+      yield* remember(eld, 3 * 24 * 60)
+      fake.history.push(message("+15551234567", "two days ago", 2 * 24 * 60))
+      fake.history.push(message("+15551234567", "an hour ago", 60))
+
+      yield* listening(fake, eld)
+      yield* Effect.promise(() => fake.delivered(1))
+      yield* settle
+
+      expect((yield* Ref.get(turns)).map((turn) => turn.text)).toEqual(["an hour ago"])
     })))
 
   it.live("never answers someone who isn't on the allowlist", () =>

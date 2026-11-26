@@ -43,6 +43,12 @@ const recordingPi = Effect.fn(function*(gate: Latch.Latch) {
     turn: Effect.fn("Pi.turn")(function*() {
       return yield* Effect.die("no chats in these tests")
     }),
+    fresh: Effect.fn("Pi.fresh")(function*() {
+      return yield* Effect.die("no chats in these tests")
+    }),
+    status: Effect.fn("Pi.status")(function*() {
+      return yield* Effect.die("no chats in these tests")
+    }),
     run: Effect.fn("Pi.run")(function*(job, session) {
       yield* Ref.update(started, (names) => [...names, job.name])
       yield* Ref.update(loaded, (each) => [...each, [...session.extensions, ...session.skills]])

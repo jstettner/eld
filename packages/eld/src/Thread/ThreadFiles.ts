@@ -8,6 +8,8 @@ import * as Thread from "./Thread.ts"
 
 const NoteLine = Schema.fromJsonString(Thread.Note)
 
+const NOTES = "notes.jsonl"
+
 export const directory = Effect.fn("ThreadFiles.directory")(function*(session: Job.SessionName, thread: Thread.Name) {
   const path = yield* Path.Path
   const home = yield* Home
@@ -18,7 +20,7 @@ export const directory = Effect.fn("ThreadFiles.directory")(function*(session: J
 const notesFile = Effect.fn("ThreadFiles.notesFile")(function*(session: Job.SessionName, thread: Thread.Name) {
   const path = yield* Path.Path
 
-  return path.join(yield* directory(session, thread), "notes.jsonl")
+  return path.join(yield* directory(session, thread), NOTES)
 })
 
 export const note = Effect.fn("ThreadFiles.note")(function*(
@@ -52,4 +54,22 @@ export const take = Effect.fn("ThreadFiles.take")(function*(session: Job.Session
     text.split("\n").filter((line) => line !== ""),
     (line) => Schema.decodeEffect(NoteLine)(line).pipe(Effect.orDie)
   )
+})
+
+export const retire = Effect.fn("ThreadFiles.retire")(function*(session: Job.SessionName, thread: Thread.Name) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const folder = yield* directory(session, thread)
+  const previous = path.join(folder, "previous")
+
+  if (!(yield* fs.exists(folder).pipe(Effect.mapError(FileError.unreadable(folder))))) return
+
+  const files = yield* fs.readDirectory(folder).pipe(Effect.mapError(FileError.unreadable(folder)))
+  const conversations = files.filter((file) => file.endsWith(".jsonl") && file !== NOTES)
+
+  yield* fs.makeDirectory(previous, { recursive: true }).pipe(Effect.mapError(FileError.unwritable(previous)))
+  yield* Effect.forEach(conversations, (file) =>
+    fs.rename(path.join(folder, file), path.join(previous, file)).pipe(
+      Effect.mapError(FileError.unwritable(path.join(previous, file)))
+    ))
 })

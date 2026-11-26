@@ -1,13 +1,14 @@
 import { NodeHttpServer } from "@effect/platform-node"
-import { Effect, FiberMap, Layer, Queue, Result, Schema } from "effect"
+import { Clock, Effect, FiberMap, Layer, Option, Queue, Ref, Result, Schema, Semaphore } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { type Extension, Thread } from "eld"
+import { type Extension, Thread, Time } from "eld"
 import { randomBytes } from "node:crypto"
 import { createServer } from "node:http"
 import * as Client from "./Client.ts"
 import type * as Config from "./Config.ts"
 import * as Inbound from "./Inbound.ts"
 import * as Outbound from "./Outbound.ts"
+import * as Seen from "./Seen.ts"
 import * as Sender from "./Sender.ts"
 import * as Wire from "./Wire.ts"
 
@@ -59,21 +60,80 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
     yield* FiberMap.run(workers, next.thread, work(next.thread, mailbox), { onlyIfMissing: true })
   })
 
+  const handled = new Set<string>()
+
+  const latest = yield* Ref.make(
+    Option.getOrElse(Option.map(yield* Seen.read(eld.storage), ({ after }) => after), () => Time.EpochMillis.make(0))
+  )
+
+  const writing = yield* Semaphore.make(1)
+
+  const moveTo = (at: Time.EpochMillis) =>
+    writing.withPermits(1)(Effect.gen(function*() {
+      if (at <= (yield* Ref.get(latest))) return
+
+      yield* Ref.set(latest, at)
+      yield* Seen.write(eld.storage, { after: at })
+    }))
+
+  const advance = (message: Wire.Message) =>
+    Option.match(Option.fromNullishOr(message.dateCreated), {
+      onNone: () => Effect.void,
+      onSome: (at) => moveTo(Time.EpochMillis.make(at))
+    })
+
+  const handle = Effect.fn("Listener.handle")(
+    function*(type: Wire.Event["type"], message: Option.Option<Wire.Message>) {
+      if (Option.isSome(message)) {
+        if (handled.has(message.value.guid)) return
+
+        handled.add(message.value.guid)
+      }
+
+      yield* Inbound.Decision.match(Inbound.decide(type, message, config.allow), {
+        Ignore: ({ why }) => Effect.logDebug("text ignored").pipe(Effect.annotateLogs({ why: Inbound.describe(why) })),
+        Answer: (next) =>
+          Effect.logInfo("text received").pipe(
+            Effect.annotateLogs({ thread: next.thread }),
+            Effect.andThen(deliver(next))
+          )
+      })
+
+      if (Option.isSome(message)) yield* advance(message.value)
+    }
+  )
+
   const receive = Effect.gen(function*() {
     const event = yield* HttpServerRequest.schemaBodyJson(Wire.Event)
-    const decision = Inbound.decide(event.type, decodeMessage(event.data), config.allow)
 
-    yield* Inbound.Decision.match(decision, {
-      Ignore: ({ why }) => Effect.logDebug("text ignored").pipe(Effect.annotateLogs({ why: Inbound.describe(why) })),
-      Answer: (next) =>
-        Effect.logInfo("text received").pipe(
-          Effect.annotateLogs({ thread: next.thread }),
-          Effect.andThen(deliver(next))
-        )
-    })
+    yield* handle(event.type, decodeMessage(event.data))
 
     return HttpServerResponse.empty({ status: 204 })
   }).pipe(Effect.orElseSucceed(() => HttpServerResponse.empty({ status: 400 })))
+
+  const catchUp = Effect.fn("Listener.catchUp")(function*() {
+    const now = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
+
+    yield* Seen.CatchUp.match(Seen.plan(yield* Seen.read(eld.storage), now), {
+      First: () => moveTo(now),
+      From: ({ after, skipBefore }) =>
+        Effect.gen(function*() {
+          const found = (yield* client.since(after)).flatMap((each) => Option.toArray(decodeMessage(each)))
+          const recent = found.filter((message) => (message.dateCreated ?? now) >= skipBefore)
+
+          if (recent.length < found.length) {
+            yield* Effect.logInfo("skipped texts older than a day").pipe(
+              Effect.annotateLogs({ count: found.length - recent.length })
+            )
+          }
+
+          yield* Effect.forEach(recent, (message) => handle(Wire.EventType.make("new-message"), Option.some(message)), {
+            discard: true
+          })
+          yield* Effect.forEach(found.filter((message) => !recent.includes(message)), advance, { discard: true })
+        })
+    })
+  })
 
   const server = HttpRouter.serve(HttpRouter.add("POST", `/eld/${secret}`, receive), { disableLogger: true }).pipe(
     Layer.provide(NodeHttpServer.layer(createServer, { port: config.port, host: "127.0.0.1" }))
@@ -89,6 +149,11 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
     (webhook) => client.remove(webhook).pipe(Effect.ignore)
   )
   yield* Effect.logInfo("listening for texts")
+  yield* catchUp().pipe(
+    Effect.catch((error) =>
+      Effect.logError("couldn't catch up on missed texts").pipe(Effect.annotateLogs({ reason: error.message }))
+    )
+  )
 
   return yield* Effect.never
 })

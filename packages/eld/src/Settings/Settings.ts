@@ -15,7 +15,7 @@ export const ModelName = Schema.String.check(Schema.isPattern(/^[^/\s]+\/\S+$/))
 
 export type ModelName = typeof ModelName.Type
 
-const Thinking = Schema.Literals(["off", "minimal", "low", "medium", "high", "xhigh", "max"])
+export const Thinking = Schema.Literals(["off", "minimal", "low", "medium", "high", "xhigh", "max"])
 
 export const ToolName = Schema.NonEmptyString.pipe(Schema.brand("ToolName"))
 

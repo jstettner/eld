@@ -17,6 +17,7 @@ import type * as Trigger from "./Job/Trigger.ts"
 import { Directory } from "./Paths.ts"
 import * as Settings from "./Settings/Settings.ts"
 import * as Skill from "./Skill.ts"
+import * as Command from "./Thread/Command.ts"
 import * as Thread from "./Thread/Thread.ts"
 import * as ThreadFiles from "./Thread/ThreadFiles.ts"
 
@@ -66,6 +67,36 @@ export class RunError extends Schema.TaggedError<RunError>()("RunError", {
 
 export const failed = (stage: PiFailed["stage"]) => (cause: unknown) =>
   new RunError({ reason: new PiFailed({ stage, cause }) })
+
+const statusOf = (agent: AgentSession): Command.Status => {
+  const usage = Option.fromNullishOr(agent.getContextUsage())
+
+  const context = Option.match(
+    Option.flatMap(
+      usage,
+      ({ tokens, contextWindow }) => Option.map(Option.fromNullishOr(tokens), (known) => ({ known, contextWindow }))
+    ),
+    {
+      onNone: () => Command.Context.cases.Unknown.make({}),
+      onSome: ({ known, contextWindow }) =>
+        Command.Context.cases.Known.make({
+          tokens: Command.Tokens.make(known),
+          window: Command.Tokens.make(contextWindow)
+        })
+    }
+  )
+
+  return {
+    model: Option.getOrUndefined(
+      Option.map(Option.fromNullishOr(agent.model), ({ provider, id }) => Settings.ModelName.make(`${provider}/${id}`))
+    ),
+    thinking: agent.thinkingLevel,
+    context,
+    messages: Command.Messages.make(
+      agent.messages.filter((message) => message.role === "user" || message.role === "assistant").length
+    )
+  }
+}
 
 const endedInError = (session: AgentSession): boolean =>
   session.state.messages.findLast((message) => message.role === "assistant")?.stopReason === "error"
@@ -176,6 +207,13 @@ export class Pi extends Context.Service<Pi, {
     zone: Option.Option<Trigger.Zone>,
     text: Thread.Text
   ) => Effect.Effect<Thread.Reply, RunError | FileError.FileError>
+  readonly fresh: (name: Job.SessionName, thread: Thread.Name) => Effect.Effect<void, FileError.FileError>
+  readonly status: (
+    name: Job.SessionName,
+    session: Settings.Session,
+    chat: Environment.Chat,
+    zone: Option.Option<Trigger.Zone>
+  ) => Effect.Effect<Command.Status, RunError | FileError.FileError>
 }>()("eld/Pi") {
   static readonly layer = Layer.effect(
     Pi,
@@ -286,6 +324,25 @@ export class Pi extends Context.Service<Pi, {
           const conversation = Conversation.cases.Continued.make({ directory, sent })
 
           return yield* ask(conversation, home.cwd, session, chat, zone, text)
+        }, Effect.provide(files)),
+        fresh: Effect.fn("Pi.fresh")(function*(name: Job.SessionName, thread: Thread.Name) {
+          yield* ThreadFiles.retire(name, thread)
+        }, Effect.provide(files)),
+        status: Effect.fn("Pi.status")(function*(
+          name: Job.SessionName,
+          session: Settings.Session,
+          chat: Environment.Chat,
+          zone: Option.Option<Trigger.Zone>
+        ) {
+          const directory = yield* ThreadFiles.directory(name, chat.thread)
+          const conversation = Conversation.cases.Continued.make({ directory, sent: [] })
+
+          return yield* Effect.acquireUseRelease(
+            open(conversation, home.cwd, session, chat, zone),
+            ({ agent, modelRuntime }) =>
+              configure(agent, modelRuntime, session).pipe(Effect.map(() => statusOf(agent))),
+            ({ agent }) => Effect.sync(() => agent.dispose())
+          )
         }, Effect.provide(files))
       })
     })

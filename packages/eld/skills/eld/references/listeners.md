@@ -24,6 +24,23 @@ A listener is a channel eld answers on, such as iMessage through BlueBubbles. Ea
 - A message sent to them from somewhere else, such as a job or `eld send`, appears in their thread as yours,
   marked as sent from another session, so you know they've seen it.
 
+## Commands
+
+A message that is exactly one of these is answered by eld itself, never by the model, in any listener:
+
+| Command   | Does                                                                                                                        |
+| --------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `/new`    | Starts a fresh conversation in this thread. The old one is kept in the thread's `previous/` folder.                         |
+| `/status` | The thread's model and thinking level, how much of the model's context the conversation uses, and how many messages it has. |
+
+Anything else, even "/new please", goes to the model as an ordinary message.
+
+## Texts that arrive while eld is down
+
+A listener that supports it catches up when it starts: BlueBubbles answers texts that arrived while eld was stopped,
+up to a day old, once each. On its first start it answers nothing from before. Each listener keeps what it needs for
+this in its own folder, `listeners/<name>/` in eld's home.
+
 ## Sending without being asked
 
 - `eld send [--to <who>] <text>` sends through the first listener, without a model. Without `--to`, it goes to the

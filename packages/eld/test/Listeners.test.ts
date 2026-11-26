@@ -7,8 +7,10 @@ import { Home } from "eld/Home"
 import * as Listeners from "eld/Listeners"
 import { Directory, File } from "eld/Paths"
 import { Pi } from "eld/Pi"
+import * as Command from "eld/Thread/Command"
 import * as ThreadFiles from "eld/Thread/ThreadFiles"
 import { fileURLToPath } from "node:url"
+import { replies } from "./fixtures/CommandExtension.ts"
 import { attempts, seen } from "./fixtures/RecordingExtension.ts"
 
 const fixture = fileURLToPath(new URL("./fixtures/RecordingExtension.ts", import.meta.url))
@@ -43,12 +45,29 @@ const countingPi = Effect.gen(function*() {
   const peaks = yield* Ref.make(new Map<string, number>())
   const sessions = yield* Ref.make<ReadonlyArray<string>>([])
   const chats = yield* Ref.make<ReadonlyArray<string>>([])
+  const turned = yield* Ref.make<ReadonlyArray<string>>([])
+  const fresh = yield* Ref.make<ReadonlyArray<string>>([])
 
   const pi = Pi.of({
     run: Effect.fn("Pi.run")(function*() {
       return yield* Effect.die("no jobs in these tests")
     }),
-    turn: Effect.fn("Pi.turn")(function*(name, session, { listener, thread, channel }) {
+    fresh: Effect.fn("Pi.fresh")(function*(_name, thread) {
+      yield* Ref.update(fresh, (all) => [...all, thread])
+    }),
+    status: Effect.fn("Pi.status")(() =>
+      Effect.succeed({
+        model: Settings.ModelName.make("ollama/inkling-2-mini"),
+        thinking: "medium" as const,
+        context: Command.Context.cases.Known.make({
+          tokens: Command.Tokens.make(21_000),
+          window: Command.Tokens.make(262_144)
+        }),
+        messages: Command.Messages.make(34)
+      })
+    ),
+    turn: Effect.fn("Pi.turn")(function*(name, session, { listener, thread, channel }, _zone, text) {
+      yield* Ref.update(turned, (all) => [...all, text])
       yield* Ref.update(sessions, (all) => [...all, `${name}:${session.model}`])
       yield* Ref.update(chats, (all) => [...all, `${listener}|${thread}|${channel}`])
 
@@ -63,7 +82,7 @@ const countingPi = Effect.gen(function*() {
     })
   })
 
-  return { pi, peaks, sessions, chats }
+  return { pi, peaks, sessions, chats, turned, fresh }
 })
 
 const decodeSettings = Schema.decodeUnknownSync(Settings.Settings)
@@ -101,6 +120,35 @@ describe("Listeners", () => {
         "recording|a|Replies arrive as test messages.",
         "recording|b|Replies arrive as test messages."
       ])
+    }).pipe(Effect.scoped, Effect.provide(services)))
+
+  it.live("answers /new and /status itself, and sends everything else to the model", () =>
+    Effect.gen(function*() {
+      replies.length = 0
+
+      const settings = {
+        sessions: { imessage: {} },
+        listeners: [{
+          module: fileURLToPath(new URL("./fixtures/CommandExtension.ts", import.meta.url)),
+          session: "imessage",
+          config: { texts: ["/new", "  /STATUS ", "/new please"] }
+        }]
+      }
+
+      const home = yield* homeIn(settings)
+      const { pi, turned, fresh } = yield* countingPi
+
+      yield* Listeners.start(decodeSettings(settings)).pipe(
+        Effect.provideService(Home, home),
+        Effect.provideService(Pi, pi)
+      )
+      yield* waitFor(() => replies.includes("done"))
+
+      expect(yield* Ref.get(fresh)).toEqual(["a"])
+      expect(yield* Ref.get(turned)).toEqual(["/new please"])
+      expect(replies[0]).toBe("Started a new conversation.")
+      expect(replies[1]).toContain("21,000 of 262,144 tokens (8%)")
+      expect(replies[1]).toContain("34 messages")
     }).pipe(Effect.scoped, Effect.provide(services)))
 
   it.live("starts a listener again after it fails", () =>
