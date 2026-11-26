@@ -3,6 +3,7 @@
   "files": [],
   "references": [
     { "path": "packages/eld" },
+    { "path": "packages/memory" },
     { "path": "scripts" },
     { "path": "tools/oxlint/eld" }
   ]

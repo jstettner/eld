@@ -2,6 +2,11 @@
   "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
   "includeEntryExports": true,
   "ignore": ["tools/oxlint/anti-slop/**"],
+  "workspaces": {
+    ".": {},
+    "packages/eld": {},
+    "packages/memory": { "includeEntryExports": false },
+  },
   // A tsconfig plugin that `@effect/tsgo` implements; there is no package to install.
   "ignoreDependencies": ["@effect/language-service"],
   "ignoreBinaries": ["plutil"],
