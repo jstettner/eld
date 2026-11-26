@@ -1,0 +1,244 @@
+import { NodeServices } from "@effect/platform-node"
+import { describe, expect, it } from "@effect/vitest"
+import { Effect, Fiber, Latch, Layer, Ref, Schema, type Scope } from "effect"
+import { FetchHttpClient, type HttpClient } from "effect/http"
+import { type Extension, Thread } from "eld"
+import * as FileError from "eld/FileError"
+import { createServer, type IncomingMessage, type Server } from "node:http"
+import * as Config from "../src/Config.ts"
+import * as Listener from "../src/Listener.ts"
+
+interface FakeBlueBubbles {
+  readonly url: string
+  readonly webhooks: Map<number, string>
+  readonly sent: Array<{ readonly chatGuid: string; readonly message: string }>
+  readonly registered: Promise<string>
+  readonly delivered: (count: number) => Promise<void>
+}
+
+const bodyOf = (request: IncomingMessage) =>
+  new Promise<string>((resolve) => {
+    let body = ""
+    request.on("data", (chunk: Buffer) => (body += chunk.toString()))
+    request.on("end", () => resolve(body))
+  })
+
+const portOf = (server: Server): number =>
+  Schema.decodeUnknownSync(Schema.Struct({ port: Schema.Int }))(server.address()).port
+
+const freePort = () =>
+  new Promise<number>((resolve) => {
+    const probe = createServer().listen(0, "127.0.0.1", () => {
+      const port = portOf(probe)
+
+      probe.close(() => resolve(port))
+    })
+  })
+
+type Hook = { readonly id: number; readonly url: string }
+
+type FakeAnswer = string | null | Hook | ReadonlyArray<Hook> | { readonly guid: string }
+
+const fakeBlueBubbles = Effect.acquireRelease(
+  Effect.gen(function*() {
+    let resolveRegistered: (hook: string) => void = () => undefined
+    const registered = new Promise<string>((resolve) => (resolveRegistered = resolve))
+    const webhooks = new Map<number, string>()
+    const sent: Array<{ chatGuid: string; message: string }> = []
+    let nextId = 1
+
+    const server: Server = createServer(async (request, response) => {
+      const url = new URL(request.url ?? "/", "http://localhost")
+
+      const answer = (data: FakeAnswer) =>
+        response.writeHead(200).end(JSON.stringify({ status: 200, message: "ok", data }))
+
+      if (url.searchParams.get("password") !== "s3cret") return response.writeHead(401).end()
+
+      if (url.pathname === "/api/v1/ping") return answer("pong")
+
+      if (url.pathname === "/api/v1/webhook" && request.method === "GET") {
+        return answer([...webhooks].map(([id, hook]) => ({ id, url: hook })))
+      }
+
+      if (url.pathname === "/api/v1/webhook" && request.method === "POST") {
+        const { url: hook } = JSON.parse(await bodyOf(request))
+        const id = nextId++
+
+        webhooks.set(id, hook)
+        resolveRegistered(hook)
+
+        return answer({ id, url: hook })
+      }
+
+      if (url.pathname.startsWith("/api/v1/webhook/") && request.method === "DELETE") {
+        webhooks.delete(Number(url.pathname.split("/").at(-1)))
+
+        return answer(null)
+      }
+
+      if (url.pathname === "/api/v1/message/text") {
+        const { chatGuid, message } = JSON.parse(await bodyOf(request))
+
+        sent.push({ chatGuid, message })
+
+        return answer({ guid: "sent" })
+      }
+
+      return response.writeHead(404).end()
+    })
+
+    const port = yield* Effect.promise(() =>
+      new Promise<number>((resolve) => {
+        server.listen(0, "127.0.0.1", () => resolve(portOf(server)))
+      })
+    )
+
+    const delivered = async (count: number) => {
+      while (sent.length < count) await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+
+    return {
+      server,
+      fake: { url: `http://127.0.0.1:${port}`, webhooks, sent, registered, delivered }
+    }
+  }),
+  ({ server }) => Effect.promise(() => new Promise<void>((resolve) => server.close(() => resolve())))
+).pipe(Effect.map(({ fake }): FakeBlueBubbles => fake))
+
+const configFor = (fake: FakeBlueBubbles, port: number) =>
+  Schema.decodeSync(Config.Config)({
+    server: fake.url,
+    password: "s3cret",
+    allow: ["+15551234567"],
+    home: "+15551234567",
+    port
+  })
+
+const text = (hook: string, from: string, body: string) =>
+  fetch(hook, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      type: "new-message",
+      data: {
+        guid: crypto.randomUUID(),
+        text: body,
+        isFromMe: false,
+        handle: { address: from },
+        chats: [{ guid: `iMessage;-;${from}` }]
+      }
+    })
+  })
+
+const scriptedEld = (reply: (thread: Thread.Name, text: Thread.Text) => Effect.Effect<Thread.Reply>) =>
+  Effect.gen(function*() {
+    const turns = yield* Ref.make<ReadonlyArray<{ readonly thread: string; readonly text: string }>>([])
+
+    const eld: Extension.Eld = {
+      note: () => Effect.void,
+      turn: Effect.fn("turn")(function*(thread, said) {
+        yield* Ref.update(turns, (all) => [...all, { thread, text: said }])
+
+        return yield* reply(thread, said)
+      })
+    }
+
+    return { eld, turns }
+  })
+
+const listening = (fake: FakeBlueBubbles, eld: Extension.Eld) =>
+  Effect.gen(function*() {
+    const port = yield* Effect.promise(freePort)
+    const fiber = yield* Listener.listen(configFor(fake, port), eld).pipe(Effect.scoped, Effect.forkScoped)
+    const hook = yield* Effect.promise(() => fake.registered)
+
+    return { fiber, hook }
+  })
+
+const services = <E>(effect: Effect.Effect<void, E, NodeServices.NodeServices | HttpClient.HttpClient | Scope.Scope>) =>
+  effect.pipe(Effect.scoped, Effect.provide(Layer.mergeAll(FetchHttpClient.layer, NodeServices.layer)))
+
+describe("Listener", () => {
+  it.live("answers an allowed text in its chat with the model's reply", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const { eld, turns } = yield* scriptedEld(() => Effect.succeed(Thread.Reply.make("**hi** there")))
+      const { hook } = yield* listening(fake, eld)
+
+      expect(hook).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/eld\/[0-9a-f]{48}$/)
+
+      yield* Effect.promise(() => text(hook, "+15551234567", "hello"))
+      yield* Effect.promise(() => fake.delivered(1))
+
+      expect(yield* Ref.get(turns)).toEqual([{ thread: "+15551234567", text: "hello" }])
+      expect(fake.sent).toEqual([{ chatGuid: "iMessage;-;+15551234567", message: "hi there" }])
+    })))
+
+  it.live("never answers someone who isn't on the allowlist", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const { eld, turns } = yield* scriptedEld(() => Effect.succeed(Thread.Reply.make("hi")))
+      const { hook } = yield* listening(fake, eld)
+
+      const response = yield* Effect.promise(() => text(hook, "+15559999999", "hello"))
+
+      expect(response.status).toBe(204)
+      expect(yield* Ref.get(turns)).toEqual([])
+      expect(fake.sent).toEqual([])
+    })))
+
+  it.live("batches texts that arrive during a turn into the next one", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const gate = yield* Latch.make(false)
+
+      const { eld, turns } = yield* scriptedEld((_, said) =>
+        said === "first"
+          ? gate.await.pipe(Effect.as(Thread.Reply.make("one")))
+          : Effect.succeed(Thread.Reply.make("two"))
+      )
+
+      const { hook } = yield* listening(fake, eld)
+
+      yield* Effect.promise(() => text(hook, "+15551234567", "first"))
+      yield* Effect.promise(() => text(hook, "+15551234567", "second"))
+      yield* Effect.promise(() => text(hook, "+15551234567", "third"))
+      yield* gate.open
+      yield* Effect.promise(() => fake.delivered(2))
+
+      expect((yield* Ref.get(turns)).map((turn) => turn.text)).toEqual(["first", "second\nthird"])
+    })))
+
+  it.live("tells the chat when it couldn't answer, without the text", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const { eld } = yield* scriptedEld(() => Effect.die("boom"))
+
+      const failing: Extension.Eld = {
+        ...eld,
+        turn: () => Effect.fail(FileError.invalid("eld.json", "a test failure"))
+      }
+
+      const { hook } = yield* listening(fake, failing)
+
+      yield* Effect.promise(() => text(hook, "+15551234567", "my secret plan"))
+      yield* Effect.promise(() => fake.delivered(1))
+
+      expect(fake.sent[0]?.message).toContain("eld couldn't answer that")
+      expect(fake.sent[0]?.message).not.toContain("secret plan")
+    })))
+
+  it.live("removes its webhook when it stops", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const { eld } = yield* scriptedEld(() => Effect.succeed(Thread.Reply.make("hi")))
+      const { fiber } = yield* listening(fake, eld)
+
+      expect(fake.webhooks.size).toBe(1)
+
+      yield* Fiber.interrupt(fiber)
+
+      expect(fake.webhooks.size).toBe(0)
+    })))
+})

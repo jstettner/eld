@@ -1,0 +1,23 @@
+import { Effect, Schema } from "effect"
+
+export const Handle = Schema.String.check(Schema.isPattern(/^(\+\d{6,15}|[^\s@]+@[^\s@]+)$/)).pipe(
+  Schema.brand("Handle")
+)
+
+export type Handle = typeof Handle.Type
+
+const ServerUrl = Schema.String.check(Schema.isPattern(/^https?:\/\/[^\s]+$/)).pipe(Schema.brand("ServerUrl"))
+
+const Port = Schema.Int.check(Schema.isBetween({ minimum: 1024, maximum: 65535 })).pipe(Schema.brand("Port"))
+
+export const Config = Schema.Struct({
+  server: ServerUrl.pipe(Schema.withDecodingDefaultKey(Effect.succeed("http://127.0.0.1:1234"))),
+  password: Schema.RedactedFromValue(Schema.NonEmptyString),
+  allow: Schema.NonEmptyArray(Handle),
+  home: Handle,
+  port: Port.pipe(Schema.withDecodingDefaultKey(Effect.succeed(8645)))
+}).check(Schema.makeFilter((config) => config.allow.includes(config.home) || "`home` must be on `allow`")).annotate({
+  identifier: "BlueBubblesConfig"
+})
+
+export type Config = typeof Config.Type
