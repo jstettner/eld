@@ -20,7 +20,7 @@ level and tools. Nothing else from the account's pi setup loads.
 
 - **The agent account** (where you run) owns `~/.eld` and everything eld does. You can read and change its files.
 - **The operator** is the person's own account. It installs and updates eld's code, grants macOS permissions, and
-  holds anything the agent mustn't touch, such as backup credentials. You can't act as the operator: when something
+  holds anything the agent mustn't touch, such as backups and their credentials (`eld backup`). You can't act as the operator: when something
   needs it, tell the person the exact command to run there.
 
 ## Where things are
@@ -36,14 +36,15 @@ level and tools. Nothing else from the account's pi setup loads.
 
 ## Commands
 
-| Command                         | Does                                                                |
-| ------------------------------- | ------------------------------------------------------------------- |
-| `eld`                           | Opens the main session in the terminal.                             |
-| `eld jobs`                      | Lists jobs and when each runs next.                                 |
-| `eld run <job>`                 | Runs a job now, whatever its schedule.                              |
-| `eld send [--to <who>] <text>`  | Sends a message through the first listener, with no model involved. |
-| `eld start`                     | Runs the service in the foreground (launchd normally does this).    |
-| `eld install` / `eld uninstall` | Installs or removes the launchd service in this account.            |
+| Command                         | Does                                                                                                   |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `eld`                           | Opens the main session in the terminal.                                                                |
+| `eld jobs`                      | Lists jobs and when each runs next.                                                                    |
+| `eld run <job>`                 | Runs a job now, whatever its schedule.                                                                 |
+| `eld send [--to <who>] <text>`  | Sends a message through the first listener, with no model involved.                                    |
+| `eld start`                     | Runs the service in the foreground (launchd normally does this).                                       |
+| `eld install` / `eld uninstall` | Installs or removes the launchd service in this account.                                               |
+| `eld export` / `eld import`     | Writes a backup of this eld to stdout, or restores one from stdin. See [backup](references/backup.md). |
 
 Restart the service, so it rereads which sessions listeners use: `launchctl kickstart -k gui/$(id -u)/eld`.
 
@@ -59,3 +60,4 @@ reports a job file it can't read, and a bad `eld.json` stops jobs from running u
 - [listeners](references/listeners.md): threads, how chats are answered, sending, channels.
 - [extensions](references/extensions.md): pi extensions and skills, eld extensions, bringing your own.
 - [environment](references/environment.md): what eld tells you every turn, and why.
+- [backup](references/backup.md): what's backed up and what isn't, scheduled backups the operator sets up, restoring.

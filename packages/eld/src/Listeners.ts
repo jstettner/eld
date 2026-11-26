@@ -48,7 +48,7 @@ const ExtensionModule = Schema.Struct({ default: Schema.declare(Extension.isExte
 
 const decodeModule = Schema.decodeUnknownEffect(ExtensionModule)
 
-const load = Effect.fn("Listeners.load")(function*(listener: Settings.Listener) {
+export const load = Effect.fn("Listeners.load")(function*(listener: Settings.Listener) {
   const path = yield* Path.Path
   const home = yield* Home
   const module = File.make(path.resolve(home.root, listener.module))

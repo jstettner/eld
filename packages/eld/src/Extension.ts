@@ -2,10 +2,11 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import type { NodeServices } from "@effect/platform-node"
 import { Effect, type Layer, ManagedRuntime, Option, Predicate, Schema, type Scope } from "effect"
 import type { HttpClient } from "effect/http"
+import * as Redaction from "./Backup/Redaction.ts"
 import type * as FileError from "./FileError.ts"
 import type { Home } from "./Home.ts"
 import type * as Pi from "./Pi.ts"
-import type * as Settings from "./Settings/Settings.ts"
+import * as Settings from "./Settings/Settings.ts"
 import type * as Thread from "./Thread/Thread.ts"
 
 const TypeId = "~eld/Extension"
@@ -72,6 +73,7 @@ export interface Extension {
     to: Option.Option<Recipient>,
     text: Thread.Text
   ) => Effect.Effect<void, ExtensionError, Requirements>
+  readonly redact: (config: Settings.ListenerConfig) => Effect.Effect<Settings.ListenerConfig, ExtensionError>
 }
 
 export const isExtension = (value: unknown): value is Extension =>
@@ -101,13 +103,28 @@ export const make = <C, I>(spec: {
 
   const failed = (cause: unknown) => new ExtensionError({ extension: name, reason: new Failed({ cause }) })
 
+  const decodeJson = Schema.decodeUnknownEffect(Schema.Json)
+
+  const decodeSerialized = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))
+
+  const serialized = (config: C) => Effect.try({ try: () => JSON.stringify(config), catch: failed })
+
   return {
     [TypeId]: TypeId,
     name,
     channel: Option.map(Option.fromNullishOr(spec.channel), Channel.make),
     run: (raw, eld) => Effect.flatMap(configOf(raw), (config) => spec.run(config, eld).pipe(Effect.mapError(failed))),
     send: (raw, notes, to, text) =>
-      Effect.flatMap(configOf(raw), (config) => spec.send(config, notes, to, text).pipe(Effect.mapError(failed)))
+      Effect.flatMap(configOf(raw), (config) => spec.send(config, notes, to, text).pipe(Effect.mapError(failed))),
+    redact: (raw) =>
+      Effect.flatMap(
+        configOf(raw),
+        (config) =>
+          Effect.all([serialized(config).pipe(Effect.flatMap(decodeSerialized)), decodeJson(raw)]).pipe(
+            Effect.map(([decoded, json]) => Settings.ListenerConfig.make(Redaction.redact(json, decoded))),
+            Effect.mapError(failed)
+          )
+      )
   }
 }
 
