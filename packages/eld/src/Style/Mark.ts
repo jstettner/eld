@@ -6,8 +6,8 @@ type Appearance = Theme["appearance"]
 type Rgb = readonly [number, number, number]
 
 const fire: Record<Appearance, ReadonlyArray<Rgb>> = {
-  dark: [[255, 214, 120], [250, 150, 70], [226, 82, 58], [160, 40, 52]],
-  light: [[206, 132, 14], [214, 92, 24], [186, 52, 36], [128, 26, 42]]
+  dark: [[255, 64, 56], [230, 40, 44], [190, 26, 36], [130, 16, 30]],
+  light: [[214, 36, 36], [186, 26, 30], [150, 18, 26], [104, 12, 22]]
 }
 
 export const ground: Record<Appearance, Color> = {
