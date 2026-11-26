@@ -1,4 +1,5 @@
 import { Clock, Duration, Effect, FiberMap, type Option, Result, Schedule } from "effect"
+import * as Backup from "./Backup/Backup.ts"
 import * as Job from "./Job/Job.ts"
 import * as JobFiles from "./Job/JobFiles.ts"
 import * as State from "./Job/State.ts"
@@ -51,6 +52,29 @@ export const runnable = Effect.fn("Daemon.runnable")(function*() {
   return each.flat()
 })
 
+const BACKUP = "backup"
+
+const backUpIfDue = Effect.fn("Daemon.backUpIfDue")(function*(
+  running: FiberMap.FiberMap<string>,
+  at: Time.EpochMillis
+) {
+  const settings = yield* SettingsFile.read()
+  const busy = Array.from(running, ([key]) => key).includes(BACKUP)
+
+  if (settings.backup === undefined || busy) return
+
+  if (Trigger.Plan.guards.Run(Backup.plan(settings.backup, yield* Backup.last(), at))) {
+    yield* FiberMap.run(
+      running,
+      BACKUP,
+      Backup.run().pipe(
+        Effect.tap(() => Effect.logInfo("backed up")),
+        Effect.catch((error) => Effect.logError("backup failed").pipe(Effect.annotateLogs({ reason: error.message })))
+      )
+    )
+  }
+})
+
 export const tick = Effect.fn("Daemon.tick")(function*(running: FiberMap.FiberMap<string>) {
   const all = yield* runnable()
   const jobs = all.map(({ job }) => job)
@@ -63,6 +87,7 @@ export const tick = Effect.fn("Daemon.tick")(function*(running: FiberMap.FiberMa
     (each) => FiberMap.run(running, Job.sessionKey(each.job), run(each))
   )
   yield* StateFile.write(State.ran(state, started, at))
+  yield* backUpIfDue(running, at)
 })
 
 export const start = Effect.gen(function*() {

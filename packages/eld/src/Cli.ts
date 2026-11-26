@@ -3,10 +3,9 @@ import { Clock, Console, Effect, FileSystem, Option } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
 import { ChildProcess } from "effect/process"
 import * as Archive from "./Backup/Archive.ts"
+import * as Backup from "./Backup/Backup.ts"
 import * as BackupError from "./Backup/BackupError.ts"
-import * as Operator from "./Backup/Operator.ts"
 import * as Repo from "./Backup/Repo.ts"
-import { Account, Remote } from "./Backup/Setup.ts"
 import * as Daemon from "./Daemon.ts"
 import * as Extension from "./Extension.ts"
 import * as Interactive from "./Interactive.ts"
@@ -133,39 +132,11 @@ const importArchive = Command.make(
   }, Effect.scoped)
 ).pipe(Command.withDescription("Restore a backup from stdin into an account eld hasn't set up yet"))
 
-const accountFlag = Flag.String("account").pipe(
-  Flag.withSchema(Account),
-  Flag.withDescription("The account eld runs in, whose data is backed up")
-)
-
-const enable = Command.make(
-  "enable",
-  {
-    account: accountFlag,
-    to: Flag.String("to").pipe(
-      Flag.withSchema(Remote),
-      Flag.withDescription("A git remote to push backups to; keep it private")
-    ),
-    every: Flag.Int("every").pipe(
-      Flag.withSchema(Time.Minutes),
-      Flag.withDefault(Time.Minutes.make(240)),
-      Flag.withDescription("Minutes between backups")
-    )
-  },
-  Effect.fn(function*({ account, to, every }) {
-    const { agent, repo, log } = yield* Operator.enable({ account, remote: to, every })
-
-    yield* Console.log(
-      `Backing up ${account} to ${to} every ${every} minutes, starting now. The clone is ${repo}, the agent ${agent}, the log ${log}. eld can't tell whether the remote is private: check that it is.`
-    )
-  })
-).pipe(Command.withDescription("Run as the operator: back up an eld account to a git remote on a schedule"))
-
 const backupRun = Command.make(
   "run",
-  { account: accountFlag },
-  Effect.fn(function*({ account }) {
-    const outcome = yield* Operator.run(account)
+  {},
+  Effect.fn(function*() {
+    const outcome = yield* Backup.run()
 
     yield* Console.log(
       Repo.Outcome.match(outcome, {
@@ -174,39 +145,30 @@ const backupRun = Command.make(
       })
     )
   })
-).pipe(Command.withDescription("Run as the operator: back up an eld account now"))
+).pipe(Command.withDescription("Back up now, to the remote in eld.json's `backup`"))
 
 const backupStatus = Command.make(
   "status",
-  { account: accountFlag },
-  Effect.fn(function*({ account }) {
-    const { setup, last, scheduled, repo, log } = yield* Operator.status(account)
+  {},
+  Effect.fn(function*() {
+    const { backup, last, next } = yield* Backup.status()
 
     yield* Console.log(
       [
-        `to: ${setup.remote}`,
-        `every: ${setup.every} minutes (${scheduled ? "scheduled" : "not scheduled"})`,
-        `last: ${Operator.lastSummary(last)}`,
-        `clone: ${repo}`,
-        `log: ${log}`
+        `to: ${backup.to}`,
+        `every: ${backup.every} minutes`,
+        `last: ${Backup.summary(last)}`,
+        `next: ${
+          Trigger.Plan.match(next, { Run: () => "due now", Wait: ({ until }) => new Date(until).toISOString() })
+        }`
       ].join("\n")
     )
   })
-).pipe(Command.withDescription("Run as the operator: show where an account is backed up and how the last run went"))
-
-const backupDisable = Command.make(
-  "disable",
-  { account: accountFlag },
-  Effect.fn(function*({ account }) {
-    yield* Console.log(
-      `Stopped backing up ${account}; removed ${yield* Operator.disable(account)}. The clone and the remote are kept.`
-    )
-  })
-).pipe(Command.withDescription("Run as the operator: stop an account's scheduled backups"))
+).pipe(Command.withDescription("Show where eld backs up and how the last backup went"))
 
 const backup = Command.make("backup").pipe(
-  Command.withDescription("Back up an eld account from outside it, as the operator"),
-  Command.withSubcommands([enable, backupRun, backupStatus, backupDisable])
+  Command.withDescription("Back up eld to the git remote in eld.json's `backup`"),
+  Command.withSubcommands([backupRun, backupStatus])
 )
 
 export const eld = Command.make("eld", {}, () => Interactive.open()).pipe(

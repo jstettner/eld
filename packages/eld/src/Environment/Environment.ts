@@ -38,7 +38,7 @@ const situation = (run: Run): ReadonlyArray<string> =>
 export const describe = (run: Run, now: DateTime.Zoned, home: Directory): Section =>
   Section.make(
     [
-      "You're running in eld, which keeps a person's agents running on their own, in an account of their own.",
+      "You're running in eld, which keeps a person's agents running on their own.",
       `It's ${DateTime.format(now, { dateStyle: "full", timeStyle: "short", locale: "en-US" })} (${
         DateTime.zoneToString(now.zone)
       }).`,

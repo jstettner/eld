@@ -7,6 +7,7 @@ import * as Daemon from "eld/Daemon"
 import { Home } from "eld/Home"
 import { Directory, File } from "eld/Paths"
 import { Pi } from "eld/Pi"
+import { execFileSync } from "node:child_process"
 
 const homeWith = Effect.fn(function*(files: Readonly<Record<string, string>>, settings?: string) {
   const fs = yield* FileSystem.FileSystem
@@ -156,6 +157,24 @@ describe("Daemon.tick", () => {
       ]))
 
       expect(zones).toEqual({ brief: "America/New_York", tokyo: "Asia/Tokyo" })
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("backs eld up when eld.json has a backup and one is due", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const remote = path.join(yield* fs.makeTempDirectoryScoped(), "remote.git")
+
+      execFileSync("git", ["init", "-q", "--bare", remote])
+
+      const home = yield* homeWith({}, JSON.stringify({ backup: { to: remote } }))
+      const { pi } = yield* recordingPi(yield* Latch.make(true))
+      const running = yield* FiberMap.make<string>()
+
+      yield* tickWith(home, pi, running)
+      yield* FiberMap.awaitEmpty(running)
+
+      expect(execFileSync("git", ["-C", remote, "rev-list", "--count", "main"], { encoding: "utf8" }).trim()).toBe("1")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
   it.effect("skips a job whose session eld.json doesn't declare", () =>

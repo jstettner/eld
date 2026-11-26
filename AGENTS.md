@@ -48,7 +48,7 @@ agent then re-runs `bun run check`, `bun run lint`, and the affected tests itsel
 ## Architecture rules
 
 eld is to personal agents what pi is to coding agents: a minimal core that does little itself, extended by packages.
-The core keeps pi sessions running unattended in an account of its own, wakes them on a schedule, and decides what
+The core keeps pi sessions running unattended, wakes them on a schedule, and decides what
 each session is made of. Everything else, a channel (iMessage through BlueBubbles) first, is an eld extension.
 
 - `packages/eld` is the core: the `eld` command and its daemon, on Node. It owns three things:
@@ -68,7 +68,9 @@ each session is made of. Everything else, a channel (iMessage through BlueBubble
 
 Nothing personal lives in the repo: a person's config, jobs, skills, memory, allowlist and keys live in their account.
 
-eld runs agents as whoever it runs as. It is meant to run in an account of its own with nothing else in it; never widen
+eld runs agents as whoever it runs as, and never assumes it has an account to itself: everything the core does works
+when it runs in the person's own account. Running it in a dedicated account is a deployment choice for isolation, and
+the docs say how. Never widen
 what it can reach to make a feature work, and say so when a feature needs more.
 
 Message content (a prompt, what a person texts, an agent's reply, a tool's output) never goes in a log line, a span

@@ -3,6 +3,7 @@ import { resolve } from "node:path"
 import * as Job from "../Job/Job.ts"
 import * as Trigger from "../Job/Trigger.ts"
 import type { Directory } from "../Paths.ts"
+import * as Time from "../Time.ts"
 
 export const ResourcePath = Schema.NonEmptyString.pipe(Schema.brand("ResourcePath"))
 
@@ -42,10 +43,25 @@ export const Listener = Schema.Struct({
 
 export type Listener = typeof Listener.Type
 
+const Remote = Schema.String.check(Schema.isPattern(/^(https:\/\/\S+|\/\S+)$/)).pipe(
+  Schema.brand("BackupRemote")
+)
+
+type Remote = typeof Remote.Type
+
+export const Backup = Schema.Struct({
+  to: Remote,
+  token: Schema.optional(Schema.RedactedFromValue(Schema.NonEmptyString)),
+  every: Time.Minutes.pipe(Schema.withDecodingDefaultKey(Effect.succeed(Time.Minutes.make(240))))
+}).annotate({ identifier: "BackupSettings" })
+
+export type Backup = typeof Backup.Type
+
 export const Settings = Schema.Struct({
   sessions: Schema.Record(Job.SessionName, Session).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
   listeners: Schema.Array(Listener).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
-  zone: Schema.optional(Trigger.Zone)
+  zone: Schema.optional(Trigger.Zone),
+  backup: Schema.optional(Backup)
 }).annotate({ identifier: "Settings" })
 
 export type Settings = typeof Settings.Type

@@ -13,9 +13,9 @@ A package can ship more than one: BlueBubbles has an eld extension (`src/eld.ts`
 
 ## Bringing your own
 
-Any path works: a pi extension or skill from anywhere the agent account can read, or an eld extension module. Code
-the agent account can write to is code the agent can change, so the operator usually keeps extensions where the
-agent can only read them, as eld's own code is.
+Any path works: a pi extension or skill from anywhere eld can read, or an eld extension module. Code you can write
+to is code you can change, so a person who wants extensions out of the agent's reach keeps them somewhere eld can
+only read.
 
 ## Writing an eld extension
 

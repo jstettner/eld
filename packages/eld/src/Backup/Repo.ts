@@ -51,6 +51,6 @@ export const apply = Effect.fn("Repo.apply")(function*(
   return Outcome.cases.Committed.make({})
 })
 
-export const push = Effect.fn("Repo.push")(function*(repo: Directory) {
-  yield* Run.succeed("git", ["-C", repo, "push", "-q", "origin", "--all"])
+export const push = Effect.fn("Repo.push")(function*(repo: Directory, env: Run.Environment) {
+  yield* Run.succeed("git", ["-C", repo, "push", "-q", "origin", "--all"], env)
 })

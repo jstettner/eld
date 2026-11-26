@@ -8,8 +8,10 @@ import * as Settings from "../Settings/Settings.ts"
 import * as SettingsFile from "../Settings/SettingsFile.ts"
 import * as BackupError from "./BackupError.ts"
 import * as Declaration from "./Declaration.ts"
+import * as Redaction from "./Redaction.ts"
 import * as Run from "./Run.ts"
-import { Account } from "./Setup.ts"
+
+const Account = Schema.String.pipe(Schema.brand("AccountName"))
 
 const Within = Schema.String.pipe(Schema.brand("BackupPath"))
 
@@ -50,7 +52,18 @@ const encodeManifest = Schema.encodeEffect(manifestJson)
 
 const decodeManifest = Schema.decodeUnknownEffect(manifestJson)
 
-const encodeSettings = Schema.encodeEffect(Schema.fromJsonString(Settings.Settings))
+const encodeSettings = Schema.encodeEffect(Settings.Settings)
+
+const asJson = Schema.decodeUnknownEffect(Schema.Json)
+
+const serializedJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))
+
+const withoutSecrets = Effect.fn("Archive.withoutSecrets")(function*(settings: Settings.Settings) {
+  const written = yield* encodeSettings(yield* redacted(settings)).pipe(Effect.flatMap(asJson), Effect.orDie)
+  const seen = yield* serializedJson(JSON.stringify(settings)).pipe(Effect.orDie)
+
+  return JSON.stringify(Redaction.redact(written, seen), null, 2)
+})
 
 export const bundleOf = (extra: Extra) => `${extra.package}/${extra.name}.bundle`
 
@@ -84,7 +97,7 @@ export const stage = Effect.fn("Archive.stage")(function*(staging: Directory, ag
   yield* Effect.forEach(LEFT_OUT, (file) => fs.remove(into(HOME, file), { force: true }).pipe(writing(file)))
 
   if (yield* fs.exists(home.settings).pipe(Effect.orElseSucceed(() => false))) {
-    const text = yield* encodeSettings(yield* redacted(settings)).pipe(Effect.orDie)
+    const text = yield* withoutSecrets(settings)
 
     yield* fs.writeFileString(into(HOME, "eld.json"), text).pipe(writing(into(HOME, "eld.json")))
   }
@@ -141,7 +154,7 @@ export const stage = Effect.fn("Archive.stage")(function*(staging: Directory, ag
   return manifest
 })
 
-export const read = Effect.fn("Archive.read")(function*(from: Directory) {
+const read = Effect.fn("Archive.read")(function*(from: Directory) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
 

@@ -1,22 +1,9 @@
 import { Schema } from "effect"
 import { Directory } from "../Paths.ts"
-import { Account, Remote } from "./Setup.ts"
 
 const Command = Schema.String.pipe(Schema.brand("BackupCommand"))
 
 const ExitCode = Schema.Int.pipe(Schema.brand("ExitCode"))
-
-class NotPermitted extends Schema.TaggedError<NotPermitted>()("NotPermitted", { account: Account }) {
-  override get message(): string {
-    return `this account can't run commands as ${this.account} without a password; allow it with a sudoers rule such as \`<you> ALL=(${this.account}) NOPASSWD: ALL\``
-  }
-}
-
-class Unreachable extends Schema.TaggedError<Unreachable>()("Unreachable", { remote: Remote }) {
-  override get message(): string {
-    return `git can't reach ${this.remote}; check the address and that this account can push to it`
-  }
-}
 
 class Failed extends Schema.TaggedError<Failed>()("Failed", { command: Command, exitCode: ExitCode }) {
   override get message(): string {
@@ -42,25 +29,19 @@ class NotEmpty extends Schema.TaggedError<NotEmpty>()("NotEmpty", { directory: D
   }
 }
 
-class NotEnabled extends Schema.TaggedError<NotEnabled>()("NotEnabled", { account: Account }) {
+class NotConfigured extends Schema.TaggedError<NotConfigured>()("NotConfigured", {}) {
   override get message(): string {
-    return `backup isn't enabled for ${this.account}; run \`eld backup enable --account ${this.account} --to <git remote>\``
+    return "eld.json has no `backup`; add one with the git remote to back up to (`to`) and a token for it"
   }
 }
 
 class BackupError extends Schema.TaggedError<BackupError>()("BackupError", {
-  reason: Schema.Union([NotPermitted, Unreachable, Failed, NotRun, NotArchive, NotEmpty, NotEnabled])
+  reason: Schema.Union([Failed, NotRun, NotArchive, NotEmpty, NotConfigured])
 }) {
   override get message(): string {
     return this.reason.message
   }
 }
-
-export const notPermitted = (account: string) =>
-  new BackupError({ reason: new NotPermitted({ account: Account.make(account) }) })
-
-export const unreachable = (remote: string) =>
-  new BackupError({ reason: new Unreachable({ remote: Remote.make(remote) }) })
 
 export const failed = (command: ReadonlyArray<string>, exitCode: number) =>
   new BackupError({
@@ -74,5 +55,4 @@ export const notArchive = () => new BackupError({ reason: new NotArchive({}) })
 
 export const notEmpty = (directory: Directory) => new BackupError({ reason: new NotEmpty({ directory }) })
 
-export const notEnabled = (account: string) =>
-  new BackupError({ reason: new NotEnabled({ account: Account.make(account) }) })
+export const notConfigured = () => new BackupError({ reason: new NotConfigured({}) })

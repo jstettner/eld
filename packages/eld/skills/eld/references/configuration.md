@@ -32,6 +32,7 @@ being ignored.
 | `zone`      | The person's IANA time zone. You're told the time in it, and cron jobs without their own `zone` run in it. Defaults to the machine's zone. |
 | `sessions`  | Named sessions, below.                                                                                                                     |
 | `listeners` | Channels eld answers on. See [listeners](listeners.md).                                                                                    |
+| `backup`    | Where and how often eld backs itself up. See [backup](backup.md).                                                                          |
 
 ## A session
 
