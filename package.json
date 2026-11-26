@@ -27,7 +27,8 @@
     "test:affected": "vitest run --changed",
     "lint": "oxlint && dprint check && knip",
     "format": "dprint fmt",
-    "eld": "node packages/eld/src/bin.ts"
+    "eld": "node packages/eld/src/bin.ts",
+    "deploy": "sh scripts/deploy.sh"
   },
   "devDependencies": {
     "@effect/tsgo": "0.68.1",
