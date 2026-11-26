@@ -48,15 +48,20 @@ agent then re-runs `bun run check`, `bun run lint`, and the affected tests itsel
 ## Architecture rules
 
 eld is to personal agents what pi is to coding agents: a minimal core that does little itself, extended by packages.
-The core keeps pi sessions running unattended, wakes them on a schedule, and decides what
-each session is made of. Everything else, a channel (iMessage through BlueBubbles) first, is an eld extension.
+The core keeps pi sessions running unattended, wakes them on a schedule or when something happens, and decides
+what each session is made of. Everything else, a channel (iMessage through BlueBubbles) first, is an eld extension.
 
-- `packages/eld` is the core: the `eld` command and its daemon, on Node. It owns three things:
+- `packages/eld` is the core: the `eld` command and its daemon, on Node. It owns four things:
   - **Its config** (`eld.json` in eld's home): the sessions, and for each, the pi extensions and skills it loads.
     A session loads only what its entry lists, never the account's own pi extensions or skills, so what an agent can
     do is written in one place.
   - **Jobs**: a job is a markdown file (frontmatter for when it runs and which session it runs in, the body its
-    prompt). eld runs each due job in its session through pi's SDK.
+    prompt). eld runs each due job in its session through pi's SDK. A job runs on a schedule or on **signals**:
+    files a package emits, by kind (`ontology/remind`), now or as a timer. The core delivers them and points the
+    woken run at each kind's guide (shipped by its package) and the person's calibration notes; it never decides
+    what a signal means.
+  - **The `eld` skill**, loaded into every session: how eld works and how to configure it, and the default judgment
+    for jobs woken by signals (its `proactive` reference), which the person's calibration notes override.
   - **The extension API** that eld extensions implement. It grows only with what an extension needs and pi's own
     extension points can't give it.
 

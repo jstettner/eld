@@ -1,0 +1,71 @@
+import { Array, Option, Schema } from "effect"
+import { join } from "node:path"
+import * as Job from "../Job/Job.ts"
+import type * as Declaration from "../Package/Declaration.ts"
+import { type Directory, File } from "../Paths.ts"
+import * as Kind from "./Kind.ts"
+import type * as Signal from "./Signal.ts"
+
+export const Written = Schema.Boolean.pipe(Schema.brand("CalibrationWritten"))
+
+export type Written = typeof Written.Type
+
+const Note = Schema.Struct({ file: File, written: Written }).annotate({ identifier: "CalibrationNote" })
+
+type Note = typeof Note.Type
+
+export const Entry = Schema.Struct({
+  kind: Kind.Kind,
+  guide: Schema.optional(File),
+  notes: Note
+}).annotate({ identifier: "CalibrationEntry" })
+
+export type Entry = typeof Entry.Type
+
+export const Calibration = Schema.Struct({ general: Note, kinds: Schema.Array(Entry) }).annotate({
+  identifier: "Calibration"
+})
+
+export type Calibration = typeof Calibration.Type
+
+export const general = (directory: Directory): File => File.make(join(directory, "general.md"))
+
+export const notesOf = (directory: Directory, kind: Kind.Kind): File => File.make(join(directory, `${kind}.md`))
+
+export const guideOf = (guides: ReadonlyArray<Declaration.Guide>, kind: Kind.Kind): Option.Option<File> =>
+  Option.map(Array.findFirst(guides, (guide) => guide.kind === kind), (guide) => guide.file)
+
+export const kinds = (signals: ReadonlyArray<Signal.Signal>): ReadonlyArray<Kind.Kind> =>
+  Array.dedupe(signals.map((signal) => signal.kind))
+
+const woke = (signal: Signal.Signal): string =>
+  [
+    `- ${signal.kind}`,
+    `at ${new Date(signal.at).toISOString()}`,
+    ...(signal.data === undefined ? [] : [JSON.stringify(signal.data)])
+  ].join(", ")
+
+const note = ({ file, written }: Note): string => written ? file : `${file} (not written yet)`
+
+const entry = ({ kind, guide, notes }: Entry): string =>
+  [
+    `- ${kind}:`,
+    ...(guide === undefined ? [] : [`guide ${guide};`]),
+    `the person's notes ${note(notes)}`
+  ].join(" ")
+
+export const prompt = (
+  base: Job.Prompt,
+  signals: ReadonlyArray<Signal.Signal>,
+  calibration: Calibration
+): Job.Prompt =>
+  signals.length === 0 ? base : Job.Prompt.make(
+    [
+      base,
+      "## What woke you",
+      signals.map(woke).join("\n"),
+      "## Calibration",
+      "Read these before you decide, where they exist. Each guide says what its signal means; the person's notes say what they want done with it, learned from their feedback. The eld skill's proactive reference says how to decide.",
+      [`- Every kind: the person's notes ${note(calibration.general)}`, ...calibration.kinds.map(entry)].join("\n")
+    ].join("\n\n")
+  )

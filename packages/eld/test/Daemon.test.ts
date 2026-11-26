@@ -2,11 +2,13 @@ import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, FiberMap, FileSystem, Latch, Path, Ref } from "effect"
 import { TestClock } from "effect/testing"
-import { Trigger } from "eld"
+import { Time, Trigger } from "eld"
 import * as Daemon from "eld/Daemon"
 import { Home } from "eld/Home"
 import { Directory, File } from "eld/Paths"
 import { Pi } from "eld/Pi"
+import * as Kind from "eld/Signal/Kind"
+import * as SignalFiles from "eld/Signal/SignalFiles"
 import { execFileSync } from "node:child_process"
 
 const homeWith = Effect.fn(function*(files: Readonly<Record<string, string>>, settings?: string) {
@@ -26,6 +28,8 @@ const homeWith = Effect.fn(function*(files: Readonly<Record<string, string>>, se
     secrets: File.make(path.join(root, "secrets.json")),
     jobs: Directory.make(jobs),
     state: File.make(path.join(root, "state.json")),
+    signals: Directory.make(path.join(root, "signals")),
+    calibration: Directory.make(path.join(root, "calibration")),
     sessions: Directory.make(path.join(root, "sessions")),
     runs: Directory.make(path.join(root, "runs")),
     socket: File.make(path.join(root, "eld.sock")),
@@ -37,6 +41,7 @@ const hourly = { "hourly.md": "---\nevery: 60\n---\nGo.\n" }
 
 const recordingPi = Effect.fn(function*(gate: Latch.Latch) {
   const started = yield* Ref.make<ReadonlyArray<string>>([])
+  const prompts = yield* Ref.make<ReadonlyArray<string>>([])
   const loaded = yield* Ref.make<ReadonlyArray<ReadonlyArray<string>>>([])
 
   const pi = Pi.of({
@@ -51,32 +56,68 @@ const recordingPi = Effect.fn(function*(gate: Latch.Latch) {
     }),
     run: Effect.fn("Pi.run")(function*(job, session) {
       yield* Ref.update(started, (names) => [...names, job.name])
+      yield* Ref.update(prompts, (each) => [...each, job.prompt])
       yield* Ref.update(loaded, (each) => [...each, [...session.extensions, ...session.skills]])
       yield* gate.await
     })
   })
 
-  return { started, loaded, pi }
+  return { started, prompts, loaded, pi }
 })
 
-const tickWith = (home: Home["Service"], pi: Pi["Service"], running: FiberMap.FiberMap<string>) =>
-  Daemon.tick(running).pipe(Effect.provideService(Home, home), Effect.provideService(Pi, pi))
+const tickWith = (home: Home["Service"], pi: Pi["Service"], runs: Daemon.Runs) =>
+  Daemon.tick(runs).pipe(Effect.provideService(Home, home), Effect.provideService(Pi, pi))
 
 describe("Daemon.tick", () => {
   it.effect("runs a job once its interval has passed since it was first seen", () =>
     Effect.gen(function*() {
       const home = yield* homeWith(hourly)
       const { started, pi } = yield* recordingPi(yield* Latch.make(true))
-      const running = yield* FiberMap.make<string>()
+      const runs = yield* Daemon.runs
 
-      yield* tickWith(home, pi, running)
-      yield* FiberMap.awaitEmpty(running)
+      yield* tickWith(home, pi, runs)
+      yield* FiberMap.awaitEmpty(runs.running)
       expect(yield* Ref.get(started)).toEqual([])
 
       yield* TestClock.adjust("60 minutes")
-      yield* tickWith(home, pi, running)
-      yield* FiberMap.awaitEmpty(running)
+      yield* tickWith(home, pi, runs)
+      yield* FiberMap.awaitEmpty(runs.running)
       expect(yield* Ref.get(started)).toEqual(["hourly"])
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("wakes a job on the signals it wants, and keeps those that arrive mid-run for the next run", () =>
+    Effect.gen(function*() {
+      const home = yield* homeWith({ "tidy.md": "---\non: [tasks/due]\n---\nTidy.\n" })
+      const gate = yield* Latch.make(false)
+      const { prompts, pi } = yield* recordingPi(gate)
+      const runs = yield* Daemon.runs
+
+      const due = (n: number) =>
+        SignalFiles.emit({ kind: Kind.Kind.make("tasks/due"), at: Time.EpochMillis.make(0), data: { n } }).pipe(
+          Effect.provideService(Home, home)
+        )
+
+      yield* tickWith(home, pi, runs)
+      yield* due(1)
+      yield* tickWith(home, pi, runs)
+      yield* Effect.yieldNow
+      yield* due(2)
+      yield* tickWith(home, pi, runs)
+      yield* gate.open
+      yield* FiberMap.awaitEmpty(runs.running)
+      yield* tickWith(home, pi, runs)
+      yield* FiberMap.awaitEmpty(runs.running)
+      yield* tickWith(home, pi, runs)
+      yield* FiberMap.awaitEmpty(runs.running)
+
+      const each = yield* Ref.get(prompts)
+
+      expect(each).toHaveLength(2)
+      expect(each[0]).toContain(`{"n":1}`)
+      expect(each[0]).not.toContain(`{"n":2}`)
+      expect(each[1]).toContain(`{"n":2}`)
+      expect(each[1]).not.toContain(`{"n":1}`)
+      expect(yield* SignalFiles.all().pipe(Effect.provideService(Home, home))).toEqual([])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
   it.effect("remembers a run across restarts", () =>
@@ -84,15 +125,15 @@ describe("Daemon.tick", () => {
       const home = yield* homeWith(hourly)
       const { started, pi } = yield* recordingPi(yield* Latch.make(true))
 
-      yield* tickWith(home, pi, yield* FiberMap.make<string>())
+      yield* tickWith(home, pi, yield* Daemon.runs)
       yield* TestClock.adjust("60 minutes")
-      yield* tickWith(home, pi, yield* FiberMap.make<string>())
+      yield* tickWith(home, pi, yield* Daemon.runs)
       yield* TestClock.adjust("1 minute")
 
-      const restarted = yield* FiberMap.make<string>()
+      const restarted = yield* Daemon.runs
 
       yield* tickWith(home, pi, restarted)
-      yield* FiberMap.awaitEmpty(restarted)
+      yield* FiberMap.awaitEmpty(restarted.running)
       expect(yield* Ref.get(started)).toEqual(["hourly"])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
@@ -101,16 +142,16 @@ describe("Daemon.tick", () => {
       const home = yield* homeWith(hourly)
       const gate = yield* Latch.make(false)
       const { started, pi } = yield* recordingPi(gate)
-      const running = yield* FiberMap.make<string>()
+      const runs = yield* Daemon.runs
 
-      yield* tickWith(home, pi, running)
+      yield* tickWith(home, pi, runs)
       yield* TestClock.adjust("60 minutes")
-      yield* tickWith(home, pi, running)
+      yield* tickWith(home, pi, runs)
       yield* Effect.yieldNow
       yield* TestClock.adjust("60 minutes")
-      yield* tickWith(home, pi, running)
+      yield* tickWith(home, pi, runs)
       yield* gate.open
-      yield* FiberMap.awaitEmpty(running)
+      yield* FiberMap.awaitEmpty(runs.running)
 
       expect(yield* Ref.get(started)).toEqual(["hourly"])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
@@ -119,12 +160,12 @@ describe("Daemon.tick", () => {
     Effect.gen(function*() {
       const home = yield* homeWith({ ...hourly, "broken.md": "---\nevery: 60\ncron: \"0 3 * * *\"\n---\nGo.\n" })
       const { started, pi } = yield* recordingPi(yield* Latch.make(true))
-      const running = yield* FiberMap.make<string>()
+      const runs = yield* Daemon.runs
 
-      yield* tickWith(home, pi, running)
+      yield* tickWith(home, pi, runs)
       yield* TestClock.adjust("60 minutes")
-      yield* tickWith(home, pi, running)
-      yield* FiberMap.awaitEmpty(running)
+      yield* tickWith(home, pi, runs)
+      yield* FiberMap.awaitEmpty(runs.running)
 
       expect(yield* Ref.get(started)).toEqual(["hourly"])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
@@ -137,12 +178,12 @@ describe("Daemon.tick", () => {
       )
 
       const { loaded, pi } = yield* recordingPi(yield* Latch.make(true))
-      const running = yield* FiberMap.make<string>()
+      const runs = yield* Daemon.runs
 
-      yield* tickWith(home, pi, running)
+      yield* tickWith(home, pi, runs)
       yield* TestClock.adjust("60 minutes")
-      yield* tickWith(home, pi, running)
-      yield* FiberMap.awaitEmpty(running)
+      yield* tickWith(home, pi, runs)
+      yield* FiberMap.awaitEmpty(runs.running)
 
       expect(yield* Ref.get(loaded)).toEqual([["memory.ts", "ontology"]])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
@@ -161,7 +202,7 @@ describe("Daemon.tick", () => {
 
       const zones = Object.fromEntries(all.map(({ job }) => [
         job.name,
-        Trigger.Trigger.match(job.trigger, { Cron: ({ zone }) => zone, Every: () => "every" })
+        Trigger.Trigger.match(job.trigger, { Cron: ({ zone }) => zone, Every: () => "every", Signals: () => "signals" })
       ]))
 
       expect(zones).toEqual({ brief: "America/New_York", tokyo: "Asia/Tokyo" })
@@ -177,10 +218,10 @@ describe("Daemon.tick", () => {
 
       const home = yield* homeWith({}, JSON.stringify({ backup: { to: remote } }))
       const { pi } = yield* recordingPi(yield* Latch.make(true))
-      const running = yield* FiberMap.make<string>()
+      const runs = yield* Daemon.runs
 
-      yield* tickWith(home, pi, running)
-      yield* FiberMap.awaitEmpty(running)
+      yield* tickWith(home, pi, runs)
+      yield* FiberMap.awaitEmpty(runs.running)
 
       expect(execFileSync("git", ["-C", remote, "rev-list", "--count", "main"], { encoding: "utf8" }).trim()).toBe("1")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
@@ -189,12 +230,12 @@ describe("Daemon.tick", () => {
     Effect.gen(function*() {
       const home = yield* homeWith({ ...hourly, "dream.md": "---\nevery: 60\nsession: dream\n---\nGo.\n" })
       const { started, pi } = yield* recordingPi(yield* Latch.make(true))
-      const running = yield* FiberMap.make<string>()
+      const runs = yield* Daemon.runs
 
-      yield* tickWith(home, pi, running)
+      yield* tickWith(home, pi, runs)
       yield* TestClock.adjust("60 minutes")
-      yield* tickWith(home, pi, running)
-      yield* FiberMap.awaitEmpty(running)
+      yield* tickWith(home, pi, runs)
+      yield* FiberMap.awaitEmpty(runs.running)
 
       expect(yield* Ref.get(started)).toEqual(["hourly"])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
@@ -203,7 +244,7 @@ describe("Daemon.tick", () => {
     Effect.gen(function*() {
       const home = yield* homeWith(hourly, JSON.stringify({ sesions: {} }))
       const { pi } = yield* recordingPi(yield* Latch.make(true))
-      const error = yield* tickWith(home, pi, yield* FiberMap.make<string>()).pipe(Effect.flip)
+      const error = yield* tickWith(home, pi, yield* Daemon.runs).pipe(Effect.flip)
 
       expect(error.message).toContain(home.settings)
       expect(error.message).toContain("sesions")

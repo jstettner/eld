@@ -1,0 +1,5 @@
+{
+  "name": "@example/tasks",
+  "private": true,
+  "eld": { "signals": { "due": { "guide": "signals/due.md" } } }
+}

@@ -3,11 +3,11 @@ import { userInfo } from "node:os"
 import * as FileError from "../FileError.ts"
 import { Home } from "../Home.ts"
 import * as Listeners from "../Listeners.ts"
+import * as Declaration from "../Package/Declaration.ts"
 import { Directory } from "../Paths.ts"
 import * as Settings from "../Settings/Settings.ts"
 import * as SettingsFile from "../Settings/SettingsFile.ts"
 import * as BackupError from "./BackupError.ts"
-import * as Declaration from "./Declaration.ts"
 import * as Redaction from "./Redaction.ts"
 import * as Run from "./Run.ts"
 
@@ -63,15 +63,6 @@ const withoutSecrets = Effect.fn("Archive.withoutSecrets")(function*(written: st
 
 export const bundleOf = (extra: Extra) => `${extra.package}/${extra.name}.bundle`
 
-const listedPaths = (settings: Settings.Settings, root: Directory, resolve: (...parts: Array<string>) => string) => [
-  ...Object.values(settings.sessions).flatMap((session) => {
-    const resolved = Settings.under(session, root)
-
-    return [...resolved.extensions, ...resolved.skills]
-  }),
-  ...settings.listeners.map((listener) => resolve(root, listener.module))
-]
-
 const redacted = Effect.fn("Archive.redacted")(function*(settings: Settings.Settings) {
   const listeners = yield* Effect.forEach(settings.listeners, (listener) =>
     Listeners.load(listener).pipe(
@@ -115,7 +106,7 @@ export const stage = Effect.fn("Archive.stage")(function*(staging: Directory, ag
       }
     }))
 
-  const owned = yield* Declaration.find(listedPaths(settings, home.root, path.resolve), home.cwd)
+  const owned = yield* Declaration.backups(Settings.paths(settings, home.root), home.cwd)
   const present = yield* Effect.filter(owned, (each) => fs.exists(each.path).pipe(Effect.orElseSucceed(() => false)))
 
   const extras = yield* Effect.forEach(present, (each) =>

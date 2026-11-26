@@ -8,6 +8,8 @@ export class Home extends Context.Service<Home, {
   readonly secrets: File
   readonly jobs: Directory
   readonly state: File
+  readonly signals: Directory
+  readonly calibration: Directory
   readonly sessions: Directory
   readonly runs: Directory
   readonly socket: File
@@ -26,6 +28,8 @@ export class Home extends Context.Service<Home, {
         secrets: File.make(under("secrets.json")),
         jobs: Directory.make(under("jobs")),
         state: File.make(under("state.json")),
+        signals: Directory.make(under("signals")),
+        calibration: Directory.make(under("calibration")),
         sessions: Directory.make(under("sessions")),
         runs: Directory.make(under("runs")),
         socket: File.make(under("eld.sock")),

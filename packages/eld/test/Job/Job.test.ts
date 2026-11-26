@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Result, Schema } from "effect"
 import { Job, Time, Trigger } from "eld"
 import * as FileError from "eld/FileError"
+import * as Kind from "eld/Signal/Kind"
 
 const issue = (result: Result.Result<Job.Job, FileError.FileError>): string =>
   Result.match(result, {
@@ -37,6 +38,29 @@ describe("Job.fromFile", () => {
     ["a zone without a cron", { every: 5, zone: "America/New_York" }]
   ])("refuses %s", (_, frontmatter) => {
     expect(issue(Job.fromFile("job.md", frontmatter, "Go."))).toContain("`cron`")
+  })
+
+  it("reads a job that wakes on signals", () => {
+    const job = Result.getOrThrow(Job.fromFile("proactive.md", { on: ["ontology/remind", "mail/arrived"] }, "Decide."))
+
+    expect(job.trigger).toEqual(Trigger.Trigger.cases.Signals.make({
+      kinds: [Kind.Kind.make("ontology/remind"), Kind.Kind.make("mail/arrived")]
+    }))
+  })
+
+  it.each([
+    ["signals and a cron", { on: ["ontology/remind"], cron: "0 3 * * *" }],
+    ["signals and an interval", { on: ["ontology/remind"], every: 5 }],
+    ["signals and a zone", { on: ["ontology/remind"], zone: "America/New_York" }]
+  ])("refuses %s together", (_, frontmatter) => {
+    expect(issue(Job.fromFile("job.md", frontmatter, "Go."))).toContain("`on`")
+  })
+
+  it.each([
+    ["a kind without its package", { on: ["remind"] }],
+    ["no signals at all", { on: [] }]
+  ])("refuses %s", (_, frontmatter) => {
+    expect(Result.isFailure(Job.fromFile("job.md", frontmatter, "Go."))).toBe(true)
   })
 
   it("refuses a field it doesn't know, so a typo isn't silently ignored", () => {

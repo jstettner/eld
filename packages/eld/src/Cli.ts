@@ -38,8 +38,19 @@ const run = Command.make(
   })
 ).pipe(Command.withDescription("Run a job now, whatever its schedule"))
 
-const when = (plan: Trigger.Plan): string =>
-  Trigger.Plan.match(plan, { Run: () => "due", Wait: ({ until }) => new Date(until).toISOString() })
+const when = (job: Job.Job, state: State.State, at: Time.EpochMillis): string => {
+  const plan = Trigger.Plan.match(State.plan(state, job, at), {
+    Run: () => "due",
+    Wait: ({ until }) => new Date(until).toISOString(),
+    Idle: () => "waiting for a signal"
+  })
+
+  return Trigger.Trigger.match(job.trigger, {
+    Cron: () => plan,
+    Every: () => plan,
+    Signals: ({ kinds }) => `${plan}, on ${kinds.join(", ")} (${State.waiting(state, job).length} waiting)`
+  })
+}
 
 const jobs = Command.make(
   "jobs",
@@ -49,7 +60,7 @@ const jobs = Command.make(
     const state = yield* StateFile.read()
     const at = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
 
-    yield* Effect.forEach(all, (job) => Console.log(`${job.name}\t${when(State.plan(state, job, at))}`))
+    yield* Effect.forEach(all, (job) => Console.log(`${job.name}\t${when(job, state, at)}`))
   })
 ).pipe(Command.withDescription("List jobs and when each runs next"))
 
@@ -161,7 +172,11 @@ const backupStatus = Command.make(
         `every: ${backup.every} minutes`,
         `last: ${Backup.summary(last)}`,
         `next: ${
-          Trigger.Plan.match(next, { Run: () => "due now", Wait: ({ until }) => new Date(until).toISOString() })
+          Trigger.Plan.match(next, {
+            Run: () => "due now",
+            Wait: ({ until }) => new Date(until).toISOString(),
+            Idle: () => "never"
+          })
         }`
       ].join("\n")
     )

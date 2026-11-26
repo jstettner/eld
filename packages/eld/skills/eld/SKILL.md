@@ -8,7 +8,7 @@ description: How eld works and how to configure it - eld.json, sessions, schedul
 eld is a personal assistant framework: it keeps a person's pi agents running on their own, built from a small core
 and the extensions they choose. It runs as a launchd service in the account it's installed in, and:
 
-- runs **jobs**: markdown files with a schedule and a prompt;
+- runs **jobs**: markdown files with a schedule, or the signals they wake on, and a prompt;
 - hosts **listeners**: channels such as iMessage, where each person gets one ongoing conversation (a **thread**);
 - opens the **main** session when someone runs `eld` in a terminal.
 
@@ -28,7 +28,9 @@ pasting secrets. Tell them the exact steps instead of trying.
 | `eld.json`                                                         | Sessions, listeners, time zone. See [configuration](references/configuration.md).                              |
 | `jobs/<name>.md`                                                   | One job each. See [jobs](references/jobs.md).                                                                  |
 | `secrets.json`                                                     | Passwords and tokens, which `eld.json` refers to by name. Never read it. See [secrets](references/secrets.md). |
-| `state.json`                                                       | When each job last ran. eld's own; don't edit.                                                                 |
+| `state.json`                                                       | When each job last ran, and the signals waiting for it. eld's own; don't edit.                                 |
+| `signals/`                                                         | Signals not yet due or delivered. See [signals](references/signals.md). eld's own; don't edit.                 |
+| `calibration/`                                                     | The person's notes on what they want done with each kind of signal. See [signals](references/signals.md).      |
 | `sessions/<session>/`                                              | A named session's conversation; a listener's threads are `sessions/<session>/<thread>/`.                       |
 | `runs/<job>/`                                                      | Runs of jobs that have no session of their own.                                                                |
 | `eld.log`                                                          | What the service did: jobs started and finished, texts received, failures. Never message content.              |
@@ -58,6 +60,9 @@ reports a job file it can't read, and a bad `eld.json` stops jobs from running u
 
 - [configuration](references/configuration.md): `eld.json`, sessions, the time zone, what takes effect when.
 - [jobs](references/jobs.md): job files, schedules, where runs go, debugging a job.
+- [signals](references/signals.md): jobs that wake when something happens, timers, and calibration notes.
+- [proactive](references/proactive.md): deciding whether something deserves the person's attention, and learning from
+  their feedback about it.
 - [listeners](references/listeners.md): threads, how chats are answered, sending, channels.
 - [extensions](references/extensions.md): pi extensions and skills, eld extensions, bringing your own.
 - [environment](references/environment.md): what eld tells you every turn, and why.

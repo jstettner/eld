@@ -1,6 +1,7 @@
 import { Result, Schema } from "effect"
 import * as FileError from "../FileError.ts"
 import { Directory } from "../Paths.ts"
+import * as Kind from "../Signal/Kind.ts"
 import * as Time from "../Time.ts"
 import * as Trigger from "./Trigger.ts"
 
@@ -34,6 +35,7 @@ const Frontmatter = Schema.Struct({
   cron: Schema.optional(Trigger.Expression),
   zone: Schema.optional(Trigger.Zone),
   every: Schema.optional(Time.Minutes),
+  on: Schema.optional(Schema.NonEmptyArray(Kind.Kind)),
   session: Schema.optional(SessionName),
   cwd: Schema.optional(Directory)
 })
@@ -46,16 +48,20 @@ const decodeName = Schema.decodeUnknownResult(Name)
 
 const decodePrompt = Schema.decodeUnknownResult(Prompt)
 
-const triggerOf = ({ cron, zone, every }: Frontmatter): Result.Result<Trigger.Trigger, string> => {
-  if (cron !== undefined && every === undefined) {
+const triggerOf = ({ cron, zone, every, on }: Frontmatter): Result.Result<Trigger.Trigger, string> => {
+  if (cron !== undefined && every === undefined && on === undefined) {
     return Result.succeed(Trigger.Trigger.cases.Cron.make({ expression: cron, zone }))
   }
 
-  if (every !== undefined && cron === undefined && zone === undefined) {
+  if (every !== undefined && cron === undefined && zone === undefined && on === undefined) {
     return Result.succeed(Trigger.Trigger.cases.Every.make({ minutes: every }))
   }
 
-  return Result.fail("give either `cron` (with an optional `zone`) or `every`")
+  if (on !== undefined && cron === undefined && every === undefined && zone === undefined) {
+    return Result.succeed(Trigger.Trigger.cases.Signals.make({ kinds: on }))
+  }
+
+  return Result.fail("give one of `cron` (with an optional `zone`), `every` or `on`")
 }
 
 export const fromFile = (

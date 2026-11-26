@@ -104,6 +104,15 @@ export const under = (session: Session, root: Directory): Resolved => ({
   skills: session.skills.map((each) => resolve(root, each))
 })
 
+export const paths = (settings: Settings, root: Directory): ReadonlyArray<string> => [
+  ...Object.values(settings.sessions).flatMap((session) => {
+    const resolved = under(session, root)
+
+    return [...resolved.extensions, ...resolved.skills]
+  }),
+  ...settings.listeners.map((listener) => resolve(root, listener.module))
+]
+
 export const modelParts = (name: ModelName) => {
   const slash = name.indexOf("/")
 

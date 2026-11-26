@@ -18,6 +18,8 @@ const withHome = <A, E>(effect: Effect.Effect<A, E, Home | FileSystem.FileSystem
       secrets: File.make(path.join(root, "secrets.json")),
       jobs: Directory.make(path.join(root, "jobs")),
       state: File.make(path.join(root, "state.json")),
+      signals: Directory.make(path.join(root, "signals")),
+      calibration: Directory.make(path.join(root, "calibration")),
       sessions: Directory.make(path.join(root, "sessions")),
       runs: Directory.make(path.join(root, "runs")),
       socket: File.make(path.join(root, "eld.sock")),

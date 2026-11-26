@@ -1,0 +1,97 @@
+import { NodeServices } from "@effect/platform-node"
+import { describe, expect, it } from "@effect/vitest"
+import { Effect, FileSystem, Path } from "effect"
+import { Job, Settings, Time } from "eld"
+import { Home } from "eld/Home"
+import { File } from "eld/Paths"
+import * as Calibration from "eld/Signal/Calibration"
+import * as CalibrationFiles from "eld/Signal/CalibrationFiles"
+import * as Kind from "eld/Signal/Kind"
+import * as Signal from "eld/Signal/Signal"
+import { fileURLToPath } from "node:url"
+import { account } from "../Backup/account.ts"
+
+const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url))
+
+const signal = (kind: string, id = "a"): Signal.Signal => ({
+  id: Signal.Id.make(`1-${id}`),
+  kind: Kind.Kind.make(kind),
+  at: Time.EpochMillis.make(0)
+})
+
+const settings: Settings.Settings = {
+  ...Settings.empty,
+  sessions: {
+    [Job.SessionName.make("proactive")]: {
+      extensions: [],
+      skills: [Settings.ResourcePath.make(fixture("signals-package/skills/tasks"))]
+    }
+  }
+}
+
+describe("CalibrationFiles.find", () => {
+  it.effect("points to a kind's guide from its own package, and to the person's notes, written or not", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const home = yield* account()
+
+      yield* fs.makeDirectory(path.join(home.calibration, "tasks"), { recursive: true })
+      yield* fs.writeFileString(path.join(home.calibration, "tasks", "due.md"), "Mornings only.\n")
+
+      const found = yield* CalibrationFiles.find(settings, [
+        signal("tasks/due", "a"),
+        signal("mail/arrived", "b"),
+        signal("tasks/due", "c")
+      ]).pipe(
+        Effect.provideService(Home, home)
+      )
+
+      expect(found).toEqual({
+        general: { file: path.join(home.calibration, "general.md"), written: false },
+        kinds: [
+          {
+            kind: "tasks/due",
+            guide: fixture("signals-package/signals/due.md"),
+            notes: { file: path.join(home.calibration, "tasks", "due.md"), written: true }
+          },
+          {
+            kind: "mail/arrived",
+            guide: undefined,
+            notes: { file: path.join(home.calibration, "mail", "arrived.md"), written: false }
+          }
+        ]
+      })
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+})
+
+const file = (name: string) => File.make(`/calibration/${name}`)
+
+describe("Calibration.prompt", () => {
+  const base = Job.Prompt.make("Decide.")
+
+  const calibration: Calibration.Calibration = {
+    general: { file: file("general.md"), written: Calibration.Written.make(true) },
+    kinds: [{
+      kind: Kind.Kind.make("tasks/due"),
+      guide: File.make("/tasks/signals/due.md"),
+      notes: { file: file("tasks/due.md"), written: Calibration.Written.make(false) }
+    }]
+  }
+
+  it("leaves a run that nothing woke as it is", () => {
+    expect(Calibration.prompt(base, [], calibration)).toBe(base)
+  })
+
+  it("says what woke the run and where its calibration is", () => {
+    const woke = { ...signal("tasks/due"), data: { path: "tasks/a.md" } }
+    const prompt = Calibration.prompt(base, [woke], calibration)
+
+    expect(prompt.startsWith(base)).toBe(true)
+    expect(prompt).toContain("tasks/due")
+    expect(prompt).toContain(JSON.stringify(woke.data))
+    expect(prompt).toContain("/tasks/signals/due.md")
+    expect(prompt).toContain("/calibration/tasks/due.md (not written yet)")
+    expect(prompt).not.toContain("/calibration/general.md (not written yet)")
+  })
+})

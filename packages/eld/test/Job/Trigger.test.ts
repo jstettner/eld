@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Option } from "effect"
 import { Time, Trigger } from "eld"
+import * as Kind from "eld/Signal/Kind"
 
 const at = (iso: string): Time.EpochMillis => Time.EpochMillis.make(Date.parse(iso))
 
@@ -38,11 +39,18 @@ describe("Trigger", () => {
   })
 
   it("fires a cron in its own zone", () => {
-    expect(Trigger.nextAfter(nightly, at("2026-11-25T12:00:00Z"))).toBe(at("2026-11-26T08:00:00Z"))
+    expect(Trigger.nextAfter(nightly, at("2026-11-25T12:00:00Z"))).toEqual(Option.some(at("2026-11-26T08:00:00Z")))
   })
 
   it("fires strictly after the given instant", () => {
-    expect(Trigger.nextAfter(nightly, at("2026-11-26T08:00:00Z"))).toBe(at("2026-11-27T08:00:00Z"))
+    expect(Trigger.nextAfter(nightly, at("2026-11-26T08:00:00Z"))).toEqual(Option.some(at("2026-11-27T08:00:00Z")))
+  })
+
+  it("has no time of its own for a job that waits for signals", () => {
+    const signals = Trigger.Trigger.cases.Signals.make({ kinds: [Kind.Kind.make("ontology/remind")] })
+
+    expect(Trigger.nextAfter(signals, at("2026-11-25T12:00:00Z"))).toEqual(Option.none())
+    expect(Trigger.plan(signals, at("2026-11-25T12:00:00Z"), at("2026-11-26T12:00:00Z"))._tag).toBe("Idle")
   })
 
   it("waits until the next fire", () => {
