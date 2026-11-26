@@ -24,6 +24,36 @@ const interactive = Environment.Run.cases.Interactive.make({})
 
 const unattended = /no one can interrupt it/
 
+const sectionFrom = (zone: Option.Option<Trigger.Zone>) =>
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem
+    const directory = yield* fs.makeTempDirectoryScoped()
+
+    const handlers = yield* Effect.promise(async () => {
+      const loader = new DefaultResourceLoader({
+        cwd: directory,
+        agentDir: directory,
+        extensionFactories: [extension(job, home, zone)],
+        noSkills: true,
+        noPromptTemplates: true,
+        noThemes: true,
+        noContextFiles: true
+      })
+
+      await loader.reload()
+
+      return loader.getExtensions().extensions[0]?.handlers.get("before_agent_start") ?? []
+    })
+
+    const sections: Record<string, string> = {}
+
+    yield* Effect.promise(async () => {
+      for (const handler of handlers) await handler({ systemPromptOptions: { sections } })
+    })
+
+    return sections["eld"] ?? ""
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+
 describe("Environment", () => {
   it("tells the model the time in the person's zone", () => {
     const section = Environment.describe(interactive, now, home)
@@ -62,36 +92,6 @@ describe("Environment", () => {
 
     expect(Environment.describe(job, now, elsewhere)).toContain("/srv/eld-home/eld.json")
   })
-
-  const sectionFrom = (zone: Option.Option<Trigger.Zone>) =>
-    Effect.gen(function*() {
-      const fs = yield* FileSystem.FileSystem
-      const directory = yield* fs.makeTempDirectoryScoped()
-
-      const handlers = yield* Effect.promise(async () => {
-        const loader = new DefaultResourceLoader({
-          cwd: directory,
-          agentDir: directory,
-          extensionFactories: [extension(job, home, zone)],
-          noSkills: true,
-          noPromptTemplates: true,
-          noThemes: true,
-          noContextFiles: true
-        })
-
-        await loader.reload()
-
-        return loader.getExtensions().extensions[0]?.handlers.get("before_agent_start") ?? []
-      })
-
-      const sections: Record<string, string> = {}
-
-      yield* Effect.promise(async () => {
-        for (const handler of handlers) await handler({ systemPromptOptions: { sections } })
-      })
-
-      return sections["eld"] ?? ""
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 
   it.effect("puts the section into the system prompt of every run", () =>
     Effect.gen(function*() {

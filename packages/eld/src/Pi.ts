@@ -16,6 +16,7 @@ import * as Job from "./Job/Job.ts"
 import type * as Trigger from "./Job/Trigger.ts"
 import { Directory } from "./Paths.ts"
 import * as Settings from "./Settings/Settings.ts"
+import * as Skill from "./Skill.ts"
 import * as Thread from "./Thread/Thread.ts"
 import * as ThreadFiles from "./Thread/ThreadFiles.ts"
 
@@ -200,7 +201,7 @@ export class Pi extends Context.Service<Pi, {
               noExtensions: true,
               noSkills: true,
               additionalExtensionPaths: [...loaded.extensions],
-              additionalSkillPaths: [...loaded.skills],
+              additionalSkillPaths: [Skill.directory, ...loaded.skills],
               extensionFactories: [environment(run, home.root, zone)]
             })
 

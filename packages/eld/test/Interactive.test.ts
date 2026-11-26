@@ -10,13 +10,16 @@ describe("Interactive.args", () => {
       Interactive.args(
         { extensions: ["/eld/extensions/memory.ts"], skills: ["/eld/skills/ontology", "/eld/skills/dream"] },
         "/eld/sessions/main",
-        Directory.make("/eld/themes")
+        Directory.make("/eld/themes"),
+        Directory.make("/eld/skills/eld")
       )
     ).toEqual([
       "--no-extensions",
       "--extension",
       "/eld/extensions/memory.ts",
       "--no-skills",
+      "--skill",
+      "/eld/skills/eld",
       "--skill",
       "/eld/skills/ontology",
       "--skill",
@@ -40,9 +43,13 @@ describe("Interactive.args", () => {
       tools: ["read", "grep"]
     })
 
-    expect(Interactive.args(session, "/eld/sessions/main", Directory.make("/eld/themes"))).toEqual([
+    expect(
+      Interactive.args(session, "/eld/sessions/main", Directory.make("/eld/themes"), Directory.make("/eld/skills/eld"))
+    ).toEqual([
       "--no-extensions",
       "--no-skills",
+      "--skill",
+      "/eld/skills/eld",
       "--model",
       "openai-codex/gpt-6.2-astra",
       "--thinking",

@@ -8,14 +8,20 @@ import type { Directory } from "./Paths.ts"
 import * as Pi from "./Pi.ts"
 import * as Settings from "./Settings/Settings.ts"
 import * as SettingsFile from "./Settings/SettingsFile.ts"
+import * as Skill from "./Skill.ts"
 import { extension } from "./Style/extension.ts"
 import * as Themes from "./Style/Themes.ts"
 
-export const args = (session: Settings.Resolved, sessions: string, themes: Directory): ReadonlyArray<string> => [
+export const args = (
+  session: Settings.Resolved,
+  sessions: string,
+  themes: Directory,
+  skill: Directory
+): ReadonlyArray<string> => [
   "--no-extensions",
   ...session.extensions.flatMap((each) => ["--extension", each]),
   "--no-skills",
-  ...session.skills.flatMap((each) => ["--skill", each]),
+  ...[skill, ...session.skills].flatMap((each) => ["--skill", each]),
   ...(session.model === undefined ? [] : ["--model", session.model]),
   ...(session.thinking === undefined ? [] : ["--thinking", session.thinking]),
   ...(session.tools === undefined ? [] : ["--tools", session.tools.join(",")]),
@@ -37,7 +43,7 @@ export const open = Effect.fn("Interactive.open")(function*() {
   yield* Effect.sync(() => process.chdir(home.cwd))
   yield* Effect.tryPromise({
     try: () =>
-      main([...args(session, path.join(home.sessions, Job.main), Themes.directory)], {
+      main([...args(session, path.join(home.sessions, Job.main), Themes.directory, Skill.directory)], {
         extensionFactories: [
           extension,
           environment(Environment.Run.cases.Interactive.make({}), home.root, Settings.zoneOf(settings))

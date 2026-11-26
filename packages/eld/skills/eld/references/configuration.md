@@ -1,0 +1,62 @@
+# eld.json
+
+eld's configuration, in eld's home. Unknown fields are refused, so a typo stops eld from loading it rather than
+being ignored.
+
+```json
+{
+  "zone": "America/New_York",
+  "sessions": {
+    "main": {
+      "extensions": ["/opt/eld/packages/memory/src/extension.ts"],
+      "skills": ["/opt/eld/packages/ontology/skills/ontology"],
+      "model": "ollama/inkling-2-mini:latest"
+    },
+    "briefing": {
+      "extensions": ["/opt/eld/packages/bluebubbles/src/extension.ts"],
+      "model": "openai-codex/gpt-6.2-astra",
+      "thinking": "high",
+      "tools": ["read", "grep", "find", "ls", "send_message"]
+    }
+  },
+  "listeners": [
+    { "module": "/opt/eld/packages/bluebubbles/src/eld.ts", "session": "imessage", "config": {} }
+  ]
+}
+```
+
+## Top level
+
+| Key         |                                                                                                                                            |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `zone`      | The person's IANA time zone. You're told the time in it, and cron jobs without their own `zone` run in it. Defaults to the machine's zone. |
+| `sessions`  | Named sessions, below.                                                                                                                     |
+| `listeners` | Channels eld answers on. See [listeners](listeners.md).                                                                                    |
+
+## A session
+
+| Key          |                                                                                                                                         |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `extensions` | pi extensions to load, as paths. Only these load.                                                                                       |
+| `skills`     | Skill folders to load. Only these load, plus eld's own `eld` skill.                                                                     |
+| `model`      | `provider/id`, as pi names it (`openai-codex/gpt-6.2-astra`, `ollama/inkling-2-mini:latest`). Defaults to pi's default for the account. |
+| `thinking`   | `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`.                                                                            |
+| `tools`      | The tools the session may use, by name. Leave it out for pi's defaults. A session without `bash` can't run commands.                    |
+
+Relative paths are relative to eld's home. `main` is the session `eld` opens in a terminal; jobs can't use it.
+
+Sessions are the person's, named for what they're for. Some packages need one set up a particular way, such as
+ontology's nightly dream, which needs its extension, its skills and a narrow set of tools. The package's README
+gives the session and job to add.
+
+The models a session can name are pi's, from the account's pi login and `~/.pi/agent/models.json`. A model eld can't
+find fails the run with "pi has no model … for this account".
+
+## When a change takes effect
+
+| Change                                                               | Takes effect                                                 |
+| -------------------------------------------------------------------- | ------------------------------------------------------------ |
+| A job file, or a session a job uses                                  | The job's next run. Jobs reread both every 30 seconds.       |
+| A session a listener uses, or `listeners`                            | After the service restarts.                                  |
+| The soul (`~/.pi/agent/APPEND_SYSTEM.md`), skills, extensions' files | The next turn: eld starts a fresh pi session for every turn. |
+| Anything the terminal session uses                                   | When `eld` is opened again.                                  |
