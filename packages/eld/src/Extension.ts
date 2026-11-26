@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import type { NodeServices } from "@effect/platform-node"
-import { Effect, type Layer, ManagedRuntime, type Option, Predicate, Schema, type Scope } from "effect"
+import { Effect, type Layer, ManagedRuntime, Option, Predicate, Schema, type Scope } from "effect"
 import type { HttpClient } from "effect/http"
 import type * as FileError from "./FileError.ts"
 import type { Home } from "./Home.ts"
@@ -10,9 +10,13 @@ import type * as Thread from "./Thread/Thread.ts"
 
 const TypeId = "~eld/Extension"
 
-const Name = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]*$/)).pipe(Schema.brand("ExtensionName"))
+export const Name = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]*$/)).pipe(Schema.brand("ExtensionName"))
 
-type Name = typeof Name.Type
+export type Name = typeof Name.Type
+
+export const Channel = Schema.NonEmptyString.pipe(Schema.brand("ExtensionChannel"))
+
+export type Channel = typeof Channel.Type
 
 export const Recipient = Schema.NonEmptyString.pipe(Schema.brand("Recipient"))
 
@@ -57,6 +61,7 @@ class ExtensionError extends Schema.TaggedError<ExtensionError>()("ExtensionErro
 export interface Extension {
   readonly [TypeId]: typeof TypeId
   readonly name: Name
+  readonly channel: Option.Option<Channel>
   readonly run: (
     config: Settings.ListenerConfig,
     eld: Eld
@@ -74,6 +79,7 @@ export const isExtension = (value: unknown): value is Extension =>
 
 export const make = <C, I>(spec: {
   readonly name: string
+  readonly channel?: string
   readonly config: Schema.Codec<C, I>
   readonly run: (config: C, eld: Eld) => Effect.Effect<void, unknown, Requirements | Scope.Scope>
   readonly send: (
@@ -98,6 +104,7 @@ export const make = <C, I>(spec: {
   return {
     [TypeId]: TypeId,
     name,
+    channel: Option.map(Option.fromNullishOr(spec.channel), Channel.make),
     run: (raw, eld) => Effect.flatMap(configOf(raw), (config) => spec.run(config, eld).pipe(Effect.mapError(failed))),
     send: (raw, notes, to, text) =>
       Effect.flatMap(configOf(raw), (config) => spec.send(config, notes, to, text).pipe(Effect.mapError(failed)))

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
+import { Option } from "effect"
 import { Time, Trigger } from "eld"
 
 const at = (iso: string): Time.EpochMillis => Time.EpochMillis.make(Date.parse(iso))
@@ -18,6 +19,18 @@ describe("Trigger", () => {
 
   it("refuses a zone that isn't one", () => {
     expect(() => Trigger.Zone.make("Mars/Olympus")).toThrow()
+  })
+
+  it("gives a cron without a zone the person's zone, and keeps a cron's own zone", () => {
+    const tokyo = Trigger.Zone.make("Asia/Tokyo")
+    const plain = Trigger.Trigger.cases.Cron.make({ expression: Trigger.Expression.make("0 3 * * *") })
+
+    expect(Trigger.inZone(plain, Option.some(tokyo))).toEqual(
+      Trigger.Trigger.cases.Cron.make({ expression: Trigger.Expression.make("0 3 * * *"), zone: tokyo })
+    )
+    expect(Trigger.inZone(nightly, Option.some(tokyo))).toEqual(nightly)
+    expect(Trigger.inZone(plain, Option.none())).toEqual(plain)
+    expect(Trigger.inZone(every(30), Option.some(tokyo))).toEqual(every(30))
   })
 
   it("refuses an interval that never fires", () => {

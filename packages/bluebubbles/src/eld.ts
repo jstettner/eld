@@ -27,6 +27,8 @@ const recipient = (config: Config.Config, to: Option.Option<Extension.Recipient>
 
 export default Extension.make({
   name: "bluebubbles",
+  channel:
+    "Your reply is sent as an iMessage, in plain text: markdown is removed, so don't rely on it for structure. Long replies are split into several texts.",
   config: Config.Config,
   run: Listener.listen,
   send: Effect.fn("BlueBubbles.send")(function*(config, notes, to, text) {

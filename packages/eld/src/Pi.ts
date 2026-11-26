@@ -8,9 +8,12 @@ import {
   SessionManager
 } from "@earendil-works/pi-coding-agent"
 import { Context, Effect, FileSystem, Layer, Option, Path, Record, Schema } from "effect"
+import * as Environment from "./Environment/Environment.ts"
+import { extension as environment } from "./Environment/extension.ts"
 import * as FileError from "./FileError.ts"
 import { Home } from "./Home.ts"
 import * as Job from "./Job/Job.ts"
+import type * as Trigger from "./Job/Trigger.ts"
 import { Directory } from "./Paths.ts"
 import * as Settings from "./Settings/Settings.ts"
 import * as Thread from "./Thread/Thread.ts"
@@ -160,11 +163,16 @@ const configure = Effect.fn("Pi.configure")(function*(
 })
 
 export class Pi extends Context.Service<Pi, {
-  readonly run: (job: Job.Job, session: Settings.Session) => Effect.Effect<void, RunError>
+  readonly run: (
+    job: Job.Job,
+    session: Settings.Session,
+    zone: Option.Option<Trigger.Zone>
+  ) => Effect.Effect<void, RunError>
   readonly turn: (
     name: Job.SessionName,
     session: Settings.Session,
-    thread: Thread.Name,
+    chat: Environment.Chat,
+    zone: Option.Option<Trigger.Zone>,
     text: Thread.Text
   ) => Effect.Effect<Thread.Reply, RunError | FileError.FileError>
 }>()("eld/Pi") {
@@ -175,7 +183,13 @@ export class Pi extends Context.Service<Pi, {
       const path = yield* Path.Path
       const files = yield* Effect.context<FileSystem.FileSystem | Path.Path | Home>()
 
-      const open = (conversation: Conversation, cwd: Directory, session: Settings.Session) =>
+      const open = (
+        conversation: Conversation,
+        cwd: Directory,
+        session: Settings.Session,
+        run: Environment.Run,
+        zone: Option.Option<Trigger.Zone>
+      ) =>
         Effect.tryPromise({
           try: async () => {
             const loaded = Settings.under(session, home.root)
@@ -186,7 +200,8 @@ export class Pi extends Context.Service<Pi, {
               noExtensions: true,
               noSkills: true,
               additionalExtensionPaths: [...loaded.extensions],
-              additionalSkillPaths: [...loaded.skills]
+              additionalSkillPaths: [...loaded.skills],
+              extensionFactories: [environment(run, home.root, zone)]
             })
 
             await resourceLoader.reload()
@@ -228,10 +243,12 @@ export class Pi extends Context.Service<Pi, {
         conversation: Conversation,
         cwd: Directory,
         session: Settings.Session,
+        run: Environment.Run,
+        zone: Option.Option<Trigger.Zone>,
         text: Job.Prompt | Thread.Text
       ) =>
         Effect.acquireUseRelease(
-          open(conversation, cwd, session),
+          open(conversation, cwd, session, run, zone),
           ({ agent, modelRuntime }) =>
             configure(agent, modelRuntime, session).pipe(Effect.andThen(prompt(text, agent))),
           ({ agent }) => Effect.sync(() => agent.dispose())
@@ -246,20 +263,28 @@ export class Pi extends Context.Service<Pi, {
           })
 
       return Pi.of({
-        run: Effect.fn("Pi.run")(function*(job: Job.Job, session: Settings.Session) {
-          yield* ask(conversationOf(job), job.cwd ?? home.cwd, session, job.prompt)
+        run: Effect.fn("Pi.run")(function*(job: Job.Job, session: Settings.Session, zone: Option.Option<Trigger.Zone>) {
+          yield* ask(
+            conversationOf(job),
+            job.cwd ?? home.cwd,
+            session,
+            Environment.Run.cases.Job.make({ job: job.name }),
+            zone,
+            job.prompt
+          )
         }),
         turn: Effect.fn("Pi.turn")(function*(
           name: Job.SessionName,
           session: Settings.Session,
-          thread: Thread.Name,
+          chat: Environment.Chat,
+          zone: Option.Option<Trigger.Zone>,
           text: Thread.Text
         ) {
-          const directory = yield* ThreadFiles.directory(name, thread)
-          const sent = yield* ThreadFiles.take(name, thread)
+          const directory = yield* ThreadFiles.directory(name, chat.thread)
+          const sent = yield* ThreadFiles.take(name, chat.thread)
           const conversation = Conversation.cases.Continued.make({ directory, sent })
 
-          return yield* ask(conversation, home.cwd, session, text)
+          return yield* ask(conversation, home.cwd, session, chat, zone, text)
         }, Effect.provide(files))
       })
     })

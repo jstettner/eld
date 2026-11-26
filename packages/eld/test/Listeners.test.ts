@@ -40,13 +40,15 @@ const countingPi = Effect.gen(function*() {
   const running = yield* Ref.make(new Map<string, number>())
   const peaks = yield* Ref.make(new Map<string, number>())
   const sessions = yield* Ref.make<ReadonlyArray<string>>([])
+  const chats = yield* Ref.make<ReadonlyArray<string>>([])
 
   const pi = Pi.of({
     run: Effect.fn("Pi.run")(function*() {
       return yield* Effect.die("no jobs in these tests")
     }),
-    turn: Effect.fn("Pi.turn")(function*(name, session, thread) {
+    turn: Effect.fn("Pi.turn")(function*(name, session, { listener, thread, channel }) {
       yield* Ref.update(sessions, (all) => [...all, `${name}:${session.model}`])
+      yield* Ref.update(chats, (all) => [...all, `${listener}|${thread}|${channel}`])
 
       const now = (yield* Ref.get(running)).get(thread) ?? 0
 
@@ -59,7 +61,7 @@ const countingPi = Effect.gen(function*() {
     })
   })
 
-  return { pi, peaks, sessions }
+  return { pi, peaks, sessions, chats }
 })
 
 const decodeSettings = Schema.decodeUnknownSync(Settings.Settings)
@@ -79,7 +81,7 @@ describe("Listeners", () => {
 
       const settings = settingsWith({ failFirst: false, threads: ["a", "a", "b"] })
       const home = yield* homeIn(settings)
-      const { pi, peaks, sessions } = yield* countingPi
+      const { pi, peaks, sessions, chats } = yield* countingPi
 
       yield* Listeners.start(decodeSettings(settings)).pipe(
         Effect.provideService(Home, home),
@@ -92,6 +94,11 @@ describe("Listeners", () => {
       expect(peak.get("a")).toBe(1)
       expect(peak.get("b")).toBe(1)
       expect(yield* Ref.get(sessions)).toEqual(Array(3).fill("imessage:openai-codex/gpt-6.2-astra"))
+      expect((yield* Ref.get(chats)).toSorted()).toEqual([
+        "recording|a|Replies arrive as test messages.",
+        "recording|a|Replies arrive as test messages.",
+        "recording|b|Replies arrive as test messages."
+      ])
     }).pipe(Effect.scoped, Effect.provide(services)))
 
   it.live("starts a listener again after it fails", () =>

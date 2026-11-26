@@ -27,6 +27,13 @@ export const nextAfter = (trigger: Trigger, after: Time.EpochMillis): Time.Epoch
     Every: ({ minutes }) => Time.EpochMillis.make(after + minutes * 60_000)
   })
 
+export const inZone = (trigger: Trigger, zone: Option.Option<Zone>): Trigger =>
+  Trigger.match(trigger, {
+    Cron: (cron) =>
+      Trigger.cases.Cron.make({ expression: cron.expression, zone: cron.zone ?? Option.getOrUndefined(zone) }),
+    Every: (every) => every
+  })
+
 export const Plan = Schema.TaggedUnion({
   Run: {},
   Wait: { until: Time.EpochMillis }

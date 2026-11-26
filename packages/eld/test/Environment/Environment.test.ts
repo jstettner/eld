@@ -1,0 +1,105 @@
+import { DefaultResourceLoader } from "@earendil-works/pi-coding-agent"
+import { NodeServices } from "@effect/platform-node"
+import { describe, expect, it } from "@effect/vitest"
+import { DateTime, Effect, FileSystem, Option } from "effect"
+import { Extension, Job, Thread, Trigger } from "eld"
+import * as Environment from "eld/Environment/Environment"
+import { extension } from "eld/Environment/extension"
+import { Directory } from "eld/Paths"
+
+const home = Directory.make("/Users/someone/.eld")
+
+const now = DateTime.makeZonedUnsafe("2026-11-26T13:41:00Z", { timeZone: "America/New_York" })
+
+const job = Environment.Run.cases.Job.make({ job: Job.Name.make("morning-brief") })
+
+const chat = (channel?: string) =>
+  Environment.Run.cases.Chat.make({
+    listener: Extension.Name.make("bluebubbles"),
+    thread: Thread.Name.make("+15551234567"),
+    channel: channel === undefined ? undefined : Extension.Channel.make(channel)
+  })
+
+const interactive = Environment.Run.cases.Interactive.make({})
+
+const unattended = /no one can interrupt it/
+
+describe("Environment", () => {
+  it("tells the model the time in the person's zone", () => {
+    const section = Environment.describe(interactive, now, home)
+
+    expect(section).toContain("November 26, 2026")
+    expect(section).toContain("8:41 AM")
+    expect(section).toContain("America/New_York")
+  })
+
+  it("names the job, and says no one is watching it", () => {
+    const section = Environment.describe(job, now, home)
+
+    expect(section).toContain("morning-brief")
+    expect(section).toMatch(unattended)
+  })
+
+  it("names who a chat is with and where its reply goes, with the listener's channel line", () => {
+    const section = Environment.describe(chat("Replies are texts."), now, home)
+
+    expect(section).toContain("+15551234567")
+    expect(section).toContain("bluebubbles")
+    expect(section).toContain("Replies are texts.")
+    expect(section).toMatch(unattended)
+  })
+
+  it("leaves out a channel line the listener doesn't give", () => {
+    expect(Environment.describe(chat(), now, home)).not.toContain("undefined")
+  })
+
+  it("doesn't call the interactive terminal unattended", () => {
+    expect(Environment.describe(interactive, now, home)).not.toMatch(unattended)
+  })
+
+  it("points the model at eld's home, whichever it is", () => {
+    const elsewhere = Directory.make("/srv/eld-home")
+
+    expect(Environment.describe(job, now, elsewhere)).toContain("/srv/eld-home/eld.json")
+  })
+
+  const sectionFrom = (zone: Option.Option<Trigger.Zone>) =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const directory = yield* fs.makeTempDirectoryScoped()
+
+      const handlers = yield* Effect.promise(async () => {
+        const loader = new DefaultResourceLoader({
+          cwd: directory,
+          agentDir: directory,
+          extensionFactories: [extension(job, home, zone)],
+          noSkills: true,
+          noPromptTemplates: true,
+          noThemes: true,
+          noContextFiles: true
+        })
+
+        await loader.reload()
+
+        return loader.getExtensions().extensions[0]?.handlers.get("before_agent_start") ?? []
+      })
+
+      const sections: Record<string, string> = {}
+
+      yield* Effect.promise(async () => {
+        for (const handler of handlers) await handler({ systemPromptOptions: { sections } })
+      })
+
+      return sections["eld"] ?? ""
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+
+  it.effect("puts the section into the system prompt of every run", () =>
+    Effect.gen(function*() {
+      expect(yield* sectionFrom(Option.none())).toContain("morning-brief")
+    }))
+
+  it.effect("tells the time in the person's zone from eld.json", () =>
+    Effect.gen(function*() {
+      expect(yield* sectionFrom(Option.some(Trigger.Zone.make("Asia/Tokyo")))).toContain("Asia/Tokyo")
+    }))
+})

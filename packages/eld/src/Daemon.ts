@@ -1,8 +1,9 @@
-import { Clock, Duration, Effect, FiberMap, Result, Schedule } from "effect"
+import { Clock, Duration, Effect, FiberMap, type Option, Result, Schedule } from "effect"
 import * as Job from "./Job/Job.ts"
 import * as JobFiles from "./Job/JobFiles.ts"
 import * as State from "./Job/State.ts"
 import * as StateFile from "./Job/StateFile.ts"
+import * as Trigger from "./Job/Trigger.ts"
 import * as Listeners from "./Listeners.ts"
 import { Pi } from "./Pi.ts"
 import * as Settings from "./Settings/Settings.ts"
@@ -12,16 +13,17 @@ import * as Time from "./Time.ts"
 interface Runnable {
   readonly job: Job.Job
   readonly session: Settings.Session
+  readonly zone: Option.Option<Trigger.Zone>
 }
 
 const now = Clock.currentTimeMillis.pipe(Effect.map(Time.EpochMillis.make))
 
-const run = Effect.fn("Daemon.run")(function*({ job, session }: Runnable) {
+const run = Effect.fn("Daemon.run")(function*({ job, session, zone }: Runnable) {
   const pi = yield* Pi
 
   yield* Effect.logInfo("job started")
 
-  const [took] = yield* Effect.timed(pi.run(job, session))
+  const [took] = yield* Effect.timed(pi.run(job, session, zone))
 
   yield* Effect.logInfo("job finished").pipe(Effect.annotateLogs({ took: Duration.format(took) }))
 }, (effect, { job }) =>
@@ -35,12 +37,14 @@ const skip = (job: Job.Job, reason: string) =>
   Effect.logWarning("skipping a job").pipe(Effect.annotateLogs({ job: job.name, reason }), Effect.as([]))
 
 export const runnable = Effect.fn("Daemon.runnable")(function*() {
-  const jobs = yield* JobFiles.load()
+  const loaded = yield* JobFiles.load()
   const settings = yield* SettingsFile.read()
+  const zone = Settings.zoneOf(settings)
+  const jobs = loaded.map((job) => ({ ...job, trigger: Trigger.inZone(job.trigger, zone) }))
 
   const each = yield* Effect.forEach(jobs, (job) =>
     Result.match(Settings.sessionFor(settings, job), {
-      onSuccess: (session) => Effect.succeed([{ job, session }]),
+      onSuccess: (session) => Effect.succeed([{ job, session, zone }]),
       onFailure: (reason) => skip(job, reason)
     }))
 

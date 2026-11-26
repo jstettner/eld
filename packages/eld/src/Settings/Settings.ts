@@ -1,6 +1,7 @@
 import { Effect, Option, Record, Result, Schema, Struct } from "effect"
 import { resolve } from "node:path"
 import * as Job from "../Job/Job.ts"
+import * as Trigger from "../Job/Trigger.ts"
 import type { Directory } from "../Paths.ts"
 
 export const ResourcePath = Schema.NonEmptyString.pipe(Schema.brand("ResourcePath"))
@@ -43,12 +44,15 @@ export type Listener = typeof Listener.Type
 
 export const Settings = Schema.Struct({
   sessions: Schema.Record(Job.SessionName, Session).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
-  listeners: Schema.Array(Listener).pipe(Schema.withDecodingDefaultKey(Effect.succeed([])))
+  listeners: Schema.Array(Listener).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  zone: Schema.optional(Trigger.Zone)
 }).annotate({ identifier: "Settings" })
 
 export type Settings = typeof Settings.Type
 
 export const empty: Settings = { sessions: {}, listeners: [] }
+
+export const zoneOf = (settings: Settings): Option.Option<Trigger.Zone> => Option.fromNullishOr(settings.zone)
 
 const bare: Session = { extensions: [], skills: [] }
 

@@ -1,5 +1,7 @@
 import { main } from "@earendil-works/pi-coding-agent"
 import { Effect, Path } from "effect"
+import * as Environment from "./Environment/Environment.ts"
+import { extension as environment } from "./Environment/extension.ts"
 import { Home } from "./Home.ts"
 import * as Job from "./Job/Job.ts"
 import type { Directory } from "./Paths.ts"
@@ -36,7 +38,10 @@ export const open = Effect.fn("Interactive.open")(function*() {
   yield* Effect.tryPromise({
     try: () =>
       main([...args(session, path.join(home.sessions, Job.main), Themes.directory)], {
-        extensionFactories: [extension]
+        extensionFactories: [
+          extension,
+          environment(Environment.Run.cases.Interactive.make({}), home.root, Settings.zoneOf(settings))
+        ]
       }),
     catch: Pi.failed("interactive")
   })

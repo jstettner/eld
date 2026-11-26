@@ -2,6 +2,7 @@ import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, FiberMap, FileSystem, Latch, Path, Ref } from "effect"
 import { TestClock } from "effect/testing"
+import { Trigger } from "eld"
 import * as Daemon from "eld/Daemon"
 import { Home } from "eld/Home"
 import { Directory, File } from "eld/Paths"
@@ -135,6 +136,26 @@ describe("Daemon.tick", () => {
       yield* FiberMap.awaitEmpty(running)
 
       expect(yield* Ref.get(loaded)).toEqual([["memory.ts", "ontology"]])
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("runs a cron job without a zone in the person's zone from eld.json", () =>
+    Effect.gen(function*() {
+      const home = yield* homeWith(
+        {
+          "brief.md": "---\ncron: \"0 7 * * *\"\n---\nGo.\n",
+          "tokyo.md": "---\ncron: \"0 7 * * *\"\nzone: Asia/Tokyo\n---\nGo.\n"
+        },
+        JSON.stringify({ zone: "America/New_York" })
+      )
+
+      const all = yield* Daemon.runnable().pipe(Effect.provideService(Home, home))
+
+      const zones = Object.fromEntries(all.map(({ job }) => [
+        job.name,
+        Trigger.Trigger.match(job.trigger, { Cron: ({ zone }) => zone, Every: () => "every" })
+      ]))
+
+      expect(zones).toEqual({ brief: "America/New_York", tokyo: "Asia/Tokyo" })
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
   it.effect("skips a job whose session eld.json doesn't declare", () =>

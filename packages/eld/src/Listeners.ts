@@ -1,5 +1,6 @@
 import { Effect, FileSystem, Option, Path, Schedule, Schema, Semaphore } from "effect"
 import { pathToFileURL } from "node:url"
+import * as Environment from "./Environment/Environment.ts"
 import * as Extension from "./Extension.ts"
 import { Home } from "./Home.ts"
 import * as Job from "./Job/Job.ts"
@@ -98,7 +99,20 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
   const eld: Extension.Eld = {
     ...(yield* notesFor(listener.session)),
     turn: (thread, text) =>
-      Effect.flatMap(lockFor(thread), (lock) => lock.withPermits(1)(pi.turn(listener.session, session, thread, text)))
+      Effect.flatMap(lockFor(thread), (lock) =>
+        lock.withPermits(1)(
+          pi.turn(
+            listener.session,
+            session,
+            Environment.Run.cases.Chat.make({
+              listener: extension.name,
+              thread,
+              channel: Option.getOrUndefined(extension.channel)
+            }),
+            Settings.zoneOf(settings),
+            text
+          )
+        ))
   }
 
   yield* Effect.logInfo("listener started").pipe(Effect.annotateLogs({ listener: extension.name }))

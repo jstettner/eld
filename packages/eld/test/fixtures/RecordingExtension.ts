@@ -9,6 +9,7 @@ const Config = Schema.Struct({ failFirst: Schema.Boolean, threads: Schema.Array(
 
 export default Extension.make({
   name: "recording",
+  channel: "Replies arrive as test messages.",
   config: Config,
   run: Effect.fn(function*(config, eld) {
     attempts.count += 1

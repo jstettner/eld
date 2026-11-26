@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Result, Schema } from "effect"
+import { Option, Result, Schema } from "effect"
 import { Job, Settings } from "eld"
 import { Directory } from "eld/Paths"
 
@@ -70,6 +70,14 @@ describe("Settings", () => {
     ["an unknown thinking level", { thinking: "extreme" }]
   ])("refuses %s", (_, session) => {
     expect(() => Schema.decodeUnknownSync(Settings.Settings)({ sessions: { dream: session } })).toThrow()
+  })
+
+  it("reads the person's time zone, and has none unless eld.json gives one", () => {
+    expect(Settings.zoneOf(Schema.decodeSync(Settings.Settings)({ zone: "America/New_York" }))).toEqual(
+      Option.some("America/New_York")
+    )
+    expect(Settings.zoneOf(Schema.decodeSync(Settings.Settings)({}))).toEqual(Option.none())
+    expect(() => Schema.decodeSync(Settings.Settings)({ zone: "New York" })).toThrow()
   })
 
   it("splits a model name into its provider and id", () => {
