@@ -18,21 +18,21 @@ Then add a listener to `eld.json`:
   "module": "/path/to/eld/packages/bluebubbles/src/eld.ts",
   "session": "imessage",
   "config": {
-    "password": "…",
+    "password": { "secret": "bluebubbles-password" },
     "allow": ["+15551234567", "jeffrey@example.com"],
     "home": "+15551234567"
   }
 }]
 ```
 
-| Key        |                                                                            |
-| ---------- | -------------------------------------------------------------------------- |
-| `password` | BlueBubbles Server's password                                              |
-| `allow`    | Who eld answers and may text: phone numbers (`+1…`) or emails              |
-| `home`     | Who `send_message` texts when no one is named; must be on `allow`          |
-| `server`   | BlueBubbles Server's address, default `http://127.0.0.1:1234`              |
-| `port`     | Where eld listens for BlueBubbles' webhook, on `127.0.0.1`, default `8645` |
-| `shortcut` | Send through this shortcut instead of BlueBubbles (below)                  |
+| Key        |                                                                                   |
+| ---------- | --------------------------------------------------------------------------------- |
+| `password` | BlueBubbles Server's password, as a secret: `eld secret set bluebubbles-password` |
+| `allow`    | Who eld answers and may text: phone numbers (`+1…`) or emails                     |
+| `home`     | Who `send_message` texts when no one is named; must be on `allow`                 |
+| `server`   | BlueBubbles Server's address, default `http://127.0.0.1:1234`                     |
+| `port`     | Where eld listens for BlueBubbles' webhook, on `127.0.0.1`, default `8645`        |
+| `shortcut` | Send through this shortcut instead of BlueBubbles (below)                         |
 
 To let a session's agent text people, add `/path/to/eld/packages/bluebubbles/src/extension.ts` to its `extensions`.
 

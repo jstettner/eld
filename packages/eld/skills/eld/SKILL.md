@@ -23,27 +23,29 @@ pasting secrets. Tell them the exact steps instead of trying.
 
 ## Where things are
 
-| Path (under eld's home, `~/.eld` unless `ELD_HOME` says otherwise) | What                                                                                              |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| `eld.json`                                                         | Sessions, listeners, time zone. See [configuration](references/configuration.md).                 |
-| `jobs/<name>.md`                                                   | One job each. See [jobs](references/jobs.md).                                                     |
-| `state.json`                                                       | When each job last ran. eld's own; don't edit.                                                    |
-| `sessions/<session>/`                                              | A named session's conversation; a listener's threads are `sessions/<session>/<thread>/`.          |
-| `runs/<job>/`                                                      | Runs of jobs that have no session of their own.                                                   |
-| `eld.log`                                                          | What the service did: jobs started and finished, texts received, failures. Never message content. |
+| Path (under eld's home, `~/.eld` unless `ELD_HOME` says otherwise) | What                                                                                                           |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `eld.json`                                                         | Sessions, listeners, time zone. See [configuration](references/configuration.md).                              |
+| `jobs/<name>.md`                                                   | One job each. See [jobs](references/jobs.md).                                                                  |
+| `secrets.json`                                                     | Passwords and tokens, which `eld.json` refers to by name. Never read it. See [secrets](references/secrets.md). |
+| `state.json`                                                       | When each job last ran. eld's own; don't edit.                                                                 |
+| `sessions/<session>/`                                              | A named session's conversation; a listener's threads are `sessions/<session>/<thread>/`.                       |
+| `runs/<job>/`                                                      | Runs of jobs that have no session of their own.                                                                |
+| `eld.log`                                                          | What the service did: jobs started and finished, texts received, failures. Never message content.              |
 
 ## Commands
 
-| Command                                | Does                                                                                                   |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `eld`                                  | Opens the main session in the terminal.                                                                |
-| `eld jobs`                             | Lists jobs and when each runs next.                                                                    |
-| `eld run <job>`                        | Runs a job now, whatever its schedule.                                                                 |
-| `eld send [--to <who>] <text>`         | Sends a message through the first listener, with no model involved.                                    |
-| `eld start`                            | Runs the service in the foreground (launchd normally does this).                                       |
-| `eld install` / `eld uninstall`        | Installs or removes the launchd service in this account.                                               |
-| `eld export` / `eld import`            | Writes a backup of this eld to stdout, or restores one from stdin. See [backup](references/backup.md). |
-| `eld backup run` / `eld backup status` | Backs up now, or shows the last backup and the next. See [backup](references/backup.md).               |
+| Command                                     | Does                                                                                                   |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `eld`                                       | Opens the main session in the terminal.                                                                |
+| `eld jobs`                                  | Lists jobs and when each runs next.                                                                    |
+| `eld run <job>`                             | Runs a job now, whatever its schedule.                                                                 |
+| `eld send [--to <who>] <text>`              | Sends a message through the first listener, with no model involved.                                    |
+| `eld start`                                 | Runs the service in the foreground (launchd normally does this).                                       |
+| `eld install` / `eld uninstall`             | Installs or removes the launchd service in this account.                                               |
+| `eld export` / `eld import`                 | Writes a backup of this eld to stdout, or restores one from stdin. See [backup](references/backup.md). |
+| `eld backup run` / `eld backup status`      | Backs up now, or shows the last backup and the next. See [backup](references/backup.md).               |
+| `eld secret set <name>` / `list` / `remove` | Saves secrets outside `eld.json`; the person sets them. See [secrets](references/secrets.md).          |
 
 Restart the service, so it rereads which sessions listeners use: `launchctl kickstart -k gui/$(id -u)/eld`.
 
@@ -60,3 +62,4 @@ reports a job file it can't read, and a bad `eld.json` stops jobs from running u
 - [extensions](references/extensions.md): pi extensions and skills, eld extensions, bringing your own.
 - [environment](references/environment.md): what eld tells you every turn, and why.
 - [backup](references/backup.md): backing up to git, what's in a backup and what isn't, restoring.
+- [secrets](references/secrets.md): where passwords and tokens go, and why you never read them.

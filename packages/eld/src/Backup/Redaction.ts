@@ -1,4 +1,5 @@
-import { Predicate, Redacted, type Schema } from "effect"
+import { Option, Predicate, Redacted, type Schema } from "effect"
+import * as Secrets from "../Secrets/Secrets.ts"
 
 const HIDDEN = String(Redacted.make(""))
 
@@ -12,6 +13,8 @@ const isList = (value: Schema.Json): value is Schema.JsonArray => Array.isArray(
 const isFields = (value: Schema.Json): value is Schema.JsonObject => Predicate.isObject(value) && !Array.isArray(value)
 
 export const redact = (raw: Schema.Json, decoded: Schema.Json): Schema.Json => {
+  if (Option.isSome(Secrets.referenceIn(raw))) return raw
+
   if (isHidden(decoded)) return HIDDEN
 
   if (isList(raw) && isList(decoded)) {

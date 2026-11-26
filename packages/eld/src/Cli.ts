@@ -1,6 +1,6 @@
 import { getAgentDir } from "@earendil-works/pi-coding-agent"
-import { Clock, Console, Effect, FileSystem, Option } from "effect"
-import { Argument, Command, Flag } from "effect/cli"
+import { Clock, Console, Effect, FileSystem, Option, Redacted, Stdio, Stream } from "effect"
+import { Argument, Command, Flag, Prompt } from "effect/cli"
 import { ChildProcess } from "effect/process"
 import * as Archive from "./Backup/Archive.ts"
 import * as Backup from "./Backup/Backup.ts"
@@ -15,6 +15,8 @@ import * as StateFile from "./Job/StateFile.ts"
 import * as Trigger from "./Job/Trigger.ts"
 import { Directory } from "./Paths.ts"
 import * as Relay from "./Relay.ts"
+import * as Secrets from "./Secrets/Secrets.ts"
+import * as SecretsFile from "./Secrets/SecretsFile.ts"
 import * as Launchd from "./Service/Launchd.ts"
 import * as Thread from "./Thread/Thread.ts"
 import * as Time from "./Time.ts"
@@ -171,7 +173,57 @@ const backup = Command.make("backup").pipe(
   Command.withSubcommands([backupRun, backupStatus])
 )
 
+const secretName = Argument.String("name").pipe(
+  Argument.withSchema(Secrets.Name),
+  Argument.withDescription("The secret's name: lowercase letters, digits and dashes")
+)
+
+const secretValue = Effect.gen(function*() {
+  const stdio = yield* Stdio.Stdio
+
+  if (yield* stdio.stdinIsTerminal) return yield* Prompt.run(Prompt.Hidden({ message: "Value (not shown)" }))
+
+  const text = yield* stdio.stdin.pipe(Stream.decodeText(), Stream.mkString)
+
+  return Redacted.make(text.replace(/\r?\n$/, ""))
+})
+
+const secretSet = Command.make(
+  "set",
+  { name: secretName },
+  Effect.fn(function*({ name }) {
+    const value = yield* secretValue
+
+    if (Redacted.value(value).trim() === "") return yield* Console.error("Nothing to save: the value was empty.")
+
+    yield* SecretsFile.set(name, value)
+    yield* Console.log(`Saved the secret ${name}. Refer to it in eld.json as { "secret": "${name}" }.`)
+  })
+).pipe(Command.withDescription("Save a secret, typed without echo or piped on stdin"))
+
+const secretList = Command.make(
+  "list",
+  {},
+  Effect.fn(function*() {
+    yield* Effect.forEach(yield* SecretsFile.names, (name) => Console.log(name))
+  })
+).pipe(Command.withDescription("List the names of saved secrets, never their values"))
+
+const secretRemove = Command.make(
+  "remove",
+  { name: secretName },
+  Effect.fn(function*({ name }) {
+    yield* SecretsFile.remove(name)
+    yield* Console.log(`Removed the secret ${name}.`)
+  })
+).pipe(Command.withDescription("Remove a saved secret"))
+
+const secret = Command.make("secret").pipe(
+  Command.withDescription("Keep secrets out of eld.json, in secrets.json, which backups leave out"),
+  Command.withSubcommands([secretSet, secretList, secretRemove])
+)
+
 export const eld = Command.make("eld", {}, () => Interactive.open()).pipe(
   Command.withDescription("Opens your main session; its subcommands keep pi agents running unattended"),
-  Command.withSubcommands([start, run, jobs, install, uninstall, send, exportArchive, importArchive, backup])
+  Command.withSubcommands([start, run, jobs, install, uninstall, send, exportArchive, importArchive, backup, secret])
 )

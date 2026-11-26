@@ -23,6 +23,7 @@ const homeWith = Effect.fn(function*(files: Readonly<Record<string, string>>, se
   return Home.of({
     root: Directory.make(root),
     settings: File.make(path.join(root, "eld.json")),
+    secrets: File.make(path.join(root, "secrets.json")),
     jobs: Directory.make(jobs),
     state: File.make(path.join(root, "state.json")),
     sessions: Directory.make(path.join(root, "sessions")),

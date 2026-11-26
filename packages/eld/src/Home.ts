@@ -5,6 +5,7 @@ import { Directory, File } from "./Paths.ts"
 export class Home extends Context.Service<Home, {
   readonly root: Directory
   readonly settings: File
+  readonly secrets: File
   readonly jobs: Directory
   readonly state: File
   readonly sessions: Directory
@@ -22,6 +23,7 @@ export class Home extends Context.Service<Home, {
       return Home.of({
         root: Directory.make(path.resolve(root)),
         settings: File.make(under("eld.json")),
+        secrets: File.make(under("secrets.json")),
         jobs: Directory.make(under("jobs")),
         state: File.make(under("state.json")),
         sessions: Directory.make(under("sessions")),

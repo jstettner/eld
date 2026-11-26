@@ -87,6 +87,12 @@ describe("Environment", () => {
     expect(Environment.describe(interactive, now, home)).not.toMatch(unattended)
   })
 
+  it("keeps the model away from the secrets file, wherever eld's home is", () => {
+    expect(Environment.describe(job, now, Directory.make("/srv/eld-home"))).toContain(
+      "Never read /srv/eld-home/secrets.json"
+    )
+  })
+
   it("points the model at eld's home, whichever it is", () => {
     const elsewhere = Directory.make("/srv/eld-home")
 

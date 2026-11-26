@@ -42,7 +42,7 @@ export const EXTRA = "extra"
 
 const PI_FILES = ["APPEND_SYSTEM.md", "models.json", "settings.json"]
 
-const LEFT_OUT = ["eld.log"]
+const LEFT_OUT = new Set(["eld.log", "eld.sock", "secrets.json", "eld.json"])
 
 const writing = (file: string) => Effect.mapError(FileError.unwritable(file))
 
@@ -52,17 +52,13 @@ const encodeManifest = Schema.encodeEffect(manifestJson)
 
 const decodeManifest = Schema.decodeUnknownEffect(manifestJson)
 
-const encodeSettings = Schema.encodeEffect(Settings.Settings)
+const parsedJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))
 
-const asJson = Schema.decodeUnknownEffect(Schema.Json)
+const withoutSecrets = Effect.fn("Archive.withoutSecrets")(function*(written: string, settings: Settings.Settings) {
+  const raw = yield* parsedJson(written).pipe(Effect.orDie)
+  const seen = yield* parsedJson(JSON.stringify(yield* redacted(settings))).pipe(Effect.orDie)
 
-const serializedJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))
-
-const withoutSecrets = Effect.fn("Archive.withoutSecrets")(function*(settings: Settings.Settings) {
-  const written = yield* encodeSettings(yield* redacted(settings)).pipe(Effect.flatMap(asJson), Effect.orDie)
-  const seen = yield* serializedJson(JSON.stringify(settings)).pipe(Effect.orDie)
-
-  return JSON.stringify(Redaction.redact(written, seen), null, 2)
+  return JSON.stringify(Redaction.redact(raw, seen), null, 2)
 })
 
 export const bundleOf = (extra: Extra) => `${extra.package}/${extra.name}.bundle`
@@ -93,13 +89,20 @@ export const stage = Effect.fn("Archive.stage")(function*(staging: Directory, ag
   const settings = yield* SettingsFile.read()
   const into = (...parts: Array<string>) => path.join(staging, ...parts)
 
-  yield* fs.copy(home.root, into(HOME)).pipe(writing(into(HOME)))
-  yield* Effect.forEach(LEFT_OUT, (file) => fs.remove(into(HOME, file), { force: true }).pipe(writing(file)))
+  const entries = yield* fs.readDirectory(home.root).pipe(Effect.mapError(FileError.unreadable(home.root)))
+
+  yield* fs.makeDirectory(into(HOME), { recursive: true }).pipe(writing(into(HOME)))
+  yield* Effect.forEach(
+    entries.filter((entry) => !LEFT_OUT.has(entry)),
+    (entry) => fs.copy(path.join(home.root, entry), into(HOME, entry)).pipe(writing(into(HOME, entry)))
+  )
 
   if (yield* fs.exists(home.settings).pipe(Effect.orElseSucceed(() => false))) {
-    const text = yield* withoutSecrets(settings)
+    const written = yield* fs.readFileString(home.settings).pipe(Effect.mapError(FileError.unreadable(home.settings)))
 
-    yield* fs.writeFileString(into(HOME, "eld.json"), text).pipe(writing(into(HOME, "eld.json")))
+    yield* fs.writeFileString(into(HOME, "eld.json"), yield* withoutSecrets(written, settings)).pipe(
+      writing(into(HOME, "eld.json"))
+    )
   }
 
   yield* fs.makeDirectory(into(PI), { recursive: true }).pipe(writing(into(PI)))

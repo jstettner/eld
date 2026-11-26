@@ -28,6 +28,7 @@ const homeIn = Effect.fn(function*(settings: typeof Settings.Settings.Encoded) {
   return Home.of({
     root: Directory.make(root),
     settings: File.make(path.join(root, "eld.json")),
+    secrets: File.make(path.join(root, "secrets.json")),
     jobs: Directory.make(path.join(root, "jobs")),
     state: File.make(path.join(root, "state.json")),
     sessions: Directory.make(path.join(root, "sessions")),

@@ -4,6 +4,7 @@ import { Effect, FileSystem, Path } from "effect"
 import * as Archive from "eld/Backup/Archive"
 import { Home } from "eld/Home"
 import { Directory } from "eld/Paths"
+import { createServer, type Server } from "node:net"
 import { account, exists, git, settled } from "./account.ts"
 
 describe("Archive", () => {
@@ -56,6 +57,43 @@ describe("Archive", () => {
       const again = yield* Archive.restore(staging, agent).pipe(Effect.provideService(Home, after), Effect.flip)
 
       expect(again.message).toContain("already has eld's data")
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("leaves out secrets.json and the relay's socket, and keeps eld.json's references as written", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const home = yield* account()
+      const agent = yield* settled(home)
+      const staging = Directory.make(yield* fs.makeTempDirectoryScoped())
+
+      yield* fs.writeFileString(
+        home.settings,
+        (yield* fs.readFileString(home.settings)).replace("\"hunter2\"", "{\"secret\":\"bluebubbles-password\"}")
+      )
+      yield* fs.writeFileString(
+        path.join(home.root, "secrets.json"),
+        JSON.stringify({ "bluebubbles-password": "hunter2" })
+      )
+      yield* Effect.acquireRelease(
+        Effect.promise(() =>
+          new Promise<Server>((resolve) => {
+            const server = createServer()
+
+            server.listen(path.join(home.root, "eld.sock"), () => resolve(server))
+          })
+        ),
+        (server) => Effect.promise(() => new Promise<void>((resolve) => server.close(() => resolve())))
+      )
+
+      yield* Archive.stage(staging, agent).pipe(Effect.provideService(Home, home))
+
+      const settings = yield* fs.readFileString(path.join(staging, "home", "eld.json"))
+
+      expect(settings).toContain("bluebubbles-password")
+      expect(settings).not.toContain("hunter2")
+      expect(yield* exists(path.join(staging, "home", "secrets.json"))).toBe(false)
+      expect(yield* exists(path.join(staging, "home", "eld.sock"))).toBe(false)
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
   it.effect("refuses something that isn't a backup", () =>
