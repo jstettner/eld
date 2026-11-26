@@ -154,6 +154,7 @@ describe("Daemon.tick", () => {
       const { pi } = yield* recordingPi(yield* Latch.make(true))
       const error = yield* tickWith(home, pi, yield* FiberMap.make<string>()).pipe(Effect.flip)
 
-      expect(error._tag).toBe("SettingsError")
+      expect(error.message).toContain(home.settings)
+      expect(error.message).toContain("sesions")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })

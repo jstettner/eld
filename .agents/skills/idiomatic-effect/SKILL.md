@@ -29,7 +29,11 @@ A call to the outside (BlueBubbles, a model through pi) carries its own timeout 
 
 ## Errors
 
-Every boundary that does I/O (a service layer, a handler, a webhook receiver, a scheduled run) maps the platform's and the backend's failures into a domain error, `Schema.TaggedError` with a `reason` and a `cause`. Callers never catch a driver's error.
+Every boundary that does I/O (a service layer, a handler, a webhook receiver, a scheduled run) maps the platform's and the backend's failures into a domain error. Errors follow Effect's own (`reference/effect/ai-docs/src/01_effect/04_errors/`):
+
+- An error is a `Schema.TaggedError` holding structured fields (`file`, `exitCode`) and, where there is one, a `cause: Schema.Defect()`, never a sentence built where it's raised.
+- When one error has several causes, its `reason` is a `Schema.Union` of tagged errors (`FileError`'s `Unreadable | Unwritable | Invalid`), so callers can use `Effect.catchReason`. Never a union of string literals.
+- The text a person reads is an `override get message()` derived from the fields, as Effect's own errors do (`PlatformError.BadArgument`). A wrapper's message builds on its reason's. Callers never catch a driver's error.
 
 A file the person owns on disk (`eld.json`, a job file) is input, not our own data: one that doesn't decode is a typed error with a remedy, never a defect, and it never carries the file's contents.
 
@@ -40,6 +44,8 @@ A defect (`orDie`, `Effect.die`) is only for:
 - a framework signature that is infallible.
 
 ## Data
+
+- **Functions, not classes.** Code is data and functions over it. The only classes are the ones Effect declares that way, `Schema.TaggedError` and `Context.Service`, and they stay declarations: fields and a static `layer`, no mutable state, and no methods but an error's `message` getter (Errors).
 
 - **Shape:** data is `Schema.Struct` / `Schema.TaggedStruct` / `Schema.TaggedUnion` with `.annotate({ identifier: "X" })` and `export type X = typeof X.Type`. Operations on it are data-first functions in the same module.
 - **Build tagged values with their constructor** (`Trigger.cases.Cron.make(…)`), never a literal `_tag` object (`anti-slop-effect/no-manual-tagged-construction`).

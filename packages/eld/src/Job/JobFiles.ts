@@ -1,5 +1,6 @@
 import { parseFrontmatter } from "@earendil-works/pi-coding-agent"
 import { Effect, FileSystem, Path, Result } from "effect"
+import * as FileError from "../FileError.ts"
 import { Home } from "../Home.ts"
 import * as Job from "./Job.ts"
 
@@ -8,21 +9,19 @@ const read = Effect.fn("JobFiles.read")(function*(file: string) {
   const path = yield* Path.Path
   const home = yield* Home
 
-  const text = yield* fs.readFileString(path.join(home.jobs, file)).pipe(
-    Effect.mapError(() => new Job.FileError({ file, reason: "it can't be read" }))
-  )
+  const text = yield* fs.readFileString(path.join(home.jobs, file)).pipe(Effect.mapError(FileError.unreadable(file)))
 
   const parsed = yield* Effect.try({
     try: () => parseFrontmatter(text),
-    catch: () => new Job.FileError({ file, reason: "its frontmatter isn't YAML" })
+    catch: () => FileError.invalid(file, "its frontmatter isn't YAML")
   })
 
   return yield* Effect.fromResult(Job.fromFile(file, parsed.frontmatter, parsed.body))
 })
 
-const skip = (error: Job.FileError) =>
+const skip = (error: FileError.FileError) =>
   Effect.logWarning("skipping a job file").pipe(
-    Effect.annotateLogs({ file: error.file, reason: error.reason }),
+    Effect.annotateLogs({ file: error.file, reason: error.reason.message }),
     Effect.as([])
   )
 
@@ -32,9 +31,7 @@ export const load = Effect.fn("JobFiles.load")(function*() {
 
   if (!(yield* fs.exists(home.jobs))) return []
 
-  const files = yield* fs.readDirectory(home.jobs).pipe(
-    Effect.mapError(() => new Job.FileError({ file: home.jobs, reason: "the jobs directory can't be read" }))
-  )
+  const files = yield* fs.readDirectory(home.jobs).pipe(Effect.mapError(FileError.unreadable(home.jobs)))
 
   const results = yield* Effect.forEach(
     files.filter((file) => file.endsWith(".md")).toSorted(),

@@ -1,9 +1,13 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Result } from "effect"
+import { Result, Schema } from "effect"
 import { Job, Time, Trigger } from "eld"
+import * as FileError from "eld/FileError"
 
-const reason = (result: Result.Result<Job.Job, Job.FileError>): string =>
-  Result.match(result, { onSuccess: () => "", onFailure: (error) => error.reason })
+const issue = (result: Result.Result<Job.Job, FileError.FileError>): string =>
+  Result.match(result, {
+    onSuccess: () => "",
+    onFailure: ({ reason }) => Schema.is(FileError.Invalid)(reason) ? reason.issue : ""
+  })
 
 describe("Job.fromFile", () => {
   it("reads a cron job that continues a session", () => {
@@ -32,7 +36,7 @@ describe("Job.fromFile", () => {
     ["neither trigger", {}],
     ["a zone without a cron", { every: 5, zone: "America/New_York" }]
   ])("refuses %s", (_, frontmatter) => {
-    expect(reason(Job.fromFile("job.md", frontmatter, "Go."))).toContain("`cron`")
+    expect(issue(Job.fromFile("job.md", frontmatter, "Go."))).toContain("`cron`")
   })
 
   it("refuses a field it doesn't know, so a typo isn't silently ignored", () => {

@@ -1,4 +1,5 @@
 import { Result, Schema } from "effect"
+import * as FileError from "../FileError.ts"
 import { Directory } from "../Paths.ts"
 import * as Time from "../Time.ts"
 import * as Trigger from "./Trigger.ts"
@@ -53,17 +54,12 @@ const triggerOf = ({ cron, zone, every }: Frontmatter): Result.Result<Trigger.Tr
   return Result.fail("give either `cron` (with an optional `zone`) or `every`")
 }
 
-export class FileError extends Schema.TaggedError<FileError>()("JobFileError", {
-  file: Schema.String,
-  reason: Schema.String
-}) {}
-
 export const fromFile = (
   file: string,
   frontmatter: unknown,
   body: string
-): Result.Result<Job, FileError> => {
-  const fail = (reason: string) => Result.fail(new FileError({ file, reason }))
+): Result.Result<Job, FileError.FileError> => {
+  const fail = (issue: string) => Result.fail(FileError.invalid(file, issue))
   const name = decodeName(file.replace(/\.md$/, ""))
 
   if (Result.isFailure(name)) return fail("its name must be lowercase letters, digits and dashes")

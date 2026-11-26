@@ -1,12 +1,9 @@
 import { Effect, FileSystem, Schema } from "effect"
+import * as FileError from "../FileError.ts"
 import { Home } from "../Home.ts"
 import * as Settings from "./Settings.ts"
 
 const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(Settings.Settings), { onExcessProperty: "error" })
-
-class SettingsError extends Schema.TaggedError<SettingsError>()("SettingsError", {
-  reason: Schema.String
-}) {}
 
 export const read = Effect.fn("SettingsFile.read")(function*() {
   const fs = yield* FileSystem.FileSystem
@@ -15,10 +12,10 @@ export const read = Effect.fn("SettingsFile.read")(function*() {
   if (!(yield* fs.exists(home.settings))) return Settings.empty
 
   const text = yield* fs.readFileString(home.settings).pipe(
-    Effect.mapError(() => new SettingsError({ reason: "eld.json can't be read" }))
+    Effect.mapError(FileError.unreadable(home.settings))
   )
 
   return yield* decode(text).pipe(
-    Effect.mapError((error) => new SettingsError({ reason: `eld.json is invalid: ${error.message}` }))
+    Effect.mapError((error) => FileError.invalid(home.settings, error.message))
   )
 })

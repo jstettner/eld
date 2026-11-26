@@ -5,15 +5,50 @@ import {
   getAgentDir,
   SessionManager
 } from "@earendil-works/pi-coding-agent"
-import { Context, Effect, Layer, Path, Schema } from "effect"
+import { Context, Effect, Layer, Path, Record, Schema } from "effect"
 import { Home } from "./Home.ts"
 import type * as Job from "./Job/Job.ts"
 import type * as Settings from "./Settings/Settings.ts"
 
-export class RunError extends Schema.TaggedError<RunError>()("RunError", {
-  reason: Schema.String,
+const stages = {
+  load: "load the session's extensions and skills",
+  start: "start the session",
+  prompt: "run the prompt"
+}
+
+class PiFailed extends Schema.TaggedError<PiFailed>()("PiFailed", {
+  stage: Schema.Literals(Record.keys(stages)),
   cause: Schema.Defect()
-}) {}
+}) {
+  override get message(): string {
+    return `pi couldn't ${stages[this.stage]}`
+  }
+}
+
+class NotLoaded extends Schema.TaggedError<NotLoaded>()("NotLoaded", {
+  paths: Schema.Array(Schema.String)
+}) {
+  override get message(): string {
+    return `pi couldn't load ${this.paths.join(", ")}`
+  }
+}
+
+class ReplyFailed extends Schema.TaggedError<ReplyFailed>()("ReplyFailed", {}) {
+  override get message(): string {
+    return "the model's reply ended in an error"
+  }
+}
+
+export class RunError extends Schema.TaggedError<RunError>()("RunError", {
+  reason: Schema.Union([PiFailed, NotLoaded, ReplyFailed])
+}) {
+  override get message(): string {
+    return this.reason.message
+  }
+}
+
+const failed = (stage: PiFailed["stage"]) => (cause: unknown) =>
+  new RunError({ reason: new PiFailed({ stage, cause }) })
 
 const endedInError = (session: AgentSession): boolean =>
   session.state.messages.findLast((message) => message.role === "assistant")?.stopReason === "error"
@@ -21,11 +56,11 @@ const endedInError = (session: AgentSession): boolean =>
 const prompt = (job: Job.Job, session: AgentSession) =>
   Effect.tryPromise({
     try: () => session.prompt(job.prompt),
-    catch: (cause) => new RunError({ reason: "pi failed the run", cause })
+    catch: failed("prompt")
   }).pipe(
     Effect.filterOrFail(
       () => !endedInError(session),
-      () => new RunError({ reason: "the model's reply ended in an error", cause: undefined })
+      () => new RunError({ reason: new ReplyFailed({}) })
     )
   )
 
@@ -64,12 +99,11 @@ export class Pi extends Context.Service<Pi, {
 
             return { cwd, resourceLoader }
           },
-          catch: (cause) => new RunError({ reason: "pi couldn't load the session's resources", cause })
+          catch: failed("load")
         }).pipe(
           Effect.filterOrFail(
             ({ resourceLoader }) => unloaded(resourceLoader).length === 0,
-            ({ resourceLoader }) =>
-              new RunError({ reason: `pi couldn't load ${unloaded(resourceLoader).join(", ")}`, cause: undefined })
+            ({ resourceLoader }) => new RunError({ reason: new NotLoaded({ paths: unloaded(resourceLoader) }) })
           ),
           Effect.flatMap(({ cwd, resourceLoader }) =>
             Effect.tryPromise({
@@ -84,7 +118,7 @@ export class Pi extends Context.Service<Pi, {
 
                 return session
               },
-              catch: (cause) => new RunError({ reason: "pi couldn't start the session", cause })
+              catch: failed("start")
             })
           )
         )

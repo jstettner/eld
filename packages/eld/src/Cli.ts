@@ -5,6 +5,7 @@ import * as Job from "./Job/Job.ts"
 import * as State from "./Job/State.ts"
 import * as StateFile from "./Job/StateFile.ts"
 import * as Trigger from "./Job/Trigger.ts"
+import * as Launchd from "./Service/Launchd.ts"
 import * as Time from "./Time.ts"
 
 const start = Command.make("start", {}, () => Daemon.start).pipe(
@@ -39,7 +40,25 @@ const jobs = Command.make(
   })
 ).pipe(Command.withDescription("List jobs and when each runs next"))
 
+const install = Command.make(
+  "install",
+  {},
+  Effect.fn(function*() {
+    const { target, log } = yield* Launchd.install()
+
+    yield* Console.log(`Installed ${target}. eld now runs whenever you're logged in; it logs to ${log}.`)
+  })
+).pipe(Command.withDescription("Run eld as a launchd service in this account's login session"))
+
+const uninstall = Command.make(
+  "uninstall",
+  {},
+  Effect.fn(function*() {
+    yield* Console.log(`Removed ${yield* Launchd.uninstall()}.`)
+  })
+).pipe(Command.withDescription("Stop eld's launchd service and remove it"))
+
 export const eld = Command.make("eld").pipe(
   Command.withDescription("Keeps pi agents running unattended"),
-  Command.withSubcommands([start, run, jobs])
+  Command.withSubcommands([start, run, jobs, install, uninstall])
 )

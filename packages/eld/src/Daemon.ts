@@ -26,7 +26,7 @@ const run = Effect.fn("Daemon.run")(function*({ job, resources }: Runnable) {
 }, (effect, { job }) =>
   effect.pipe(
     Effect.catchTag("RunError", (error) =>
-      Effect.logError("job failed").pipe(Effect.annotateLogs({ reason: error.reason }))),
+      Effect.logError("job failed").pipe(Effect.annotateLogs({ reason: error.message }))),
     Effect.annotateLogs({ job: job.name })
   ))
 
@@ -66,7 +66,7 @@ export const start = Effect.gen(function*() {
   yield* Effect.logInfo("eld started")
 
   yield* tick(running).pipe(
-    Effect.catch((error) => Effect.logError("tick failed").pipe(Effect.annotateLogs({ reason: error.reason }))),
+    Effect.catch((error) => Effect.logError("tick failed").pipe(Effect.annotateLogs({ reason: error.message }))),
     Effect.repeat(Schedule.spaced("30 seconds"))
   )
 }).pipe(Effect.scoped)
