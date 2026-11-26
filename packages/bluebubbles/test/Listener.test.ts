@@ -1,12 +1,14 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Fiber, Latch, Layer, Ref, Schema, type Scope } from "effect"
+import { Effect, Fiber, Latch, Layer, Ref, Schedule, Schema, type Scope } from "effect"
 import { FetchHttpClient, type HttpClient } from "effect/http"
+import { ChildProcessSpawner } from "effect/process"
 import { type Extension, Thread } from "eld"
 import * as FileError from "eld/FileError"
 import { createServer, type IncomingMessage, type Server } from "node:http"
 import * as Config from "../src/Config.ts"
 import * as Listener from "../src/Listener.ts"
+import { fakeShortcuts } from "./fakeShortcuts.ts"
 
 interface FakeBlueBubbles {
   readonly url: string
@@ -106,13 +108,14 @@ const fakeBlueBubbles = Effect.acquireRelease(
   ({ server }) => Effect.promise(() => new Promise<void>((resolve) => server.close(() => resolve())))
 ).pipe(Effect.map(({ fake }): FakeBlueBubbles => fake))
 
-const configFor = (fake: FakeBlueBubbles, port: number) =>
+const configFor = (fake: FakeBlueBubbles, port: number, extra: Readonly<Record<string, string>>) =>
   Schema.decodeSync(Config.Config)({
     server: fake.url,
     password: "s3cret",
     allow: ["+15551234567"],
     home: "+15551234567",
-    port
+    port,
+    ...extra
   })
 
 const text = (hook: string, from: string, body: string) =>
@@ -147,10 +150,10 @@ const scriptedEld = (reply: (thread: Thread.Name, text: Thread.Text) => Effect.E
     return { eld, turns }
   })
 
-const listening = (fake: FakeBlueBubbles, eld: Extension.Eld) =>
+const listening = (fake: FakeBlueBubbles, eld: Extension.Eld, extra: Readonly<Record<string, string>> = {}) =>
   Effect.gen(function*() {
     const port = yield* Effect.promise(freePort)
-    const fiber = yield* Listener.listen(configFor(fake, port), eld).pipe(Effect.scoped, Effect.forkScoped)
+    const fiber = yield* Listener.listen(configFor(fake, port, extra), eld).pipe(Effect.scoped, Effect.forkScoped)
     const hook = yield* Effect.promise(() => fake.registered)
 
     return { fiber, hook }
@@ -173,6 +176,26 @@ describe("Listener", () => {
 
       expect(yield* Ref.get(turns)).toEqual([{ thread: "+15551234567", text: "hello" }])
       expect(fake.sent).toEqual([{ chatGuid: "iMessage;-;+15551234567", message: "hi there" }])
+    })))
+
+  it.live("answers through the shortcut instead of BlueBubbles when one is set", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const shortcuts = yield* fakeShortcuts(0)
+      const { eld } = yield* scriptedEld(() => Effect.succeed(Thread.Reply.make("hi there")))
+
+      const { hook } = yield* listening(fake, eld, { shortcut: "send a text" }).pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, shortcuts.spawner)
+      )
+
+      yield* Effect.promise(() => text(hook, "+15551234567", "hello"))
+
+      const runs = yield* Ref.get(shortcuts.runs).pipe(
+        Effect.repeat({ until: (all) => all.length > 0, schedule: Schedule.spaced("10 millis") })
+      )
+
+      expect(runs.map((run) => run.input)).toEqual([{ to: "+15551234567", text: "hi there" }])
+      expect(fake.sent).toEqual([])
     })))
 
   it.live("never answers someone who isn't on the allowlist", () =>

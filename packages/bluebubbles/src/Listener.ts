@@ -8,6 +8,7 @@ import * as Client from "./Client.ts"
 import type * as Config from "./Config.ts"
 import * as Inbound from "./Inbound.ts"
 import * as Outbound from "./Outbound.ts"
+import * as Sender from "./Sender.ts"
 import * as Wire from "./Wire.ts"
 
 type Answer = typeof Inbound.Decision.cases.Answer.Type
@@ -16,6 +17,7 @@ const decodeMessage = Schema.decodeUnknownOption(Wire.Message)
 
 export const listen = Effect.fn("Listener.listen")(function*(config: Config.Config, eld: Extension.Eld) {
   const client = yield* Client.make(config)
+  const send = yield* Sender.make(config, client.send)
 
   yield* client.ping
 
@@ -33,16 +35,15 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
     const reply = yield* Effect.result(eld.turn(thread, text))
 
     yield* Result.match(reply, {
-      onSuccess: (said) => (said === "" ? Effect.void : client.send(last.chat, said)),
+      onSuccess: (said) => (said === "" ? Effect.void : send(last.chat, said)),
       onFailure: (error) =>
         Effect.logError("couldn't answer a text").pipe(
           Effect.annotateLogs({ thread, reason: error.message }),
-          Effect.andThen(client.send(last.chat, Outbound.Notice.make(`eld couldn't answer that: ${error.message}`)))
+          Effect.andThen(send(last.chat, Outbound.Notice.make(`eld couldn't answer that: ${error.message}`)))
         )
     }).pipe(
-      Effect.catchTag(
-        "BlueBubblesError",
-        (error) => Effect.logError("couldn't send a reply").pipe(Effect.annotateLogs({ thread, reason: error.message }))
+      Effect.catch((error) =>
+        Effect.logError("couldn't send a reply").pipe(Effect.annotateLogs({ thread, reason: error.message }))
       )
     )
   })

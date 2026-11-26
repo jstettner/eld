@@ -1,5 +1,5 @@
-import { Schema } from "effect"
-import type * as Config from "./Config.ts"
+import { Option, Schema } from "effect"
+import * as Config from "./Config.ts"
 import * as Wire from "./Wire.ts"
 
 export const Notice = Schema.NonEmptyString.pipe(Schema.brand("Notice"))
@@ -40,3 +40,8 @@ export const parts = (text: string): ReadonlyArray<Part> => {
 }
 
 export const direct = (handle: Config.Handle): Wire.ChatGuid => Wire.ChatGuid.make(`any;-;${handle}`)
+
+const decodeHandle = Schema.decodeUnknownOption(Config.Handle)
+
+export const handleOf = (chat: Wire.ChatGuid): Option.Option<Config.Handle> =>
+  Option.flatMap(Option.fromNullishOr(/^[^;]+;-;(.+)$/.exec(chat)?.[1]), (raw) => decodeHandle(raw.toLowerCase()))

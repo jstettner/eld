@@ -4,6 +4,7 @@ import * as Client from "./Client.ts"
 import * as Config from "./Config.ts"
 import * as Listener from "./Listener.ts"
 import * as Outbound from "./Outbound.ts"
+import * as Sender from "./Sender.ts"
 
 class NotAllowed extends Schema.TaggedError<NotAllowed>()("NotAllowed", { to: Extension.Recipient }) {
   override get message(): string {
@@ -32,7 +33,9 @@ export default Extension.make({
     const handle = yield* recipient(config, to)
     const client = yield* Client.make(config)
 
-    yield* client.send(Outbound.direct(handle), text)
+    const send = yield* Sender.make(config, client.send)
+
+    yield* send(Outbound.direct(handle), text)
     yield* notes.note(Thread.nameOf(handle), text)
   })
 })

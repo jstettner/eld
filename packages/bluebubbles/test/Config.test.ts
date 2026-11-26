@@ -12,6 +12,14 @@ describe("Config", () => {
     expect(config.port).toBe(8645)
     expect(Redacted.value(config.password)).toBe("s3cret")
     expect(String(config.password)).not.toContain("s3cret")
+    expect(config.shortcut).toBeUndefined()
+  })
+
+  it("takes the shortcut that sends texts, and refuses an empty one", () => {
+    const base = { password: "s3cret", allow: ["+15551234567"], home: "+15551234567" }
+
+    expect(decode({ ...base, shortcut: "send a text" }).shortcut).toBe("send a text")
+    expect(() => decode({ ...base, shortcut: "" })).toThrow()
   })
 
   it("refuses a home that isn't on the allowlist", () => {
