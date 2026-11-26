@@ -41,6 +41,7 @@ pasting secrets. Tell them the exact steps instead of trying.
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `eld`                                       | Opens the main session in the terminal.                                                                |
 | `eld jobs`                                  | Lists jobs and when each runs next.                                                                    |
+| `eld check`                                 | Checks `eld.json` and every job file the way the service reads them, and says what's wrong.            |
 | `eld run <job>`                             | Runs a job now, whatever its schedule.                                                                 |
 | `eld send [--to <who>] <text>`              | Sends a message through the first listener, with no model involved.                                    |
 | `eld start`                                 | Runs the service in the foreground (launchd normally does this).                                       |
@@ -53,8 +54,10 @@ Restart the service, so it rereads which sessions listeners use: `launchctl kick
 
 ## Changing eld
 
-Change `eld.json` or `jobs/` only when the person asks, and say what you changed. Check the result: `eld jobs`
-reports a job file it can't read, and a bad `eld.json` stops jobs from running until it's fixed.
+When the person asks for a change (a job, a session, a model, a schedule), edit `eld.json` or `jobs/` yourself, then
+run `eld check` and fix what it reports before you tell them it's done. A bad `eld.json` stops every job until it's
+fixed. Say what you changed, and whether it needs a restart (see [configuration](references/configuration.md)).
+Change them only when the person asks.
 
 ## References
 

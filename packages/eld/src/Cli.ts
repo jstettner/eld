@@ -1,15 +1,18 @@
 import { getAgentDir } from "@earendil-works/pi-coding-agent"
-import { Clock, Console, Effect, FileSystem, Option, Redacted, Stdio, Stream } from "effect"
+import { Clock, Console, Effect, FileSystem, Option, Redacted, Result, Schema, Stdio, Stream } from "effect"
 import { Argument, Command, Flag, Prompt } from "effect/cli"
 import { ChildProcess } from "effect/process"
 import * as Archive from "./Backup/Archive.ts"
 import * as Backup from "./Backup/Backup.ts"
 import * as BackupError from "./Backup/BackupError.ts"
 import * as Repo from "./Backup/Repo.ts"
+import * as Check from "./Check.ts"
 import * as Daemon from "./Daemon.ts"
 import * as Extension from "./Extension.ts"
+import { Home } from "./Home.ts"
 import * as Interactive from "./Interactive.ts"
 import * as Job from "./Job/Job.ts"
+import * as JobFiles from "./Job/JobFiles.ts"
 import * as State from "./Job/State.ts"
 import * as StateFile from "./Job/StateFile.ts"
 import * as Trigger from "./Job/Trigger.ts"
@@ -18,6 +21,8 @@ import * as Relay from "./Relay.ts"
 import * as Secrets from "./Secrets/Secrets.ts"
 import * as SecretsFile from "./Secrets/SecretsFile.ts"
 import * as Launchd from "./Service/Launchd.ts"
+import * as Settings from "./Settings/Settings.ts"
+import * as SettingsFile from "./Settings/SettingsFile.ts"
 import * as Thread from "./Thread/Thread.ts"
 import * as Time from "./Time.ts"
 
@@ -52,17 +57,60 @@ const when = (job: Job.Job, state: State.State, at: Time.EpochMillis): string =>
   })
 }
 
-const jobs = Command.make(
-  "jobs",
+const listJobs = Effect.gen(function*() {
+  const all = (yield* Daemon.runnable()).map(({ job }) => job)
+  const state = yield* StateFile.read()
+  const at = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
+
+  yield* Effect.forEach(all, (job) => Console.log(`${job.name}\t${when(job, state, at)}`))
+})
+
+const jobs = Command.make("jobs", {}, () => listJobs).pipe(
+  Command.withDescription("List jobs and when each runs next")
+)
+
+const ProblemCount = Schema.Int.pipe(Schema.brand("ProblemCount"))
+
+class Problems extends Schema.TaggedError<Problems>()("CheckProblems", { count: ProblemCount }) {
+  override get message(): string {
+    return `eld check found ${this.count} ${this.count === 1 ? "problem" : "problems"}`
+  }
+}
+
+const problems = Effect.gen(function*() {
+  const fs = yield* FileSystem.FileSystem
+  const home = yield* Home
+  const settings = yield* SettingsFile.read().pipe(Effect.result)
+  const results = yield* JobFiles.readAll()
+  const loaded = results.flatMap((result) => Result.isSuccess(result) ? [result.success] : [])
+  const unreadable = results.flatMap((result) => Result.isFailure(result) ? [result.failure] : [])
+
+  if (Result.isFailure(settings)) return [settings.failure, ...unreadable]
+
+  const absent = yield* Effect.filter(
+    Settings.paths(settings.success, home.root),
+    (path) => Effect.map(fs.exists(path).pipe(Effect.orElseSucceed(() => false)), (exists) => !exists)
+  )
+
+  return [...Check.missing(home.settings, absent), ...unreadable, ...Check.sessions(settings.success, loaded)]
+})
+
+const check = Command.make(
+  "check",
   {},
   Effect.fn(function*() {
-    const all = (yield* Daemon.runnable()).map(({ job }) => job)
-    const state = yield* StateFile.read()
-    const at = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
+    const found = yield* problems
 
-    yield* Effect.forEach(all, (job) => Console.log(`${job.name}\t${when(job, state, at)}`))
+    if (found.length > 0) {
+      yield* Effect.forEach(found, (problem) => Console.error(problem.message))
+
+      return yield* new Problems({ count: ProblemCount.make(found.length) })
+    }
+
+    yield* listJobs
+    yield* Console.log("eld.json and every job file check out.")
   })
-).pipe(Command.withDescription("List jobs and when each runs next"))
+).pipe(Command.withDescription("Check eld.json and the job files the way the service reads them"))
 
 const install = Command.make(
   "install",
@@ -240,5 +288,17 @@ const secret = Command.make("secret").pipe(
 
 export const eld = Command.make("eld", {}, () => Interactive.open()).pipe(
   Command.withDescription("Opens your main session; its subcommands keep pi agents running unattended"),
-  Command.withSubcommands([start, run, jobs, install, uninstall, send, exportArchive, importArchive, backup, secret])
+  Command.withSubcommands([
+    start,
+    run,
+    jobs,
+    check,
+    install,
+    uninstall,
+    send,
+    exportArchive,
+    importArchive,
+    backup,
+    secret
+  ])
 )

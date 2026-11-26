@@ -25,7 +25,7 @@ const skip = (error: FileError.FileError) =>
     Effect.as([])
   )
 
-export const load = Effect.fn("JobFiles.load")(function*() {
+export const readAll = Effect.fn("JobFiles.readAll")(function*() {
   const fs = yield* FileSystem.FileSystem
   const home = yield* Home
 
@@ -33,10 +33,14 @@ export const load = Effect.fn("JobFiles.load")(function*() {
 
   const files = yield* fs.readDirectory(home.jobs).pipe(Effect.mapError(FileError.unreadable(home.jobs)))
 
-  const results = yield* Effect.forEach(
+  return yield* Effect.forEach(
     files.filter((file) => file.endsWith(".md")).toSorted(),
     (file) => read(file).pipe(Effect.result)
   )
+})
+
+export const load = Effect.fn("JobFiles.load")(function*() {
+  const results = yield* readAll()
 
   const jobs = yield* Effect.forEach(
     results,

@@ -34,8 +34,8 @@ Read today's calendar and texts, and text the person a short plan for the day.
 
 ## When a job doesn't run
 
-1. `eld jobs` lists every job and when it runs next. A file it can't read is reported with the reason (a bad
-   frontmatter key, an unknown session, a cron expression or zone that doesn't parse).
+1. `eld check` reports every job file it can't read, with the reason (a bad frontmatter key, an unknown session, a
+   cron expression or zone that doesn't parse), and lists the rest with when each runs next.
 2. `eld.log` has `job started`, `job finished` and `job failed` with the reason, and `skipping a job` when its session
    isn't in `eld.json`.
 3. The run's conversation is in `sessions/<session>/` or `runs/<job>/`.
