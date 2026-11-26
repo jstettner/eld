@@ -4,6 +4,7 @@
   "references": [
     { "path": "packages/eld" },
     { "path": "packages/memory" },
+    { "path": "packages/ontology" },
     { "path": "scripts" },
     { "path": "tools/oxlint/eld" }
   ]

@@ -82,21 +82,33 @@ const choices = Effect.fn("Pi.choices")(function*(session: Settings.Session) {
   const modelRuntime = yield* Effect.tryPromise({ try: () => ModelRuntime.create(), catch: failed("load") })
   const options: CreateAgentSessionOptions = { modelRuntime }
 
+  if (session.tools !== undefined) options.tools = [...session.tools]
+
+  return { modelRuntime, options }
+})
+
+const configure = Effect.fn("Pi.configure")(function*(
+  agent: AgentSession,
+  modelRuntime: ModelRuntime,
+  session: Settings.Session
+) {
   if (session.model !== undefined) {
     const name = session.model
     const { provider, id } = Settings.modelParts(name)
 
-    options.model = yield* Option.fromNullishOr(modelRuntime.getModel(provider, id)).pipe(
+    const model = yield* Option.fromNullishOr(modelRuntime.getModel(provider, id)).pipe(
       Effect.fromOption,
       Effect.mapError(() => new RunError({ reason: new UnknownModel({ model: name }) }))
     )
+
+    yield* Effect.tryPromise({ try: () => agent.setModel(model), catch: failed("start") })
   }
 
-  if (session.thinking !== undefined) options.thinkingLevel = session.thinking
+  if (session.thinking !== undefined) {
+    const thinking = session.thinking
 
-  if (session.tools !== undefined) options.tools = [...session.tools]
-
-  return options
+    yield* Effect.sync(() => agent.setThinkingLevel(thinking))
+  }
 })
 
 export class Pi extends Context.Service<Pi, {
@@ -134,7 +146,7 @@ export class Pi extends Context.Service<Pi, {
             ({ resourceLoader }) => new RunError({ reason: new NotLoaded({ paths: unloaded(resourceLoader) }) })
           ),
           Effect.flatMap(({ cwd, resourceLoader }) =>
-            Effect.flatMap(choices(session), (chosen) =>
+            Effect.flatMap(choices(session), ({ modelRuntime, options }) =>
               Effect.tryPromise({
                 try: async () => {
                   const sessionManager = job.session === undefined
@@ -142,7 +154,7 @@ export class Pi extends Context.Service<Pi, {
                     : SessionManager.continueRecent(cwd, path.join(home.sessions, job.session))
 
                   const { session: agent } = await createAgentSession({
-                    ...chosen,
+                    ...options,
                     cwd,
                     sessionManager,
                     resourceLoader
@@ -150,7 +162,7 @@ export class Pi extends Context.Service<Pi, {
 
                   await agent.bindExtensions({ mode: "print" })
 
-                  return agent
+                  return { agent, modelRuntime }
                 },
                 catch: failed("start")
               }))
@@ -161,8 +173,9 @@ export class Pi extends Context.Service<Pi, {
         run: Effect.fn("Pi.run")((job: Job.Job, session: Settings.Session) =>
           Effect.acquireUseRelease(
             open(job, session),
-            (agent) => prompt(job, agent),
-            (agent) => Effect.sync(() => agent.dispose())
+            ({ agent, modelRuntime }) =>
+              configure(agent, modelRuntime, session).pipe(Effect.andThen(prompt(job, agent))),
+            ({ agent }) => Effect.sync(() => agent.dispose())
           )
         )
       })

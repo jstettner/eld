@@ -6,6 +6,7 @@
     ".": {},
     "packages/eld": {},
     "packages/memory": { "includeEntryExports": false },
+    "packages/ontology": { "includeEntryExports": false },
   },
   // A tsconfig plugin that `@effect/tsgo` implements; there is no package to install.
   "ignoreDependencies": ["@effect/language-service"],

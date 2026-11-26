@@ -1,0 +1,56 @@
+import { describe, expect, it } from "@effect/vitest"
+import * as Overview from "../src/Overview.ts"
+
+const task = `---
+created: 2026-09-01 10:00
+aliases: []
+---
+Tags: [[hiring]]
+Status: waiting on Jeffrey
+
+# Hire a designer
+
+Talking to [[Jeffrey Lee]] and [[Acme|Acme Inc]].
+
+## Log
+- 2026-09-02 first call
+- 2026-09-10 second call
+`
+
+const person = `---
+created: 2026-08-27 16:10
+aliases: [Jeffrey]
+---
+Tags: [[advisor]]
+
+# Jeffrey Lee
+`
+
+const note = (path: string, text: string): Overview.Note => ({
+  path: Overview.NotePath.make(path),
+  text: Overview.NoteText.make(text)
+})
+
+describe("Overview", () => {
+  const rows = Overview.rows([note("tasks/Hire a designer.md", task), note("people/Jeffrey Lee.md", person)])
+
+  it("reads a task's status, created date and Log", () => {
+    expect(rows[0]).toMatchObject({
+      status: "waiting on Jeffrey",
+      created: "2026-09-01",
+      lastLog: "2026-09-10",
+      bullets: 2,
+      outbound: 3
+    })
+  })
+
+  it("counts links into a note by its title, aliases and headings aside", () => {
+    expect(rows[1]).toMatchObject({ inbound: 1, bullets: 0 })
+    expect(rows[1]?.status).toBeUndefined()
+    expect(rows[1]?.lastLog).toBeUndefined()
+  })
+
+  it("renders one table row per note", () => {
+    expect(Overview.table(rows).split("\n")).toHaveLength(4)
+  })
+})

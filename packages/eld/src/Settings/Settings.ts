@@ -11,7 +11,9 @@ export type ModelName = typeof ModelName.Type
 
 const Thinking = Schema.Literals(["off", "minimal", "low", "medium", "high", "xhigh", "max"])
 
-const ToolName = Schema.NonEmptyString.pipe(Schema.brand("ToolName"))
+export const ToolName = Schema.NonEmptyString.pipe(Schema.brand("ToolName"))
+
+export type ToolName = typeof ToolName.Type
 
 export const Session = Schema.Struct({
   extensions: Schema.Array(Source).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),

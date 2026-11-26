@@ -23,6 +23,8 @@ Then, inside the package, whether the code decides something or does something:
 
 A process that needs a swappable capability (a pi session, a clock, a filesystem) is an Effect function that asks for it through `R`. A service over an outside thing is a layer built in one place, which the entry point provides once; the modules that use it require the service, never a client or handle passed down through functions.
 
+Code that isn't Effect (a pi extension's handlers and tools, a framework hook) runs Effect through one `ManagedRuntime` built from its layer at module level (`ManagedRuntime.make(layer)`, then `runtime.runPromise(effect)`), disposed when the host shuts down (pi's `session_shutdown`). Never a hand-written `run` helper that provides the layer on every call (`reference/effect/ai-docs/src/04_integration/10_managed-runtime.ts`). `eld/no-run-outside-entry` fails any `Effect.run*` outside a package's `src/bin.ts`.
+
 Where Effect already has an interface for a capability (`FileSystem`, `Path`, `HttpClient`, `Clock`), use Effect's and provide it from the entry point rather than wrapping it in one of ours.
 
 A call to the outside (BlueBubbles, a model through pi) carries its own timeout and retry. An `HttpClient` retries through `HttpClient.retryTransient`, not `Effect.retry` around the call (`eld/prefer-http-client-retry`).
@@ -55,9 +57,10 @@ A defect (`orDie`, `Effect.die`) is only for:
   - Build the value as one literal, assigning a value that may be `undefined` directly (`x ?? fallback`, `col ?? undefined`). Never use `Types.Mutable` (`eld/no-types-mutable` fails it in `src/`).
   - A mirror of an external wire format (BlueBubbles' REST and webhook bodies) uses `Schema.optionalKey` instead (around `Schema.NullOr` where the wire sends `null`), so it round-trips exactly.
   - An instant is `Time.EpochMillis`, not `DateTime`; a duration is its unit's brand (`Time.Minutes`), not a `Duration` or a comment naming the unit. Secrets are never data: config reads them as `Redacted`, and they never reach a schema that is stored, logged or sent.
-  - Use `Option` and `DateTime` inside functions, converting where a value is read.
+  - Inside functions, an absent value is an `Option`, never `undefined`: a parameter that may be missing, a result that may be nothing, and state that may not be set yet. Convert to `Schema.optional` only where a value goes into data. Use `DateTime` inside functions too, converting where a value is read.
+  - A decision with several outcomes returns a tagged union of them (`Guard.Verdict`'s `Allowed | Refused`), never `undefined` for one of them.
 - **Convert at the storage boundary with a schema,** never with a hand-written mapper: a file eld writes (its state) is one schema, encoded and decoded whole (`Schema.fromJsonString`).
-- **Values that cross a file, a process or the network are branded,** so two strings with different meanings can't be swapped (`eld/prefer-branded-id`). The brand lives in the module of the domain that owns the value; `Ids.ts` holds the ids many domains reference. Brand ids, keys, cursors, handles (a phone number, a chat guid), cron expressions and zones, and instants and durations carry their unit (`Time`). An error's `message` and log text stay plain. On a mirror, a value the upstream generates is checked by what it generates, never stricter, since the same schema decodes its answers. Build them with `.make` or by decoding, never with `as`.
+- **Every value is branded.** Every string and number a schema, a function or a service carries has a brand naming what it is, so two values with different meanings can't be swapped (`eld/prefer-branded-id` catches the common case). That covers ids, keys, paths (`Paths.Directory`, `Paths.File`), names, handles (a phone number, a chat guid), text a person or model wrote, dates, cron expressions and zones, counts and sizes by what they count (`Overview`'s `LogBullets`, `Links`), exit codes, and instants and durations by their unit (`Time`). Reuse an existing brand for the same concept rather than minting a parallel one. The brand lives in the module of the domain that owns the value; `Ids.ts` holds the ids many domains reference. The only plain strings are output: an error's `message` getter and log text. On a mirror, a value the upstream generates is checked by what it generates, never stricter, since the same schema decodes its answers. Build them with `.make` or by decoding, never with `as`.
 - **Closed sets of variants:** a closed set of named variants that each carry something has one record keyed by name, the only place each name is written.
   - Derive the rest from its keys (`Schema.Literals(Record.keys(record))`).
   - Handle every variant exhaustively, never with a `switch` with a default, so a new variant fails `bun run check` wherever it must be handled: a record of the same keys for a plain value per variant; `X.match` on a `Schema.TaggedUnion`, or `Match.valueTags` / `Match.tagsExhaustive`, when each handler reads its variant's own fields. Never hand-roll a record of handlers keyed by `_tag` (`eld/no-tag-keyed-handlers`).
@@ -128,7 +131,7 @@ Run `bun run check`, `bun run lint` and the tests your change affects from the r
 3. Our own values use `Schema.optional` and are built as one literal; mirrors use `Schema.optionalKey`.
 4. Files are converted with schemas, whole: no hand-written mapper.
 5. I/O failures are domain errors; every `orDie` is a bug, our own data, an impossible state, or an infallible framework signature.
-6. Values that cross a file, a process or the network are branded, durations by their unit; untrusted input is decoded where it arrives.
+6. Every value is branded, reusing existing brands; absence inside functions is an `Option`; decisions return tagged unions; untrusted input is decoded where it arrives.
 7. Each behaviour change has a test at the lowest level that shows it, and the test fails without the change.
 8. Tests assert behaviour, not source constants, and don't rely on timing.
 9. No export exists only so a test can read it.

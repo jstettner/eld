@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { NodeServices } from "@effect/platform-node"
-import { Effect, Layer, Result, Schema } from "effect"
+import { Effect, Layer, ManagedRuntime, Result, Schema } from "effect"
 import { Home } from "eld/Home"
 import { Type } from "typebox"
 import * as Memory from "./Memory.ts"
@@ -9,8 +9,7 @@ import * as Wire from "./Wire.ts"
 
 const services = Home.layer.pipe(Layer.provideMerge(NodeServices.layer))
 
-const run = <A, E>(effect: Effect.Effect<A, E, Home | NodeServices.NodeServices>) =>
-  Effect.runPromise(effect.pipe(Effect.provide(services)))
+const runtime = ManagedRuntime.make(services)
 
 const snapshot = Effect.all({ memory: MemoryFiles.read("memory"), user: MemoryFiles.read("user") }).pipe(
   Effect.map(({ memory, user }) => Memory.section(memory, user))
@@ -28,10 +27,12 @@ const DESCRIPTION = [
 ].join("\n\n")
 
 export default function(pi: ExtensionAPI) {
+  pi.on("session_shutdown", () => runtime.dispose())
+
   let section = ""
 
   pi.on("session_start", async () => {
-    section = await run(snapshot)
+    section = await runtime.runPromise(snapshot)
   })
 
   pi.on("before_agent_start", (event) => {
@@ -73,7 +74,7 @@ export default function(pi: ExtensionAPI) {
 
       const target = call.success.target
 
-      const outcome = await run(
+      const outcome = await runtime.runPromise(
         MemoryFiles.update(target, operations.success).pipe(
           Effect.map((entries) => ({
             isError: false,
