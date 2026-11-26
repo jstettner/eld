@@ -13,6 +13,18 @@ Load the `ontology` skill in any session that should read and write the vault:
 
 `~/ontology` should be a git repository; the dream works on a branch of it.
 
+## Reminders
+
+Sessions that edit the vault should also load `src/reminders.ts`. After each run it reads the `Remind:` lines in
+`tasks/` and keeps one timer per task: an `ontology/remind` signal (`data.path`, the task's note) due at that time.
+Moving a `Remind:` moves its timer, clearing it cancels it, and an unchanged one doesn't fire again. On its first run
+it ignores reminders already past, so installing it doesn't fire old ones. `signals/remind.md` is the guide for the
+jobs it wakes.
+
+```json
+"extensions": ["/opt/eld/packages/ontology/src/reminders.ts"]
+```
+
 ## The nightly dream
 
 The dream reviews the vault and proposes fixes on a branch, `dream/<run>`, with a report and patch in

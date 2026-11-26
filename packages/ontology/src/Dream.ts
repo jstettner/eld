@@ -1,40 +1,11 @@
-import { Clock, Effect, FileSystem, Path, Schema, Stream } from "effect"
-import { ChildProcess, ChildProcessSpawner } from "effect/process"
+import { Clock, Effect, FileSystem, Path, Schema } from "effect"
 import * as FileError from "eld/FileError"
 import { Home } from "eld/Home"
 import { Directory, File } from "eld/Paths"
 import * as Overview from "./Overview.ts"
-
-const GitCommand = Schema.NonEmptyString.pipe(Schema.brand("GitCommand"))
-
-const ExitCode = Schema.Int.pipe(Schema.brand("ExitCode"))
-
-class GitFailed extends Schema.TaggedError<GitFailed>()("GitFailed", {
-  command: GitCommand,
-  exitCode: ExitCode
-}) {
-  override get message(): string {
-    return `\`git ${this.command}\` failed with exit code ${this.exitCode}`
-  }
-}
-
-class NotAVault extends Schema.TaggedError<NotAVault>()("NotAVault", { vault: Directory }) {
-  override get message(): string {
-    return `${this.vault} isn't a git repository, so there's nothing to dream on safely`
-  }
-}
-
-class DreamError extends Schema.TaggedError<DreamError>()("DreamError", {
-  reason: Schema.Union([GitFailed, NotAVault])
-}) {
-  override get message(): string {
-    return this.reason.message
-  }
-}
+import { Commit, git, NotAVault, VaultError, vaultOf } from "./Vault.ts"
 
 const RunId = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}-\d{6}$/)).pipe(Schema.brand("DreamRunId"))
-
-const Commit = Schema.String.check(Schema.isPattern(/^[0-9a-f]{40,64}$/)).pipe(Schema.brand("Commit"))
 
 export const Run = Schema.Struct({
   id: RunId,
@@ -46,34 +17,6 @@ export const Run = Schema.Struct({
 }).annotate({ identifier: "DreamRun" })
 
 export type Run = typeof Run.Type
-
-const gitFailed = (args: ReadonlyArray<string>, exitCode: number) =>
-  new DreamError({
-    reason: new GitFailed({ command: GitCommand.make(args.join(" ")), exitCode: ExitCode.make(exitCode) })
-  })
-
-const git = Effect.fn("Dream.git")(function*(cwd: string, args: ReadonlyArray<string>) {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-  const handle = yield* spawner.spawn(ChildProcess.make("git", ["-C", cwd, ...args]))
-
-  const [output, exitCode] = yield* Effect.all(
-    [handle.stdout.pipe(Stream.decodeText(), Stream.mkString), handle.exitCode],
-    { concurrency: "unbounded" }
-  )
-
-  return exitCode === 0 ? output.trim() : yield* gitFailed(args, exitCode)
-}, (effect, _cwd, args) =>
-  effect.pipe(
-    Effect.scoped,
-    Effect.catchTag("PlatformError", () => Effect.fail(gitFailed(args, -1)))
-  ))
-
-const vaultOf = Effect.gen(function*() {
-  const path = yield* Path.Path
-  const home = yield* Home
-
-  return Directory.make(path.join(home.cwd, "ontology"))
-})
 
 const runId = Clock.currentTimeMillis.pipe(
   Effect.map((now) => RunId.make(new Date(now).toISOString().slice(0, 19).replace("T", "-").replaceAll(":", "")))
@@ -102,7 +45,7 @@ export const start = Effect.fn("Dream.start")(function*() {
 
   const isRepo = yield* fs.exists(path.join(vault, ".git")).pipe(Effect.mapError(FileError.unreadable(vault)))
 
-  if (!isRepo) return yield* new DreamError({ reason: new NotAVault({ vault }) })
+  if (!isRepo) return yield* new VaultError({ reason: new NotAVault({ vault }) })
 
   yield* git(vault, ["add", "-A"])
 

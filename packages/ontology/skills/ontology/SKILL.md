@@ -69,6 +69,7 @@ Partner at Northwind Ventures; runs office hours for [[Acme]].
   - `Status:` is `open`, `waiting on <who or what>`, or `done`. Find task state with `rg "^Status:" tasks/`.
   - `Due:` is `YYYY-MM-DD`, or an ISO-8601 timestamp with an offset when a time is known. Never invent a clock time for a date-only deadline.
   - `Remind:` is an ISO-8601 timestamp with an offset. A blank field means no known value.
+    When eld's reminders extension is loaded, a `Remind:` time wakes the jobs listening for `ontology/remind`: set it to when checking in would actually help, and clear or move it once that moment has passed.
 - Meetings add an `Attendees:` line linking people notes. Dated prep, notes, and follow-ups live on the meeting; the company note stays company-shaped and links to it.
 - Prose above the Log is current understanding: short, updated freely as state changes.
 

@@ -7,7 +7,8 @@
   "sideEffects": false,
   "exports": {
     "./package.json": "./package.json",
-    "./extension": "./src/extension.ts"
+    "./extension": "./src/extension.ts",
+    "./reminders": "./src/reminders.ts"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",
@@ -22,6 +23,9 @@
     "vitest": "catalog:"
   },
   "eld": {
+    "signals": {
+      "remind": { "guide": "signals/remind.md" }
+    },
     "backup": [
       {
         "name": "vault",
