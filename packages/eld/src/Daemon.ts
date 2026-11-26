@@ -8,6 +8,7 @@ import * as Trigger from "./Job/Trigger.ts"
 import * as Listeners from "./Listeners.ts"
 import { Pi } from "./Pi.ts"
 import * as Relay from "./Relay.ts"
+import * as Sensors from "./Sensors.ts"
 import * as Settings from "./Settings/Settings.ts"
 import * as SettingsFile from "./Settings/SettingsFile.ts"
 import * as Calibration from "./Signal/Calibration.ts"
@@ -161,9 +162,9 @@ export const start = Effect.gen(function*() {
   )
 
   yield* SettingsFile.read().pipe(
-    Effect.flatMap(Listeners.start),
+    Effect.flatMap((settings) => Effect.andThen(Listeners.start(settings), Sensors.start(settings))),
     Effect.catch((error) =>
-      Effect.logError("listeners didn't start").pipe(Effect.annotateLogs({ reason: error.message }))
+      Effect.logError("listeners and sensors didn't start").pipe(Effect.annotateLogs({ reason: error.message }))
     )
   )
 

@@ -21,6 +21,9 @@ being ignored.
   },
   "listeners": [
     { "module": "/opt/eld/packages/bluebubbles/src/eld.ts", "session": "imessage", "config": {} }
+  ],
+  "sensors": [
+    { "module": "/opt/eld/packages/google/src/eld.ts", "config": { "calendars": ["primary"] } }
   ]
 }
 ```
@@ -32,6 +35,7 @@ being ignored.
 | `zone`      | The person's IANA time zone. You're told the time in it, and cron jobs without their own `zone` run in it. Defaults to the machine's zone. |
 | `sessions`  | Named sessions, below.                                                                                                                     |
 | `listeners` | Channels eld answers on. See [listeners](listeners.md).                                                                                    |
+| `sensors`   | eld extensions that watch something outside eld and emit signals, such as Google's. Each has a `module` and its `config`, from its README. |
 | `backup`    | Where and how often eld backs itself up. See [backup](backup.md).                                                                          |
 
 ## A session
@@ -58,6 +62,6 @@ find fails the run with "pi has no model … for this account".
 | Change                                                               | Takes effect                                                 |
 | -------------------------------------------------------------------- | ------------------------------------------------------------ |
 | A job file, or a session a job uses                                  | The job's next run. Jobs reread both every 30 seconds.       |
-| A session a listener uses, or `listeners`                            | After the service restarts.                                  |
+| A session a listener uses, `listeners` or `sensors`                  | After the service restarts.                                  |
 | The soul (`~/.pi/agent/APPEND_SYSTEM.md`), skills, extensions' files | The next turn: eld starts a fresh pi session for every turn. |
 | Anything the terminal session uses                                   | When `eld` is opened again.                                  |

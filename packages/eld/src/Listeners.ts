@@ -50,19 +50,27 @@ const ExtensionModule = Schema.Struct({ default: Schema.declare(Extension.isExte
 
 const decodeModule = Schema.decodeUnknownEffect(ExtensionModule)
 
-export const load = Effect.fn("Listeners.load")(function*(listener: Settings.Listener) {
+export const imported = Effect.fn("Listeners.imported")(function*(source: Settings.ResourcePath) {
   const path = yield* Path.Path
   const home = yield* Home
-  const module = File.make(path.resolve(home.root, listener.module))
+  const module = File.make(path.resolve(home.root, source))
 
   const loaded = yield* Effect.tryPromise({
     try: () => import(pathToFileURL(module).href),
     catch: (cause) => new LoadError({ module, reason: new NotLoadable({ cause }) })
   })
 
+  return { module, loaded }
+})
+
+export const notAnExtension = (module: File) => new LoadError({ module, reason: new NotAnExtension({}) })
+
+export const load = Effect.fn("Listeners.load")(function*(listener: Settings.Listener) {
+  const { module, loaded } = yield* imported(listener.module)
+
   return yield* decodeModule(loaded).pipe(
     Effect.map((each) => each.default),
-    Effect.mapError(() => new LoadError({ module, reason: new NotAnExtension({}) }))
+    Effect.mapError(() => notAnExtension(module))
   )
 })
 
@@ -126,6 +134,7 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
   const eld: Extension.Eld = {
     ...(yield* notesFor(listener.session)),
     storage,
+    emit: yield* Extension.emitter(extension.name),
     turn: (thread, text) => Effect.flatMap(lockFor(thread), (lock) => lock.withPermits(1)(answer(thread, text)))
   }
 

@@ -1,6 +1,16 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import type { NodeServices } from "@effect/platform-node"
-import { Effect, type Layer, ManagedRuntime, Option, Predicate, Schema, type Scope } from "effect"
+import {
+  Effect,
+  type FileSystem,
+  type Layer,
+  ManagedRuntime,
+  Option,
+  type Path,
+  Predicate,
+  Schema,
+  type Scope
+} from "effect"
 import type { HttpClient } from "effect/http"
 import * as Redaction from "./Backup/Redaction.ts"
 import type * as FileError from "./FileError.ts"
@@ -8,6 +18,9 @@ import type { Home } from "./Home.ts"
 import type { Directory } from "./Paths.ts"
 import type * as Pi from "./Pi.ts"
 import * as Settings from "./Settings/Settings.ts"
+import * as Kind from "./Signal/Kind.ts"
+import type * as Signal from "./Signal/Signal.ts"
+import * as SignalFiles from "./Signal/SignalFiles.ts"
 import type * as Thread from "./Thread/Thread.ts"
 
 const TypeId = "~eld/Extension"
@@ -30,12 +43,25 @@ export interface Notes {
   readonly note: (thread: Thread.Name, text: Thread.Text) => Effect.Effect<void, FileError.FileError>
 }
 
-export interface Eld extends Notes {
+class ForeignKind extends Schema.TaggedError<ForeignKind>()("ForeignKind", {
+  extension: Name,
+  kind: Kind.Kind
+}) {
+  override get message(): string {
+    return `${this.extension} can only emit signals named ${this.extension}/<name>, not ${this.kind}`
+  }
+}
+
+export interface Sensing {
+  readonly storage: Directory
+  readonly emit: (draft: SignalFiles.Draft) => Effect.Effect<Signal.Signal, FileError.FileError | ForeignKind>
+}
+
+export interface Eld extends Notes, Sensing {
   readonly turn: (
     thread: Thread.Name,
     text: Thread.Text
   ) => Effect.Effect<Thread.Reply, Pi.RunError | FileError.FileError>
-  readonly storage: Directory
 }
 
 const Issue = Schema.String.pipe(Schema.brand("ConfigIssue"))
@@ -66,20 +92,62 @@ export interface Extension {
   readonly name: Name
   readonly channel: Option.Option<Channel>
   readonly run: (
-    config: Settings.ListenerConfig,
+    config: Settings.ExtensionConfig,
     eld: Eld
   ) => Effect.Effect<void, ExtensionError, Requirements | Scope.Scope>
   readonly send: (
-    config: Settings.ListenerConfig,
+    config: Settings.ExtensionConfig,
     notes: Notes,
     to: Option.Option<Recipient>,
     text: Thread.Text
   ) => Effect.Effect<void, ExtensionError, Requirements>
-  readonly redact: (config: Settings.ListenerConfig) => Effect.Effect<Settings.ListenerConfig, ExtensionError>
+  readonly redact: (config: Settings.ExtensionConfig) => Effect.Effect<Settings.ExtensionConfig, ExtensionError>
 }
 
 export const isExtension = (value: unknown): value is Extension =>
   Predicate.hasProperty(value, TypeId) && value[TypeId] === TypeId
+
+const SensorTypeId = "~eld/Sensor"
+
+export interface Sensor {
+  readonly [SensorTypeId]: typeof SensorTypeId
+  readonly name: Name
+  readonly run: (
+    config: Settings.ExtensionConfig,
+    sensing: Sensing
+  ) => Effect.Effect<void, ExtensionError, Requirements | Scope.Scope>
+  readonly redact: (config: Settings.ExtensionConfig) => Effect.Effect<Settings.ExtensionConfig, ExtensionError>
+}
+
+export const isSensor = (value: unknown): value is Sensor =>
+  Predicate.hasProperty(value, SensorTypeId) && value[SensorTypeId] === SensorTypeId
+
+const configured = <C, I>(name: Name, schema: Schema.Codec<C, I>) => {
+  const decode = Schema.decodeUnknownEffect(schema)
+  const decodeJson = Schema.decodeUnknownEffect(Schema.Json)
+  const decodeSerialized = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))
+  const failed = (cause: unknown) => new ExtensionError({ extension: name, reason: new Failed({ cause }) })
+  const serialized = (config: C) => Effect.try({ try: () => JSON.stringify(config), catch: failed })
+
+  const configOf = (raw: Settings.ExtensionConfig) =>
+    decode(raw).pipe(
+      Effect.mapError((error) =>
+        new ExtensionError({ extension: name, reason: new BadConfig({ issue: Issue.make(error.message) }) })
+      )
+    )
+
+  const redact = (raw: Settings.ExtensionConfig) =>
+    Effect.flatMap(
+      configOf(raw),
+      (config) =>
+        Effect.all([serialized(config).pipe(Effect.flatMap(decodeSerialized)), decodeJson(raw)]).pipe(
+          Effect.map(([decoded, json]) => Settings.ExtensionConfig.make(Redaction.redact(json, decoded))),
+          Effect.mapError(failed)
+        )
+    )
+
+  return { configOf, failed, redact }
+}
 
 export const make = <C, I>(spec: {
   readonly name: string
@@ -94,22 +162,7 @@ export const make = <C, I>(spec: {
   ) => Effect.Effect<void, unknown, Requirements>
 }): Extension => {
   const name = Name.make(spec.name)
-  const decode = Schema.decodeUnknownEffect(spec.config)
-
-  const configOf = (raw: Settings.ListenerConfig) =>
-    decode(raw).pipe(
-      Effect.mapError((error) =>
-        new ExtensionError({ extension: name, reason: new BadConfig({ issue: Issue.make(error.message) }) })
-      )
-    )
-
-  const failed = (cause: unknown) => new ExtensionError({ extension: name, reason: new Failed({ cause }) })
-
-  const decodeJson = Schema.decodeUnknownEffect(Schema.Json)
-
-  const decodeSerialized = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))
-
-  const serialized = (config: C) => Effect.try({ try: () => JSON.stringify(config), catch: failed })
+  const { configOf, failed, redact } = configured(name, spec.config)
 
   return {
     [TypeId]: TypeId,
@@ -118,17 +171,37 @@ export const make = <C, I>(spec: {
     run: (raw, eld) => Effect.flatMap(configOf(raw), (config) => spec.run(config, eld).pipe(Effect.mapError(failed))),
     send: (raw, notes, to, text) =>
       Effect.flatMap(configOf(raw), (config) => spec.send(config, notes, to, text).pipe(Effect.mapError(failed))),
-    redact: (raw) =>
-      Effect.flatMap(
-        configOf(raw),
-        (config) =>
-          Effect.all([serialized(config).pipe(Effect.flatMap(decodeSerialized)), decodeJson(raw)]).pipe(
-            Effect.map(([decoded, json]) => Settings.ListenerConfig.make(Redaction.redact(json, decoded))),
-            Effect.mapError(failed)
-          )
-      )
+    redact
   }
 }
+
+export const sensor = <C, I>(spec: {
+  readonly name: string
+  readonly config: Schema.Codec<C, I>
+  readonly run: (config: C, sensing: Sensing) => Effect.Effect<void, unknown, Requirements | Scope.Scope>
+}): Sensor => {
+  const name = Name.make(spec.name)
+  const { configOf, failed, redact } = configured(name, spec.config)
+
+  return {
+    [SensorTypeId]: SensorTypeId,
+    name,
+    run: (raw, sensing) =>
+      Effect.flatMap(configOf(raw), (config) => spec.run(config, sensing).pipe(Effect.mapError(failed))),
+    redact
+  }
+}
+
+export const emitter = Effect.fn("Extension.emitter")(function*(extension: Name) {
+  const context = yield* Effect.context<FileSystem.FileSystem | Path.Path | Home>()
+
+  const emit: Sensing["emit"] = (draft) =>
+    draft.kind.startsWith(`${extension}/`)
+      ? SignalFiles.emit(draft).pipe(Effect.provide(context))
+      : Effect.fail(new ForeignKind({ extension, kind: draft.kind }))
+
+  return emit
+})
 
 export const runtime = <R, E>(pi: ExtensionAPI, layer: Layer.Layer<R, E>) => {
   const managed = ManagedRuntime.make(layer)

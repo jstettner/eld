@@ -13,7 +13,7 @@ describe("Extension.redact", () => {
         note: "a key the schema doesn't know"
       }
 
-      expect(yield* secret.redact(Settings.ListenerConfig.make(written))).toEqual({
+      expect(yield* secret.redact(Settings.ExtensionConfig.make(written))).toEqual({
         password: "<redacted>",
         people: [{ name: "Jeffrey", token: "<redacted>" }],
         home: "+15551234567",
@@ -23,7 +23,7 @@ describe("Extension.redact", () => {
 
   it.effect("refuses a config it can't read, rather than backing it up unredacted", () =>
     Effect.gen(function*() {
-      const error = yield* secret.redact(Settings.ListenerConfig.make({ home: 1 })).pipe(Effect.flip)
+      const error = yield* secret.redact(Settings.ExtensionConfig.make({ home: 1 })).pipe(Effect.flip)
 
       expect(error.message).toContain("secret")
     }))

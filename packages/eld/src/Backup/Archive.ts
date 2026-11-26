@@ -5,6 +5,7 @@ import { Home } from "../Home.ts"
 import * as Listeners from "../Listeners.ts"
 import * as Declaration from "../Package/Declaration.ts"
 import { Directory } from "../Paths.ts"
+import * as Sensors from "../Sensors.ts"
 import * as Settings from "../Settings/Settings.ts"
 import * as SettingsFile from "../Settings/SettingsFile.ts"
 import * as BackupError from "./BackupError.ts"
@@ -70,7 +71,13 @@ const redacted = Effect.fn("Archive.redacted")(function*(settings: Settings.Sett
       Effect.map((config) => ({ ...listener, config }))
     ))
 
-  return { ...settings, listeners }
+  const sensors = yield* Effect.forEach(settings.sensors, (sensor) =>
+    Sensors.load(sensor).pipe(
+      Effect.flatMap((each) => each.redact(sensor.config)),
+      Effect.map((config) => ({ ...sensor, config }))
+    ))
+
+  return { ...settings, listeners, sensors }
 })
 
 export const stage = Effect.fn("Archive.stage")(function*(staging: Directory, agentDir: Directory) {

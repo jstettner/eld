@@ -164,6 +164,7 @@ const scriptedEld = (reply: (thread: Thread.Name, text: Thread.Text) => Effect.E
     const eld: Extension.Eld = {
       storage,
       note: () => Effect.void,
+      emit: () => Effect.die("no signals in these tests"),
       turn: Effect.fn("turn")(function*(thread, said) {
         yield* Ref.update(turns, (all) => [...all, { thread, text: said }])
 

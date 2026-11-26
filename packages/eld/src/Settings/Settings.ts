@@ -31,17 +31,24 @@ export const Session = Schema.Struct({
 
 export type Session = typeof Session.Type
 
-export const ListenerConfig = Schema.Unknown.pipe(Schema.brand("ListenerConfig"))
+export const ExtensionConfig = Schema.Unknown.pipe(Schema.brand("ExtensionConfig"))
 
-export type ListenerConfig = typeof ListenerConfig.Type
+export type ExtensionConfig = typeof ExtensionConfig.Type
 
 export const Listener = Schema.Struct({
   module: Source,
   session: Job.SessionName,
-  config: ListenerConfig
+  config: ExtensionConfig
 }).annotate({ identifier: "Listener" })
 
 export type Listener = typeof Listener.Type
+
+export const Sensor = Schema.Struct({
+  module: Source,
+  config: ExtensionConfig
+}).annotate({ identifier: "Sensor" })
+
+export type Sensor = typeof Sensor.Type
 
 const Remote = Schema.String.check(Schema.isPattern(/^(https:\/\/\S+|\/\S+)$/)).pipe(
   Schema.brand("BackupRemote")
@@ -60,13 +67,14 @@ export type Backup = typeof Backup.Type
 export const Settings = Schema.Struct({
   sessions: Schema.Record(Job.SessionName, Session).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
   listeners: Schema.Array(Listener).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  sensors: Schema.Array(Sensor).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   zone: Schema.optional(Trigger.Zone),
   backup: Schema.optional(Backup)
 }).annotate({ identifier: "Settings" })
 
 export type Settings = typeof Settings.Type
 
-export const empty: Settings = { sessions: {}, listeners: [] }
+export const empty: Settings = { sessions: {}, listeners: [], sensors: [] }
 
 export const zoneOf = (settings: Settings): Option.Option<Trigger.Zone> => Option.fromNullishOr(settings.zone)
 
@@ -110,7 +118,8 @@ export const paths = (settings: Settings, root: Directory): ReadonlyArray<string
 
     return [...resolved.extensions, ...resolved.skills]
   }),
-  ...settings.listeners.map((listener) => resolve(root, listener.module))
+  ...settings.listeners.map((listener) => resolve(root, listener.module)),
+  ...settings.sensors.map((sensor) => resolve(root, sensor.module))
 ]
 
 export const modelParts = (name: ModelName) => {
