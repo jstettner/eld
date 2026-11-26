@@ -8,12 +8,13 @@ import {
 import { Context, Effect, Layer, Path, Record, Schema } from "effect"
 import { Home } from "./Home.ts"
 import type * as Job from "./Job/Job.ts"
-import type * as Settings from "./Settings/Settings.ts"
+import * as Settings from "./Settings/Settings.ts"
 
 const stages = {
   load: "load the session's extensions and skills",
   start: "start the session",
-  prompt: "run the prompt"
+  prompt: "run the prompt",
+  interactive: "run the interactive session"
 }
 
 class PiFailed extends Schema.TaggedError<PiFailed>()("PiFailed", {
@@ -47,7 +48,7 @@ export class RunError extends Schema.TaggedError<RunError>()("RunError", {
   }
 }
 
-const failed = (stage: PiFailed["stage"]) => (cause: unknown) =>
+export const failed = (stage: PiFailed["stage"]) => (cause: unknown) =>
   new RunError({ reason: new PiFailed({ stage, cause }) })
 
 const endedInError = (session: AgentSession): boolean =>
@@ -78,21 +79,19 @@ export class Pi extends Context.Service<Pi, {
       const home = yield* Home
       const path = yield* Path.Path
 
-      const fromHome = (paths: ReadonlyArray<string>): Array<string> =>
-        paths.map((each) => path.resolve(home.root, each))
-
       const open = (job: Job.Job, resources: Settings.Resources) =>
         Effect.tryPromise({
           try: async () => {
             const cwd = job.cwd ?? home.cwd
+            const loaded = Settings.under(resources, home.root)
 
             const resourceLoader = new DefaultResourceLoader({
               cwd,
               agentDir: getAgentDir(),
               noExtensions: true,
               noSkills: true,
-              additionalExtensionPaths: fromHome(resources.extensions),
-              additionalSkillPaths: fromHome(resources.skills)
+              additionalExtensionPaths: [...loaded.extensions],
+              additionalSkillPaths: [...loaded.skills]
             })
 
             await resourceLoader.reload()

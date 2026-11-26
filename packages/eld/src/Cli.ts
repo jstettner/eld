@@ -1,6 +1,7 @@
 import { Clock, Console, Effect, Option } from "effect"
 import { Argument, Command } from "effect/cli"
 import * as Daemon from "./Daemon.ts"
+import * as Interactive from "./Interactive.ts"
 import * as Job from "./Job/Job.ts"
 import * as State from "./Job/State.ts"
 import * as StateFile from "./Job/StateFile.ts"
@@ -58,7 +59,7 @@ const uninstall = Command.make(
   })
 ).pipe(Command.withDescription("Stop eld's launchd service and remove it"))
 
-export const eld = Command.make("eld").pipe(
-  Command.withDescription("Keeps pi agents running unattended"),
+export const eld = Command.make("eld", {}, () => Interactive.open()).pipe(
+  Command.withDescription("Opens your main session; its subcommands keep pi agents running unattended"),
   Command.withSubcommands([start, run, jobs, install, uninstall])
 )

@@ -52,6 +52,10 @@ describe("Job.fromFile", () => {
     expect(Result.isSuccess(Job.fromFile("job.md", { every: 5, cwd: "/Users/hermes/notes" }, "Go."))).toBe(true)
   })
 
+  it("refuses the main session, which is yours to open with `eld`", () => {
+    expect(issue(Job.fromFile("job.md", { every: 5, session: "main" }, "Go."))).toContain("`main`")
+  })
+
   it("refuses an empty prompt", () => {
     expect(Result.isFailure(Job.fromFile("job.md", { every: 5 }, "  \n"))).toBe(true)
   })
@@ -59,15 +63,15 @@ describe("Job.fromFile", () => {
 
 describe("Job.sessionKey", () => {
   it("shares a key between jobs that continue the same session", () => {
-    const a = Result.getOrThrow(Job.fromFile("a.md", { every: 5, session: "main" }, "A."))
-    const b = Result.getOrThrow(Job.fromFile("b.md", { every: 9, session: "main" }, "B."))
+    const a = Result.getOrThrow(Job.fromFile("a.md", { every: 5, session: "inbox" }, "A."))
+    const b = Result.getOrThrow(Job.fromFile("b.md", { every: 9, session: "inbox" }, "B."))
 
     expect(Job.sessionKey(a)).toBe(Job.sessionKey(b))
   })
 
   it("never confuses a job's own runs with a session of the same name", () => {
-    const own = Result.getOrThrow(Job.fromFile("main.md", { every: 5 }, "A."))
-    const shared = Result.getOrThrow(Job.fromFile("other.md", { every: 5, session: "main" }, "B."))
+    const own = Result.getOrThrow(Job.fromFile("inbox.md", { every: 5 }, "A."))
+    const shared = Result.getOrThrow(Job.fromFile("other.md", { every: 5, session: "inbox" }, "B."))
 
     expect(Job.sessionKey(own)).not.toBe(Job.sessionKey(shared))
   })

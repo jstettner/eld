@@ -42,8 +42,8 @@ describe("State", () => {
   })
 
   it("starts one job per session at a time", () => {
-    const first = job("first", 30, "main")
-    const second = job("second", 30, "main")
+    const first = job("first", 30, "inbox")
+    const second = job("second", 30, "inbox")
     const alone = job("alone", 30)
     const state = State.seen(State.empty, [first, second, alone], minutes(0))
 

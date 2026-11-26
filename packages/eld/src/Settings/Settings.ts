@@ -1,5 +1,7 @@
 import { Effect, Option, Record, Result, Schema } from "effect"
+import { resolve } from "node:path"
 import * as Job from "../Job/Job.ts"
+import type { Directory } from "../Paths.ts"
 
 const Source = Schema.NonEmptyString.pipe(Schema.brand("ResourcePath"))
 
@@ -32,3 +34,18 @@ export const resourcesFor = (settings: Settings, job: Job.Job): Result.Result<Re
     })
   )
 }
+
+export const mainResources = (settings: Settings): Resources =>
+  Record.get(settings.sessions, Job.main).pipe(Option.getOrElse(() => bare))
+
+export const Resolved = Schema.Struct({
+  extensions: Schema.Array(Schema.String),
+  skills: Schema.Array(Schema.String)
+}).annotate({ identifier: "ResolvedResources" })
+
+export type Resolved = typeof Resolved.Type
+
+export const under = (resources: Resources, root: Directory): Resolved => ({
+  extensions: resources.extensions.map((each) => resolve(root, each)),
+  skills: resources.skills.map((each) => resolve(root, each))
+})

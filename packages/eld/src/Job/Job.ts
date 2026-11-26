@@ -14,6 +14,8 @@ export const SessionName = Schema.String.check(Schema.isPattern(SLUG)).pipe(Sche
 
 export type SessionName = typeof SessionName.Type
 
+export const main = SessionName.make("main")
+
 const Prompt = Schema.NonEmptyString.pipe(Schema.brand("Prompt"))
 
 export const Job = Schema.Struct({
@@ -67,6 +69,10 @@ export const fromFile = (
   const fields = decodeFrontmatter(frontmatter)
 
   if (Result.isFailure(fields)) return fail(fields.failure.message)
+
+  if (fields.success.session === main) {
+    return fail("`main` is the session you open with `eld`; give the job a session of its own")
+  }
 
   const trigger = triggerOf(fields.success)
 
