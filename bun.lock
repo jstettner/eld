@@ -51,6 +51,10 @@
         "vitest": "catalog:",
       },
     },
+    "packages/ontology": {
+      "name": "@eld/ontology",
+      "version": "0.0.0",
+    },
   },
   "catalog": {
     "@earendil-works/pi-coding-agent": "1.6.1",
@@ -174,6 +178,8 @@
     "@effect/vitest": ["@effect/vitest@4.1.5", "", { "peerDependencies": { "effect": "^4.1.5", "vitest": ">=5.0.0 <6.0.0" } }, "sha512-18u1013wkJtSelk1ZYLc/5aUnluTQyDfi2hAemkJW1GQ9qXw4mtPSiSf0AXZPhesmGCvG1Dk2C4JYD2sz+R72w=="],
 
     "@eld/memory": ["@eld/memory@workspace:packages/memory"],
+
+    "@eld/ontology": ["@eld/ontology@workspace:packages/ontology"],
 
     "@emnapi/core": ["@emnapi/core@1.11.2", "", { "dependencies": { "@emnapi/wasi-threads": "1.2.2", "tslib": "^2.4.0" } }, "sha512-TC8MkTuZUtcTSiFeuC0ksCh9QIJ5+F21MvZ4Wn4ORfYaFJ/0dsiudv5tVkejgwZlwQ39jL9WWDe2lz8x0WglOA=="],
 
