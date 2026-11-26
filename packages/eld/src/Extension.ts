@@ -50,7 +50,7 @@ class Failed extends Schema.TaggedError<Failed>()("Failed", { cause: Schema.Defe
   }
 }
 
-class ExtensionError extends Schema.TaggedError<ExtensionError>()("ExtensionError", {
+export class ExtensionError extends Schema.TaggedError<ExtensionError>()("ExtensionError", {
   extension: Name,
   reason: Schema.Union([BadConfig, Failed])
 }) {

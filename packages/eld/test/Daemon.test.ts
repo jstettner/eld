@@ -27,6 +27,7 @@ const homeWith = Effect.fn(function*(files: Readonly<Record<string, string>>, se
     state: File.make(path.join(root, "state.json")),
     sessions: Directory.make(path.join(root, "sessions")),
     runs: Directory.make(path.join(root, "runs")),
+    socket: File.make(path.join(root, "eld.sock")),
     cwd: Directory.make(root)
   })
 })

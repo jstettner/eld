@@ -19,6 +19,7 @@ const withHome = <A, E>(effect: Effect.Effect<A, E, Home | FileSystem.FileSystem
       state: File.make(path.join(root, "state.json")),
       sessions: Directory.make(path.join(root, "sessions")),
       runs: Directory.make(path.join(root, "runs")),
+      socket: File.make(path.join(root, "eld.sock")),
       cwd: Directory.make(root)
     })
 

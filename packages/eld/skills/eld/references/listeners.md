@@ -31,6 +31,9 @@ A listener is a channel eld answers on, such as iMessage through BlueBubbles. Ea
 - A session with the listener's pi extension can send with its tool. BlueBubbles ships
   `packages/bluebubbles/src/extension.ts`, which adds `send_message`.
 - Only people the listener allows can be texted. BlueBubbles only answers and texts its `allow` list.
+- Every send goes through eld's daemon, over `eld.sock` in eld's home, so it runs in the account's login session
+  wherever it was asked for (`eld` over `ssh` or `sudo -iu`, too). When the daemon isn't running, sending fails and
+  says so.
 
 ## Channels
 

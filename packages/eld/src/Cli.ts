@@ -13,8 +13,8 @@ import * as Job from "./Job/Job.ts"
 import * as State from "./Job/State.ts"
 import * as StateFile from "./Job/StateFile.ts"
 import * as Trigger from "./Job/Trigger.ts"
-import * as Listeners from "./Listeners.ts"
 import { Directory } from "./Paths.ts"
+import * as Relay from "./Relay.ts"
 import * as Launchd from "./Service/Launchd.ts"
 import * as Thread from "./Thread/Thread.ts"
 import * as Time from "./Time.ts"
@@ -80,7 +80,7 @@ const send = Command.make(
     text: Argument.String("text").pipe(Argument.withSchema(Thread.Text), Argument.withDescription("What to send"))
   },
   Effect.fn(function*({ to, text }) {
-    yield* Listeners.send(to, text)
+    yield* Relay.send(to, text)
   })
 ).pipe(Command.withDescription("Send a message through eld's listener, with no model involved"))
 

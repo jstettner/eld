@@ -1,13 +1,12 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { NodeServices } from "@effect/platform-node"
 import { Layer, Option, Schema } from "effect"
-import { FetchHttpClient } from "effect/http"
 import { Extension, Thread } from "eld"
 import { Home } from "eld/Home"
-import * as Listeners from "eld/Listeners"
+import * as Relay from "eld/Relay"
 import { Type } from "typebox"
 
-const services = Home.layer.pipe(Layer.provideMerge(NodeServices.layer), Layer.provideMerge(FetchHttpClient.layer))
+const services = Home.layer.pipe(Layer.provideMerge(NodeServices.layer))
 
 const Call = Schema.Struct({ to: Schema.optionalKey(Extension.Recipient), text: Thread.Text })
 
@@ -28,7 +27,7 @@ export default function(pi: ExtensionAPI) {
     async execute(_id, params) {
       const call = decodeCall(params)
 
-      await runtime.runPromise(Listeners.send(Option.fromNullishOr(call.to), call.text))
+      await runtime.runPromise(Relay.send(Option.fromNullishOr(call.to), call.text))
 
       return { content: [{ type: "text", text: "Sent." }], details: undefined }
     }

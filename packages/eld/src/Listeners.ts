@@ -23,7 +23,7 @@ class NotAnExtension extends Schema.TaggedError<NotAnExtension>()("NotAnExtensio
   }
 }
 
-class LoadError extends Schema.TaggedError<LoadError>()("LoadError", {
+export class LoadError extends Schema.TaggedError<LoadError>()("LoadError", {
   module: File,
   reason: Schema.Union([NotLoadable, NotAnExtension])
 }) {
@@ -38,7 +38,7 @@ class NoSession extends Schema.TaggedError<NoSession>()("NoSession", { session: 
   }
 }
 
-class NoListener extends Schema.TaggedError<NoListener>()("NoListener", {}) {
+export class NoListener extends Schema.TaggedError<NoListener>()("NoListener", {}) {
   override get message(): string {
     return "eld.json has no listener to send through"
   }

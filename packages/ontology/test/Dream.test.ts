@@ -33,6 +33,7 @@ const withVault = <A, E>(effect: (vault: string) => Effect.Effect<A, E, Home | N
       state: File.make(path.join(root, "state.json")),
       sessions: Directory.make(path.join(root, "sessions")),
       runs: Directory.make(path.join(root, "runs")),
+      socket: File.make(path.join(root, "eld.sock")),
       cwd: Directory.make(user)
     })
 

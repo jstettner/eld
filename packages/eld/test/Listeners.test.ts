@@ -32,6 +32,7 @@ const homeIn = Effect.fn(function*(settings: typeof Settings.Settings.Encoded) {
     state: File.make(path.join(root, "state.json")),
     sessions: Directory.make(path.join(root, "sessions")),
     runs: Directory.make(path.join(root, "runs")),
+    socket: File.make(path.join(root, "eld.sock")),
     cwd: Directory.make(root)
   })
 })

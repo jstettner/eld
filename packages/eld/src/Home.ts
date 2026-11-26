@@ -9,6 +9,7 @@ export class Home extends Context.Service<Home, {
   readonly state: File
   readonly sessions: Directory
   readonly runs: Directory
+  readonly socket: File
   readonly cwd: Directory
 }>()("eld/Home") {
   static readonly layer = Layer.effect(
@@ -25,6 +26,7 @@ export class Home extends Context.Service<Home, {
         state: File.make(under("state.json")),
         sessions: Directory.make(under("sessions")),
         runs: Directory.make(under("runs")),
+        socket: File.make(under("eld.sock")),
         cwd: Directory.make(homedir())
       })
     })

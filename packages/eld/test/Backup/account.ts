@@ -25,6 +25,7 @@ export const account = Effect.fn(function*() {
     state: File.make(path.join(root, "state.json")),
     sessions: Directory.make(path.join(root, "sessions")),
     runs: Directory.make(path.join(root, "runs")),
+    socket: File.make(path.join(root, "eld.sock")),
     cwd: Directory.make(cwd)
   })
 })

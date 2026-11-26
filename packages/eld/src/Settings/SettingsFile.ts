@@ -9,7 +9,9 @@ export const read = Effect.fn("SettingsFile.read")(function*() {
   const fs = yield* FileSystem.FileSystem
   const home = yield* Home
 
-  if (!(yield* fs.exists(home.settings))) return Settings.empty
+  if (!(yield* fs.exists(home.settings).pipe(Effect.mapError(FileError.unreadable(home.settings))))) {
+    return Settings.empty
+  }
 
   const text = yield* fs.readFileString(home.settings).pipe(
     Effect.mapError(FileError.unreadable(home.settings))

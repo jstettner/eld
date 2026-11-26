@@ -7,6 +7,7 @@ import * as StateFile from "./Job/StateFile.ts"
 import * as Trigger from "./Job/Trigger.ts"
 import * as Listeners from "./Listeners.ts"
 import { Pi } from "./Pi.ts"
+import * as Relay from "./Relay.ts"
 import * as Settings from "./Settings/Settings.ts"
 import * as SettingsFile from "./Settings/SettingsFile.ts"
 import * as Time from "./Time.ts"
@@ -94,6 +95,10 @@ export const start = Effect.gen(function*() {
   const running = yield* FiberMap.make<string>()
 
   yield* Effect.logInfo("eld started")
+
+  yield* Relay.serve().pipe(
+    Effect.catch((error) => Effect.logError("relay didn't start").pipe(Effect.annotateLogs({ reason: error.message })))
+  )
 
   yield* SettingsFile.read().pipe(
     Effect.flatMap(Listeners.start),
