@@ -2,13 +2,15 @@ import { describe, expect, it } from "@effect/vitest"
 import { Schema } from "effect"
 import { Settings } from "eld"
 import * as Interactive from "eld/Interactive"
+import { Directory } from "eld/Paths"
 
 describe("Interactive.args", () => {
   it("opens pi with only the main session's extensions and skills, continuing its latest conversation", () => {
     expect(
       Interactive.args(
         { extensions: ["/eld/extensions/memory.ts"], skills: ["/eld/skills/ontology", "/eld/skills/dream"] },
-        "/eld/sessions/main"
+        "/eld/sessions/main",
+        Directory.make("/eld/themes")
       )
     ).toEqual([
       "--no-extensions",
@@ -19,6 +21,10 @@ describe("Interactive.args", () => {
       "/eld/skills/ontology",
       "--skill",
       "/eld/skills/dream",
+      "--theme",
+      "/eld/themes",
+      "--use-theme",
+      "eld-light/eld",
       "--session-dir",
       "/eld/sessions/main",
       "--continue"
@@ -34,7 +40,7 @@ describe("Interactive.args", () => {
       tools: ["read", "grep"]
     })
 
-    expect(Interactive.args(session, "/eld/sessions/main")).toEqual([
+    expect(Interactive.args(session, "/eld/sessions/main", Directory.make("/eld/themes"))).toEqual([
       "--no-extensions",
       "--no-skills",
       "--model",
@@ -43,6 +49,10 @@ describe("Interactive.args", () => {
       "high",
       "--tools",
       "read,grep",
+      "--theme",
+      "/eld/themes",
+      "--use-theme",
+      "eld-light/eld",
       "--session-dir",
       "/eld/sessions/main",
       "--continue"

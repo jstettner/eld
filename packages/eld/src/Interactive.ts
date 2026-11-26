@@ -2,11 +2,14 @@ import { main } from "@earendil-works/pi-coding-agent"
 import { Effect, Path } from "effect"
 import { Home } from "./Home.ts"
 import * as Job from "./Job/Job.ts"
+import type { Directory } from "./Paths.ts"
 import * as Pi from "./Pi.ts"
 import * as Settings from "./Settings/Settings.ts"
 import * as SettingsFile from "./Settings/SettingsFile.ts"
+import { extension } from "./Style/extension.ts"
+import * as Themes from "./Style/Themes.ts"
 
-export const args = (session: Settings.Resolved, sessions: string): ReadonlyArray<string> => [
+export const args = (session: Settings.Resolved, sessions: string, themes: Directory): ReadonlyArray<string> => [
   "--no-extensions",
   ...session.extensions.flatMap((each) => ["--extension", each]),
   "--no-skills",
@@ -14,6 +17,10 @@ export const args = (session: Settings.Resolved, sessions: string): ReadonlyArra
   ...(session.model === undefined ? [] : ["--model", session.model]),
   ...(session.thinking === undefined ? [] : ["--thinking", session.thinking]),
   ...(session.tools === undefined ? [] : ["--tools", session.tools.join(",")]),
+  "--theme",
+  themes,
+  "--use-theme",
+  Themes.choice,
   "--session-dir",
   sessions,
   "--continue"
@@ -27,7 +34,10 @@ export const open = Effect.fn("Interactive.open")(function*() {
 
   yield* Effect.sync(() => process.chdir(home.cwd))
   yield* Effect.tryPromise({
-    try: () => main([...args(session, path.join(home.sessions, Job.main))]),
+    try: () =>
+      main([...args(session, path.join(home.sessions, Job.main), Themes.directory)], {
+        extensionFactories: [extension]
+      }),
     catch: Pi.failed("interactive")
   })
 })
