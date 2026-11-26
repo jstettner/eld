@@ -4,7 +4,6 @@ import { userInfo } from "node:os"
 import { fileURLToPath } from "node:url"
 import * as FileError from "../FileError.ts"
 import { Home } from "../Home.ts"
-import { File } from "../Paths.ts"
 import * as Agent from "./Agent.ts"
 
 class NotRun extends Schema.TaggedError<NotRun>()("NotRun", {
@@ -21,8 +20,10 @@ class NotStopped extends Schema.TaggedError<NotStopped>()("NotStopped", {}) {
   }
 }
 
+const ExitCode = Schema.Int.pipe(Schema.brand("ExitCode"))
+
 class NotStarted extends Schema.TaggedError<NotStarted>()("NotStarted", {
-  exitCode: Schema.Int
+  exitCode: ExitCode
 }) {
   override get message(): string {
     return `launchctl couldn't start eld's service (exit code ${this.exitCode})`
@@ -75,12 +76,12 @@ export const install = Effect.fn("Launchd.install")(function*() {
   const target = yield* plistFile
   const searchPath = yield* Config.String("PATH").pipe(Config.withDefault("/usr/bin:/bin:/usr/sbin:/sbin"))
 
-  const launch: Agent.Launch = {
-    bin: File.make(fileURLToPath(new URL("../bin.ts", import.meta.url))),
+  const launch = yield* Schema.decodeEffect(Agent.Launch)({
+    bin: fileURLToPath(new URL("../bin.ts", import.meta.url)),
     cwd: home.cwd,
-    log: File.make(path.join(home.root, "eld.log")),
+    log: path.join(home.root, "eld.log"),
     environment: { PATH: searchPath, ELD_HOME: home.root }
-  }
+  }).pipe(Effect.orDie)
 
   yield* fs.makeDirectory(home.root, { recursive: true }).pipe(
     Effect.andThen(fs.makeDirectory(path.dirname(target), { recursive: true })),
@@ -92,7 +93,7 @@ export const install = Effect.fn("Launchd.install")(function*() {
 
   const code = yield* launchctl(["bootstrap", domain, target])
 
-  if (code !== 0) return yield* new LaunchdError({ reason: new NotStarted({ exitCode: code }) })
+  if (code !== 0) return yield* new LaunchdError({ reason: new NotStarted({ exitCode: ExitCode.make(code) }) })
 
   return { target, log: launch.log }
 })

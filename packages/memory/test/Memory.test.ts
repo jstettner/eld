@@ -7,9 +7,10 @@ const entries = (...texts: ReadonlyArray<string>): ReadonlyArray<Memory.Entry> =
 
 const add = (content: string) => Memory.Operation.cases.Add.make({ content: Memory.Entry.make(content) })
 
-const patch = (text: string, content: string) => Memory.Operation.cases.Patch.make({ text, content })
+const patch = (text: string, content: string) =>
+  Memory.Operation.cases.Patch.make({ text: Memory.Excerpt.make(text), content: Memory.Replacement.make(content) })
 
-const remove = (text: string) => Memory.Operation.cases.Remove.make({ text })
+const remove = (text: string) => Memory.Operation.cases.Remove.make({ text: Memory.Excerpt.make(text) })
 
 const reasonOf = (result: Result.Result<ReadonlyArray<Memory.Entry>, Memory.MemoryError>): string =>
   Result.match(result, { onSuccess: () => "applied", onFailure: (error) => error.reason._tag })

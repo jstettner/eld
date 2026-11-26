@@ -7,9 +7,13 @@ import { noRunOutsideEntryRule } from "./rules/no-run-outside-entry.ts"
 import { noStructLambdaRule } from "./rules/no-struct-lambda.ts"
 import { noTagKeyedHandlersRule } from "./rules/no-tag-keyed-handlers.ts"
 import { noTypesMutableRule } from "./rules/no-types-mutable.ts"
+import { noUndefinedInSignaturesRule } from "./rules/no-undefined-in-signatures.ts"
 import { noUnknownParametersRule } from "./rules/no-unknown-parameters.ts"
+import { onlyEffectClassesRule } from "./rules/only-effect-classes.ts"
+import { preferBrandRule } from "./rules/prefer-brand.ts"
 import { preferBrandedIdRule } from "./rules/prefer-branded-id.ts"
 import { preferHttpClientRetryRule } from "./rules/prefer-http-client-retry.ts"
+import { reasonIsTaggedUnionRule } from "./rules/reason-is-tagged-union.ts"
 import { requireWireContractReasonRule } from "./rules/require-wire-contract-reason.ts"
 
 export default eslintCompatPlugin({
@@ -23,9 +27,13 @@ export default eslintCompatPlugin({
     "no-struct-lambda": noStructLambdaRule,
     "no-tag-keyed-handlers": noTagKeyedHandlersRule,
     "no-types-mutable": noTypesMutableRule,
+    "no-undefined-in-signatures": noUndefinedInSignaturesRule,
     "no-unknown-parameters": noUnknownParametersRule,
+    "only-effect-classes": onlyEffectClassesRule,
+    "prefer-brand": preferBrandRule,
     "prefer-branded-id": preferBrandedIdRule,
     "prefer-http-client-retry": preferHttpClientRetryRule,
+    "reason-is-tagged-union": reasonIsTaggedUnionRule,
     "require-wire-contract-reason": requireWireContractReasonRule
   }
 })

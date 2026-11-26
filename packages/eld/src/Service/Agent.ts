@@ -3,11 +3,17 @@ import { Directory, File } from "../Paths.ts"
 
 export const LABEL = "eld"
 
+const EnvironmentName = Schema.String.check(Schema.isPattern(/^[A-Z_][A-Z0-9_]*$/)).pipe(
+  Schema.brand("EnvironmentName")
+)
+
+const EnvironmentValue = Schema.String.pipe(Schema.brand("EnvironmentValue"))
+
 export const Launch = Schema.Struct({
   bin: File,
   cwd: Directory,
   log: File,
-  environment: Schema.Record(Schema.String, Schema.String)
+  environment: Schema.Record(EnvironmentName, EnvironmentValue)
 }).annotate({ identifier: "Launch" })
 
 export type Launch = typeof Launch.Type

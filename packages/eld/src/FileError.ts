@@ -16,8 +16,12 @@ class Unwritable extends Schema.TaggedError<Unwritable>()("Unwritable", {
   }
 }
 
+const Issue = Schema.String.pipe(Schema.brand("FileIssue"))
+
+const FilePath = Schema.String.pipe(Schema.brand("FilePath"))
+
 export class Invalid extends Schema.TaggedError<Invalid>()("Invalid", {
-  issue: Schema.String
+  issue: Issue
 }) {
   override get message(): string {
     return `is invalid: ${this.issue}`
@@ -25,7 +29,7 @@ export class Invalid extends Schema.TaggedError<Invalid>()("Invalid", {
 }
 
 export class FileError extends Schema.TaggedError<FileError>()("FileError", {
-  file: Schema.String,
+  file: FilePath,
   reason: Schema.Union([Unreadable, Unwritable, Invalid])
 }) {
   override get message(): string {
@@ -34,9 +38,10 @@ export class FileError extends Schema.TaggedError<FileError>()("FileError", {
 }
 
 export const unreadable = (file: string) => (cause: PlatformError.PlatformError) =>
-  new FileError({ file, reason: new Unreadable({ cause }) })
+  new FileError({ file: FilePath.make(file), reason: new Unreadable({ cause }) })
 
 export const unwritable = (file: string) => (cause: PlatformError.PlatformError) =>
-  new FileError({ file, reason: new Unwritable({ cause }) })
+  new FileError({ file: FilePath.make(file), reason: new Unwritable({ cause }) })
 
-export const invalid = (file: string, issue: string) => new FileError({ file, reason: new Invalid({ issue }) })
+export const invalid = (file: string, issue: string) =>
+  new FileError({ file: FilePath.make(file), reason: new Invalid({ issue: Issue.make(issue) }) })

@@ -14,11 +14,9 @@ const TaskStatus = Schema.NonEmptyString.pipe(Schema.brand("TaskStatus"))
 
 const Day = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/)).pipe(Schema.brand("Day"))
 
-const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+const Bullets = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("LogBullets"))
 
-const Bullets = Count.pipe(Schema.brand("LogBullets"))
-
-const Links = Count.pipe(Schema.brand("Links"))
+const Links = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("Links"))
 
 const Kilobytes = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("Kilobytes"))
 
@@ -87,17 +85,22 @@ export const rows = (notes: ReadonlyArray<Note>): ReadonlyArray<Row> => {
   })
 }
 
-const cell = (value: string | number | undefined): string => (value === undefined ? "" : String(value))
-
 export const table = (all: ReadonlyArray<Row>): string =>
   [
     "| path | status | created | last log | bullets | in | out | KB |",
     "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ...all.map((row) =>
       `| ${
-        [row.path, row.status, row.created, row.lastLog, row.bullets, row.inbound, row.outbound, row.kilobytes]
-          .map(cell)
-          .join(" | ")
+        [
+          row.path,
+          row.status ?? "",
+          row.created ?? "",
+          row.lastLog ?? "",
+          String(row.bullets),
+          String(row.inbound),
+          String(row.outbound),
+          String(row.kilobytes)
+        ].join(" | ")
       } |`
     )
   ].join("\n")

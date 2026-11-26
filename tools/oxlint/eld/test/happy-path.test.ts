@@ -73,10 +73,34 @@ export const layer = Layer.effect(
   })
 )
 `,
-  "packages/core/src/Trace/Call.ts": `import { Wire } from "@eld/core"
+  "packages/core/src/Trace/Call.ts": `import { Option } from "effect"
 import type { ModelCall } from "./ModelCall.ts"
 
-export const callOf = (model: string, node: number | undefined): ModelCall => Wire.compact<ModelCall>({ model, node })
+export const callOf = (model: string, node: Option.Option<number>): ModelCall => ({ model, node: Option.getOrUndefined(node) })
+`,
+  "packages/core/src/Chat/Chat.ts": `import { Schema } from "effect"
+
+export const Handle = Schema.String.pipe(Schema.brand("Handle"))
+
+export const Chat = Schema.Struct({ with: Handle })
+`,
+  "packages/core/src/Chat/Lookup.ts": `import { Option } from "effect"
+
+export const find = (key: Option.Option<string>): Option.Option<string> => key
+`,
+  "packages/core/src/Chat/ChatError.ts": `import { Schema } from "effect"
+
+class Unreadable extends Schema.TaggedError<Unreadable>()("Unreadable", {}) {
+  override get message(): string {
+    return "can't be read"
+  }
+}
+
+export class ChatError extends Schema.TaggedError<ChatError>()("ChatError", { reason: Schema.Union([Unreadable]) }) {
+  override get message(): string {
+    return this.reason.message
+  }
+}
 `,
   "packages/core/src/Model/Model.ts": `import { Schema } from "effect"
 import * as Ids from "../Ids.ts"
@@ -109,6 +133,22 @@ export const load = () => runtime.runPromise(snapshot)
 const flagged = (contents: string, ...expected: ReadonlyArray<string>) => ({ contents, expected })
 
 const wrong = {
+  "packages/core/src/Chat/Plain.ts": flagged(
+    `import { Schema } from "effect"\nexport const Chat = Schema.Struct({ with: Schema.String })\n`,
+    "eld(prefer-brand)"
+  ),
+  "packages/core/src/Chat/Maybe.ts": flagged(
+    `export const find = (key?: string) => key\n`,
+    "eld(no-undefined-in-signatures)"
+  ),
+  "packages/core/src/Chat/Coded.ts": flagged(
+    `import { Schema } from "effect"\nexport class E extends Schema.TaggedError<E>()("E", { reason: Schema.Literals(["read", "write"]) }) {}\n`,
+    "eld(reason-is-tagged-union)"
+  ),
+  "packages/core/src/Chat/Store.ts": flagged(
+    `export class Store {}\n`,
+    "eld(only-effect-classes)"
+  ),
   "packages/memory/src/Bridge.ts": flagged(
     `import { Effect } from "effect"\nexport const run = (effect: Effect.Effect<string>) => Effect.runPromise(effect)\n`,
     "eld(no-run-outside-entry)"
@@ -152,6 +192,7 @@ const wrong = {
   ),
   "packages/core/src/Model/PlainId.ts": flagged(
     `import { Schema } from "effect"\nexport const Model = Schema.Struct({ modelId: Schema.String })\n`,
+    "eld(prefer-brand)",
     "eld(prefer-branded-id)"
   ),
   "packages/bluebubbles/src/Within.ts": flagged(

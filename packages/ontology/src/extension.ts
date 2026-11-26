@@ -24,7 +24,9 @@ const real = (path: string): string => {
   }
 }
 
-const decodePath = Schema.decodeUnknownOption(Schema.Struct({ path: Schema.String }))
+const ToolPath = Schema.String.pipe(Schema.brand("ToolPath"))
+
+const decodePath = Schema.decodeUnknownOption(Schema.Struct({ path: ToolPath }))
 
 export default function(pi: ExtensionAPI) {
   pi.on("session_shutdown", () => runtime.dispose())

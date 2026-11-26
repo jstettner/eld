@@ -18,12 +18,14 @@ export const Event = Schema.Struct({ type: EventType, data: Schema.Unknown }).an
 
 export type Event = typeof Event.Type
 
+const FromMe = Schema.Boolean.pipe(Schema.brand("FromMe"))
+
 const ReactionType = Schema.Union([Schema.String, Schema.Finite]).pipe(Schema.brand("ReactionType"))
 
 export const Message = Schema.Struct({
   guid: MessageGuid,
   text: Schema.optionalKey(Schema.NullOr(Body)),
-  isFromMe: Schema.Boolean,
+  isFromMe: FromMe,
   handle: Schema.optionalKey(Schema.NullOr(Schema.Struct({ address: Address }))),
   chats: Schema.optionalKey(Schema.Array(Schema.Struct({ guid: ChatGuid }))),
   associatedMessageType: Schema.optionalKey(Schema.NullOr(ReactionType))

@@ -21,10 +21,16 @@ export type Chars = typeof Chars.Type
 
 export const limit = (target: Target): Chars => Chars.make(stores[target].limit)
 
+export const Excerpt = Schema.NonEmptyString.pipe(Schema.brand("MemoryExcerpt"))
+
+export type Excerpt = typeof Excerpt.Type
+
+export const Replacement = Schema.String.pipe(Schema.brand("MemoryReplacement"))
+
 export const Operation = Schema.TaggedUnion({
   Add: { content: Entry },
-  Patch: { text: Schema.NonEmptyString, content: Schema.String },
-  Remove: { text: Schema.NonEmptyString }
+  Patch: { text: Excerpt, content: Replacement },
+  Remove: { text: Excerpt }
 })
 
 export type Operation = typeof Operation.Type
@@ -58,13 +64,13 @@ class OverBudget extends Schema.TaggedError<OverBudget>()("OverBudget", { used: 
   }
 }
 
-class NoMatch extends Schema.TaggedError<NoMatch>()("NoMatch", { text: Schema.String }) {
+class NoMatch extends Schema.TaggedError<NoMatch>()("NoMatch", { text: Excerpt }) {
   override get message(): string {
     return `no entry contains ${JSON.stringify(this.text)}`
   }
 }
 
-class Ambiguous extends Schema.TaggedError<Ambiguous>()("Ambiguous", { text: Schema.String }) {
+class Ambiguous extends Schema.TaggedError<Ambiguous>()("Ambiguous", { text: Excerpt }) {
   override get message(): string {
     return `${JSON.stringify(this.text)} matches more than once; give a longer, unique part of the entry`
   }
@@ -90,7 +96,7 @@ type Reason = MemoryError["reason"]
 const checked = (entry: Entry): Result.Result<Entry, Reason> =>
   SECRETS.some((pattern) => pattern.test(entry)) ? Result.fail(new Refused({})) : Result.succeed(entry)
 
-const holding = (entries: ReadonlyArray<Entry>, text: string): Result.Result<number, Reason> => {
+const holding = (entries: ReadonlyArray<Entry>, text: Excerpt): Result.Result<number, Reason> => {
   const matches = Array.filterMap(
     entries,
     (entry, index) => (entry.includes(text) ? Result.succeed(index) : Result.failVoid)

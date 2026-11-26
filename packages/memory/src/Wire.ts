@@ -1,15 +1,17 @@
 import { Match, Result, Schema } from "effect"
 import * as Memory from "./Memory.ts"
 
-const Add = Schema.Struct({ action: Schema.Literal("add"), content: Schema.String })
+const Draft = Schema.String.pipe(Schema.brand("MemoryDraft"))
+
+const Add = Schema.Struct({ action: Schema.Literal("add"), content: Draft })
 
 const Patch = Schema.Struct({
   action: Schema.Literal("patch"),
-  old_text: Schema.NonEmptyString,
-  content: Schema.String
+  old_text: Memory.Excerpt,
+  content: Memory.Replacement
 })
 
-const Remove = Schema.Struct({ action: Schema.Literal("remove"), old_text: Schema.NonEmptyString })
+const Remove = Schema.Struct({ action: Schema.Literal("remove"), old_text: Memory.Excerpt })
 
 export const Call = Schema.Struct({
   target: Memory.Target,
