@@ -132,7 +132,7 @@ const recordSent = (sessionManager: SessionManager, sent: ReadonlyArray<Thread.N
       content: [{
         type: "text",
         text:
-          `[You sent this to the chat from another of your sessions, such as a scheduled job, not as a reply to a text.]\n\n${note.text}`
+          `[You sent this to the chat from another of your sessions, such as a scheduled job, not as a reply to a text. If they react to it, that's feedback on what deserves their attention: follow the eld skill's proactive reference.]\n\n${note.text}`
       }],
       api: "openai-completions",
       provider: "eld",
@@ -229,54 +229,56 @@ export class Pi extends Context.Service<Pi, {
         run: Environment.Run,
         zone: Option.Option<Trigger.Zone>
       ) =>
-        Effect.tryPromise({
-          try: async () => {
-            const loaded = Settings.under(session, home.root)
+        Effect.flatMap(Skill.index().pipe(Effect.provide(files)), (index) =>
+          Effect.tryPromise({
+            try: async () => {
+              const loaded = Settings.under(session, home.root)
 
-            const resourceLoader = new DefaultResourceLoader({
-              cwd,
-              agentDir: getAgentDir(),
-              noExtensions: true,
-              noSkills: true,
-              additionalExtensionPaths: [...loaded.extensions],
-              additionalSkillPaths: [Skill.directory, ...loaded.skills],
-              extensionFactories: [environment(run, home.root, zone)]
-            })
+              const resourceLoader = new DefaultResourceLoader({
+                cwd,
+                agentDir: getAgentDir(),
+                noExtensions: true,
+                noSkills: true,
+                additionalExtensionPaths: [...loaded.extensions],
+                additionalSkillPaths: [Skill.directory, ...loaded.skills],
+                extensionFactories: [environment(run, home.root, zone, index)]
+              })
 
-            await resourceLoader.reload()
+              await resourceLoader.reload()
 
-            return resourceLoader
-          },
-          catch: failed("load")
-        }).pipe(
-          Effect.filterOrFail(
-            (resourceLoader) => unloaded(resourceLoader).length === 0,
-            (resourceLoader) => new RunError({ reason: new NotLoaded({ paths: unloaded(resourceLoader) }) })
-          ),
-          Effect.flatMap((resourceLoader) =>
-            Effect.flatMap(choices(session), ({ modelRuntime, options }) =>
-              Effect.tryPromise({
-                try: async () => {
-                  const sessionManager = Conversation.match(conversation, {
-                    Fresh: ({ directory }) => SessionManager.create(cwd, directory),
-                    Continued: ({ directory, sent }) => recordSent(SessionManager.continueRecent(cwd, directory), sent)
-                  })
+              return resourceLoader
+            },
+            catch: failed("load")
+          }).pipe(
+            Effect.filterOrFail(
+              (resourceLoader) => unloaded(resourceLoader).length === 0,
+              (resourceLoader) => new RunError({ reason: new NotLoaded({ paths: unloaded(resourceLoader) }) })
+            ),
+            Effect.flatMap((resourceLoader) =>
+              Effect.flatMap(choices(session), ({ modelRuntime, options }) =>
+                Effect.tryPromise({
+                  try: async () => {
+                    const sessionManager = Conversation.match(conversation, {
+                      Fresh: ({ directory }) => SessionManager.create(cwd, directory),
+                      Continued: ({ directory, sent }) =>
+                        recordSent(SessionManager.continueRecent(cwd, directory), sent)
+                    })
 
-                  const { session: agent } = await createAgentSession({
-                    ...options,
-                    cwd,
-                    sessionManager,
-                    resourceLoader
-                  })
+                    const { session: agent } = await createAgentSession({
+                      ...options,
+                      cwd,
+                      sessionManager,
+                      resourceLoader
+                    })
 
-                  await agent.bindExtensions({ mode: "print" })
+                    await agent.bindExtensions({ mode: "print" })
 
-                  return { agent, modelRuntime }
-                },
-                catch: failed("start")
-              }))
-          )
-        )
+                    return { agent, modelRuntime }
+                  },
+                  catch: failed("start")
+                }))
+            )
+          ))
 
       const ask = (
         conversation: Conversation,

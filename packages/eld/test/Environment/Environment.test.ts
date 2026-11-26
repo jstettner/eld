@@ -6,8 +6,11 @@ import { Extension, Job, Thread, Trigger } from "eld"
 import * as Environment from "eld/Environment/Environment"
 import { extension } from "eld/Environment/extension"
 import { Directory } from "eld/Paths"
+import * as Skill from "eld/Skill"
 
 const home = Directory.make("/Users/someone/.eld")
+
+const index = Skill.Index.make("Where eld keeps things, and which reference to read when.")
 
 const now = DateTime.makeZonedUnsafe("2026-11-26T13:41:00Z", { timeZone: "America/New_York" })
 
@@ -33,7 +36,7 @@ const sectionFrom = (zone: Option.Option<Trigger.Zone>) =>
       const loader = new DefaultResourceLoader({
         cwd: directory,
         agentDir: directory,
-        extensionFactories: [extension(job, home, zone)],
+        extensionFactories: [extension(job, home, zone, index)],
         noSkills: true,
         noPromptTemplates: true,
         noThemes: true,
@@ -56,7 +59,7 @@ const sectionFrom = (zone: Option.Option<Trigger.Zone>) =>
 
 describe("Environment", () => {
   it("tells the model the time in the person's zone", () => {
-    const section = Environment.describe(interactive, now, home)
+    const section = Environment.describe(interactive, now, home, index)
 
     expect(section).toContain("November 26, 2026")
     expect(section).toContain("8:41 AM")
@@ -64,14 +67,14 @@ describe("Environment", () => {
   })
 
   it("names the job, and says no one is watching it", () => {
-    const section = Environment.describe(job, now, home)
+    const section = Environment.describe(job, now, home, index)
 
     expect(section).toContain("morning-brief")
     expect(section).toMatch(unattended)
   })
 
   it("names who a chat is with and where its reply goes, with the listener's channel line", () => {
-    const section = Environment.describe(chat("Replies are texts."), now, home)
+    const section = Environment.describe(chat("Replies are texts."), now, home, index)
 
     expect(section).toContain("+15551234567")
     expect(section).toContain("bluebubbles")
@@ -80,15 +83,15 @@ describe("Environment", () => {
   })
 
   it("leaves out a channel line the listener doesn't give", () => {
-    expect(Environment.describe(chat(), now, home)).not.toContain("undefined")
+    expect(Environment.describe(chat(), now, home, index)).not.toContain("undefined")
   })
 
   it("doesn't call the interactive terminal unattended", () => {
-    expect(Environment.describe(interactive, now, home)).not.toMatch(unattended)
+    expect(Environment.describe(interactive, now, home, index)).not.toMatch(unattended)
   })
 
   it("keeps the model away from the secrets file, wherever eld's home is", () => {
-    expect(Environment.describe(job, now, Directory.make("/srv/eld-home"))).toContain(
+    expect(Environment.describe(job, now, Directory.make("/srv/eld-home"), index)).toContain(
       "Never read /srv/eld-home/secrets.json"
     )
   })
@@ -96,7 +99,7 @@ describe("Environment", () => {
   it("points the model at eld's home, whichever it is", () => {
     const elsewhere = Directory.make("/srv/eld-home")
 
-    expect(Environment.describe(job, now, elsewhere)).toContain("/srv/eld-home/eld.json")
+    expect(Environment.describe(job, now, elsewhere, index)).toContain("/srv/eld-home/eld.json")
   })
 
   it.effect("puts the section into the system prompt of every run", () =>
@@ -108,4 +111,11 @@ describe("Environment", () => {
     Effect.gen(function*() {
       expect(yield* sectionFrom(Option.some(Trigger.Zone.make("Asia/Tokyo")))).toContain("Asia/Tokyo")
     }))
+
+  it("always carries the eld skill's index, and says where its references are", () => {
+    const section = Environment.describe(interactive, now, home, index)
+
+    expect(section).toContain(index)
+    expect(section).toContain(Skill.directory)
+  })
 })

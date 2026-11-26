@@ -41,4 +41,12 @@ describe("Skill", () => {
 
       for (const link of links) expect(yield* fs.exists(`${Skill.directory}/${link}`)).toBe(true)
     }).pipe(Effect.provide(NodeServices.layer)))
+
+  it.effect("reads the index without its frontmatter", () =>
+    Effect.gen(function*() {
+      const index = yield* Skill.index()
+
+      expect(index.startsWith("---")).toBe(false)
+      expect(index).toContain("references/")
+    }).pipe(Effect.provide(NodeServices.layer)))
 })

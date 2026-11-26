@@ -39,6 +39,7 @@ export const open = Effect.fn("Interactive.open")(function*() {
   const path = yield* Path.Path
   const settings = yield* SettingsFile.read()
   const session = Settings.under(Settings.mainSession(settings), home.root)
+  const index = yield* Skill.index()
 
   yield* Effect.sync(() => process.chdir(home.cwd))
   yield* Effect.tryPromise({
@@ -46,7 +47,7 @@ export const open = Effect.fn("Interactive.open")(function*() {
       main([...args(session, path.join(home.sessions, Job.main), Themes.directory, Skill.directory)], {
         extensionFactories: [
           extension,
-          environment(Environment.Run.cases.Interactive.make({}), home.root, Settings.zoneOf(settings))
+          environment(Environment.Run.cases.Interactive.make({}), home.root, Settings.zoneOf(settings), index)
         ]
       }),
     catch: Pi.failed("interactive")
