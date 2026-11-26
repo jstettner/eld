@@ -110,8 +110,17 @@ class PromptEditor extends CustomEditor {
     return this.ctx.ui.theme.getBgAnsi("userMessageBg")
   }
 
+  private ink(text: string) {
+    const theme = this.ctx.ui.theme
+
+    return Option.match(this.pulse(), {
+      onNone: () => this.borderColor(text),
+      onSome: (frame) => Scanner.pulse(frame, theme.appearance, theme.getColorMode())(text)
+    })
+  }
+
   private get edge() {
-    return this.borderColor(Prompt.bar)
+    return this.ink(Prompt.bar)
   }
 
   protected override renderTopBorder(width: number, hidden: number): string {
@@ -153,7 +162,7 @@ class PromptEditor extends CustomEditor {
       ),
       Prompt.row(width, this.background, this.edge, "", ""),
       this.bottom,
-      Prompt.base(width, this.borderColor(Prompt.foot), shade),
+      Prompt.base(width, this.ink(Prompt.foot), shade),
       status(theme, width, this.pulse()),
       ...lines.slice(bottom + 1)
     ]

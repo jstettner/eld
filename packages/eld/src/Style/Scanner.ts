@@ -70,6 +70,12 @@ const lit = (appearance: Appearance, index: number): Color =>
 const dark = (appearance: Appearance, frame: number): Color =>
   mixColors(Mark.ground[appearance], Mark.heat(appearance, 0.45), unlit * glow(frame), "srgb")
 
+const beat = (appearance: Appearance, frame: number): Color =>
+  mixColors(Mark.ground[appearance], Mark.heat(appearance, 0), glow(frame), "srgb")
+
+export const pulse = (frame: number, appearance: Appearance, mode: TerminalColorMode) => (text: string) =>
+  `${foregroundAnsi(beat(appearance, frame), mode)}${text}\x1b[39m`
+
 export const at = (elapsed: number) => Math.floor(Math.max(0, elapsed) / interval)
 
 export const draw = (frame: number, appearance: Appearance, mode: TerminalColorMode) =>

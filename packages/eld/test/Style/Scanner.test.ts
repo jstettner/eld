@@ -7,6 +7,12 @@ const frames = Array.from({ length: 200 }, (_, frame) => frame)
 
 const lead = (frame: number) => Scanner.cells(frame).indexOf(0)
 
+const brightness = (frame: number) =>
+  (Scanner.pulse(frame, "dark", "truecolor")("┃").match(/38;2;(\d+);(\d+);(\d+)m/)?.slice(1) ?? []).reduce(
+    (sum, channel) => sum + Number(channel),
+    0
+  )
+
 describe("Scanner", () => {
   it("moves its lead at most one cell a frame", () => {
     for (const frame of frames.slice(1)) {
@@ -37,6 +43,15 @@ describe("Scanner", () => {
 
   it("advances one frame per interval", () => {
     expect([0, 1, 2].map((step) => Scanner.at(step * Scanner.interval + 1))).toEqual([0, 1, 2])
+  })
+
+  it("pulses brightest as a sweep lands and fades while it rests", () => {
+    const levels = frames.map(brightness)
+    const landing = frames.findIndex((frame) => lead(frame) === Scanner.cells(0).length - 1)
+    const resting = frames.filter((frame) => Scanner.cells(frame).every((index) => index < 0 || index >= 6))
+
+    expect(levels[landing]).toBe(Math.max(...levels))
+    expect(Math.min(...resting.map(brightness))).toBeLessThan(levels[landing]! / 2)
   })
 
   it("draws one glyph per cell", () => {
