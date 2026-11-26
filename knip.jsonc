@@ -6,6 +6,7 @@
     ".": {},
     "packages/eld": {},
     "packages/bluebubbles": { "includeEntryExports": false },
+    "packages/google": { "includeEntryExports": false },
     "packages/memory": { "includeEntryExports": false },
     "packages/ontology": { "includeEntryExports": false },
   },

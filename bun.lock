@@ -52,6 +52,23 @@
         "vitest": "catalog:",
       },
     },
+    "packages/google": {
+      "name": "@eld/google",
+      "version": "0.0.0",
+      "bin": {
+        "eld-google": "src/bin.ts",
+      },
+      "dependencies": {
+        "@effect/platform-node": "catalog:",
+        "effect": "catalog:",
+        "eld": "workspace:*",
+      },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
+        "@types/node": "catalog:",
+        "vitest": "catalog:",
+      },
+    },
     "packages/memory": {
       "name": "@eld/memory",
       "version": "0.0.0",
@@ -208,6 +225,8 @@
     "@effect/vitest": ["@effect/vitest@4.1.5", "", { "peerDependencies": { "effect": "^4.1.5", "vitest": ">=5.0.0 <6.0.0" } }, "sha512-18u1013wkJtSelk1ZYLc/5aUnluTQyDfi2hAemkJW1GQ9qXw4mtPSiSf0AXZPhesmGCvG1Dk2C4JYD2sz+R72w=="],
 
     "@eld/bluebubbles": ["@eld/bluebubbles@workspace:packages/bluebubbles"],
+
+    "@eld/google": ["@eld/google@workspace:packages/google"],
 
     "@eld/memory": ["@eld/memory@workspace:packages/memory"],
 

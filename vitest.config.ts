@@ -27,6 +27,7 @@ const config: ViteUserConfig = {
     projects: [
       project("eld", "packages/eld"),
       project("@eld/bluebubbles", "packages/bluebubbles"),
+      project("@eld/google", "packages/google"),
       project("@eld/memory", "packages/memory"),
       project("@eld/ontology", "packages/ontology"),
       project("scripts", "scripts", { test: { include: ["*.test.ts"] } }),

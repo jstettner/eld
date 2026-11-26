@@ -1,0 +1,31 @@
+{
+  "name": "@eld/google",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "An eld extension: Gmail and Calendar. A CLI agents run, a sensor that turns new mail and calendar changes into signals, and a skill.",
+  "sideEffects": false,
+  "exports": {
+    "./package.json": "./package.json",
+    "./eld": "./src/eld.ts"
+  },
+  "bin": {
+    "eld-google": "src/bin.ts"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "effect": "catalog:",
+    "eld": "workspace:*"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "vitest": "catalog:"
+  },
+  "eld": {
+    "signals": {
+      "mail": { "guide": "signals/mail.md" },
+      "calendar": { "guide": "signals/calendar.md" }
+    }
+  }
+}

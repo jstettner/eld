@@ -1,0 +1,57 @@
+# @eld/google
+
+Gmail and Calendar for eld, signed in as one Google account:
+
+- **`eld-google`**, a command agents run with `bash`. Every command prints JSON.
+- **A sensor** that watches the inbox and the calendars you list, and emits `google/mail` and `google/calendar`.
+- **The `google` skill**, and a guide for each signal in `signals/`.
+
+## Signing in
+
+`eld-google` and the sensor read three secrets: an installed-app OAuth client and a refresh token for the account,
+with the Gmail (read, modify, send) and Calendar scopes.
+
+```sh
+eld secret set google-client-id
+eld secret set google-client-secret
+eld secret set google-refresh-token
+```
+
+## Setup
+
+Put `eld-google` on the PATH of eld's account (`~/.local/bin/eld-google`):
+
+```sh
+#!/bin/sh
+exec node /opt/eld/packages/google/src/bin.ts "$@"
+```
+
+Load the skill in the sessions that should use Google:
+
+```json
+"skills": ["/opt/eld/packages/google/skills/google"]
+```
+
+And the sensor, in `eld.json`:
+
+```json
+"sensors": [{
+  "module": "/opt/eld/packages/google/src/eld.ts",
+  "config": { "calendars": ["primary", "someone@example.com"], "mailEvery": 2, "calendarEvery": 5 }
+}]
+```
+
+It checks mail every 2 minutes and calendars every 5 (the defaults). On its first start it records where things
+stand and emits nothing, so existing mail and events don't wake anyone. A job wakes on what it emits:
+
+```markdown
+---
+on: [google/mail, google/calendar]
+session: proactive
+---
+```
+
+| Signal            | When                                                            | `data`                     |
+| ----------------- | --------------------------------------------------------------- | -------------------------- |
+| `google/mail`     | A message arrives in the inbox                                  | `id`, `threadId`           |
+| `google/calendar` | An event on a watched calendar is created, changed or cancelled | `calendar`, `id`, `status` |

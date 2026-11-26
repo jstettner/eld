@@ -4,6 +4,7 @@
   "references": [
     { "path": "packages/eld" },
     { "path": "packages/bluebubbles" },
+    { "path": "packages/google" },
     { "path": "packages/memory" },
     { "path": "packages/ontology" },
     { "path": "scripts" },
