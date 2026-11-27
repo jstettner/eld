@@ -28,10 +28,11 @@ A listener is a channel eld answers on, such as iMessage through BlueBubbles. Ea
 
 A message that is exactly one of these is answered by eld itself, never by the model, in any listener:
 
-| Command   | Does                                                                                                                        |
-| --------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `/new`    | Starts a fresh conversation in this thread. The old one is kept in the thread's `previous/` folder.                         |
-| `/status` | The thread's model and thinking level, how much of the model's context the conversation uses, and how many messages it has. |
+| Command    | Does                                                                                                                                                                                          |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/new`     | Starts a fresh conversation in this thread. The old one is kept in the thread's `previous/` folder.                                                                                           |
+| `/status`  | The thread's model and thinking level, how much of the model's context the conversation uses, and how many messages it has.                                                                   |
+| `/compact` | Compacts the thread's conversation now: pi summarizes the older part and keeps the recent turns. With `compactAfterIdle` on the session, eld also does this on its own after a quiet stretch. |
 
 Anything else, even "/new please", goes to the model as an ordinary message.
 

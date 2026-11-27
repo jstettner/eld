@@ -49,8 +49,17 @@ const countingPi = Effect.gen(function*() {
   const chats = yield* Ref.make<ReadonlyArray<string>>([])
   const turned = yield* Ref.make<ReadonlyArray<string>>([])
   const fresh = yield* Ref.make<ReadonlyArray<string>>([])
+  const compacted = yield* Ref.make<ReadonlyArray<string>>([])
 
   const pi = Pi.of({
+    compact: Effect.fn("Pi.compact")(function*(_name, _session, { thread }) {
+      yield* Ref.update(compacted, (all) => [...all, thread])
+
+      return Command.Compaction.cases.Compacted.make({
+        before: Command.Tokens.make(54_000),
+        after: Command.Tokens.make(8_000)
+      })
+    }),
     run: Effect.fn("Pi.run")(function*() {
       return yield* Effect.die("no jobs in these tests")
     }),
@@ -84,7 +93,7 @@ const countingPi = Effect.gen(function*() {
     })
   })
 
-  return { pi, peaks, sessions, chats, turned, fresh }
+  return { pi, peaks, sessions, chats, turned, fresh, compacted }
 })
 
 const decodeSettings = Schema.decodeUnknownSync(Settings.Settings)
@@ -124,7 +133,7 @@ describe("Listeners", () => {
       ])
     }).pipe(Effect.scoped, Effect.provide(services)))
 
-  it.live("answers /new and /status itself, and sends everything else to the model", () =>
+  it.live("answers /new, /status and /compact itself, and sends everything else to the model", () =>
     Effect.gen(function*() {
       replies.length = 0
 
@@ -133,12 +142,12 @@ describe("Listeners", () => {
         listeners: [{
           module: fileURLToPath(new URL("./fixtures/CommandExtension.ts", import.meta.url)),
           session: "imessage",
-          config: { texts: ["/new", "  /STATUS ", "/new please"] }
+          config: { texts: ["/new", "  /STATUS ", "/compact", "/new please"] }
         }]
       }
 
       const home = yield* homeIn(settings)
-      const { pi, turned, fresh } = yield* countingPi
+      const { pi, turned, fresh, compacted } = yield* countingPi
 
       yield* Listeners.start(decodeSettings(settings)).pipe(
         Effect.provideService(Home, home),
@@ -151,6 +160,55 @@ describe("Listeners", () => {
       expect(replies[0]).toBe("Started a new conversation.")
       expect(replies[1]).toContain("21,000 of 262,144 tokens (8%)")
       expect(replies[1]).toContain("34 messages")
+      expect(replies[2]).toBe("Compacted the conversation: 54,000 tokens down to about 8,000.")
+      expect(yield* Ref.get(compacted)).toEqual(["a"])
+    }).pipe(Effect.scoped, Effect.provide(services)))
+
+  it.live("compacts a conversation left idle, once, and leaves busy ones alone", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+
+      const settings = {
+        sessions: { imessage: { compactAfterIdle: 60 } },
+        listeners: [{
+          module: fileURLToPath(new URL("./fixtures/CommandExtension.ts", import.meta.url)),
+          session: "imessage",
+          config: { texts: [] }
+        }]
+      }
+
+      const home = yield* homeIn(settings)
+
+      const conversation = Effect.fn(function*(thread: string, hoursAgo: number) {
+        const folder = path.join(home.sessions, "imessage", thread)
+        const file = path.join(folder, "conversation.jsonl")
+        const at = new Date(Date.now() - hoursAgo * 3_600_000)
+
+        yield* fs.makeDirectory(folder, { recursive: true })
+        yield* fs.writeFileString(file, "{}\n")
+        yield* fs.utimes(file, at, at)
+      })
+
+      yield* conversation("quiet", 3)
+      yield* conversation("chatting", 0)
+
+      const once = Effect.gen(function*() {
+        const { pi, compacted } = yield* countingPi
+
+        yield* Effect.scoped(
+          Listeners.start(decodeSettings(settings)).pipe(
+            Effect.provideService(Home, home),
+            Effect.provideService(Pi, pi),
+            Effect.andThen(Effect.sleep("300 millis"))
+          )
+        )
+
+        return yield* Ref.get(compacted)
+      })
+
+      expect(yield* once).toEqual(["quiet"])
+      expect(yield* once).toEqual([])
     }).pipe(Effect.scoped, Effect.provide(services)))
 
   it.live("starts a listener again after it fails", () =>

@@ -40,13 +40,14 @@ being ignored.
 
 ## A session
 
-| Key          |                                                                                                                                         |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `extensions` | pi extensions to load, as paths. Only these load.                                                                                       |
-| `skills`     | Skill folders to load. Only these load, plus eld's own `eld` skill.                                                                     |
-| `model`      | `provider/id`, as pi names it (`openai-codex/gpt-6.2-astra`, `ollama/inkling-2-mini:latest`). Defaults to pi's default for the account. |
-| `thinking`   | `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`.                                                                            |
-| `tools`      | The tools the session may use, by name. Leave it out for pi's defaults. A session without `bash` can't run commands.                    |
+| Key                |                                                                                                                                                                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `extensions`       | pi extensions to load, as paths. Only these load.                                                                                                                                                                                   |
+| `skills`           | Skill folders to load. Only these load, plus eld's own `eld` skill.                                                                                                                                                                 |
+| `model`            | `provider/id`, as pi names it (`openai-codex/gpt-6.2-astra`, `ollama/inkling-2-mini:latest`). Defaults to pi's default for the account.                                                                                             |
+| `thinking`         | `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`.                                                                                                                                                                        |
+| `tools`            | The tools the session may use, by name. Leave it out for pi's defaults. A session without `bash` can't run commands.                                                                                                                |
+| `compactAfterIdle` | Minutes. For a session a listener uses: when a chat has been quiet this long, eld compacts its conversation once (pi summarizes the older part), so the next message starts from a short context and still knows what was going on. |
 
 Relative paths are relative to eld's home. `main` is the session `eld` opens in a terminal; jobs can't use it.
 

@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Option, Path, Schedule, Schema, Semaphore } from "effect"
+import { Clock, Effect, FileSystem, Option, Path, Schedule, Schema, Semaphore } from "effect"
 import { pathToFileURL } from "node:url"
 import * as Environment from "./Environment/Environment.ts"
 import * as Extension from "./Extension.ts"
@@ -10,8 +10,10 @@ import { Pi } from "./Pi.ts"
 import * as Settings from "./Settings/Settings.ts"
 import * as SettingsFile from "./Settings/SettingsFile.ts"
 import * as Command from "./Thread/Command.ts"
+import * as Idle from "./Thread/Idle.ts"
 import type * as Thread from "./Thread/Thread.ts"
 import * as ThreadFiles from "./Thread/ThreadFiles.ts"
+import * as Time from "./Time.ts"
 
 class NotLoadable extends Schema.TaggedError<NotLoadable>()("NotLoadable", { cause: Schema.Defect() }) {
   override get message(): string {
@@ -95,6 +97,7 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
     Effect.mapError(() => new NoSession({ session: listener.session }))
   )
 
+  const files = yield* Effect.context<FileSystem.FileSystem | Path.Path | Home>()
   const locks = new Map<Thread.Name, Semaphore.Semaphore>()
 
   const lockFor = Effect.fn("Listeners.lockFor")(function*(thread: Thread.Name) {
@@ -123,7 +126,12 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
       onNone: () => pi.turn(listener.session, session, chatWith(thread), zone, text),
       onSome: Command.Command.match({
         New: () => pi.fresh(listener.session, thread).pipe(Effect.as(Command.started)),
-        Status: () => pi.status(listener.session, session, chatWith(thread), zone).pipe(Effect.map(Command.describe))
+        Status: () => pi.status(listener.session, session, chatWith(thread), zone).pipe(Effect.map(Command.describe)),
+        Compact: () =>
+          pi.compact(listener.session, session, chatWith(thread), zone).pipe(
+            Effect.tap(() => ThreadFiles.markCompacted(listener.session, thread).pipe(Effect.provide(files))),
+            Effect.map(Command.compacted)
+          )
       })
     })
 
@@ -136,6 +144,42 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
     storage,
     ...(yield* Extension.signals(extension.name)),
     turn: (thread, text) => Effect.flatMap(lockFor(thread), (lock) => lock.withPermits(1)(answer(thread, text)))
+  }
+
+  const compactIdle = (idle: Time.Minutes) =>
+    Effect.gen(function*() {
+      const now = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
+
+      yield* Effect.forEach(yield* ThreadFiles.threads(listener.session), (thread) =>
+        Effect.gen(function*() {
+          const last = yield* ThreadFiles.activity(listener.session, thread)
+          const compacted = yield* ThreadFiles.compactedAt(listener.session, thread)
+
+          if (Option.isNone(last) || !Idle.due(last.value, compacted, idle, now)) return
+
+          const lock = yield* lockFor(thread)
+
+          const outcome = yield* lock.withPermits(1)(
+            pi.compact(listener.session, session, chatWith(thread), zone).pipe(
+              Effect.tap(() => ThreadFiles.markCompacted(listener.session, thread))
+            )
+          )
+
+          yield* Effect.logInfo(
+            Command.Compaction.guards.Compacted(outcome) ? "conversation compacted" : "nothing to compact"
+          ).pipe(Effect.annotateLogs({ thread }))
+        }))
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("idle compaction failed").pipe(Effect.annotateLogs({ reason: error.message }))
+      )
+    )
+
+  if (session.compactAfterIdle !== undefined) {
+    yield* compactIdle(session.compactAfterIdle).pipe(
+      Effect.repeat(Schedule.spaced("10 minutes")),
+      Effect.forkScoped
+    )
   }
 
   yield* Effect.logInfo("listener started").pipe(Effect.annotateLogs({ listener: extension.name }))

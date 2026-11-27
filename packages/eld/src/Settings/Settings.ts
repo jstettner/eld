@@ -26,7 +26,8 @@ export const Session = Schema.Struct({
   skills: Schema.Array(Source).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   model: Schema.optional(ModelName),
   thinking: Schema.optional(Thinking),
-  tools: Schema.optional(Schema.Array(ToolName))
+  tools: Schema.optional(Schema.Array(ToolName)),
+  compactAfterIdle: Schema.optional(Time.Minutes)
 }).annotate({ identifier: "Session" })
 
 export type Session = typeof Session.Type

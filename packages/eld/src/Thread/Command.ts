@@ -4,14 +4,16 @@ import * as Thread from "./Thread.ts"
 
 export const Command = Schema.TaggedUnion({
   New: {},
-  Status: {}
+  Status: {},
+  Compact: {}
 })
 
 export type Command = typeof Command.Type
 
 const commands: Readonly<Record<string, Command>> = {
   "/new": Command.cases.New.make({}),
-  "/status": Command.cases.Status.make({})
+  "/status": Command.cases.Status.make({}),
+  "/compact": Command.cases.Compact.make({})
 }
 
 export const parse = (text: Thread.Text): Option.Option<Command> => Record.get(commands, text.trim().toLowerCase())
@@ -38,6 +40,17 @@ export type Status = typeof Status.Type
 
 export const started = Thread.Reply.make("Started a new conversation.")
 
+const Reason = Schema.String.pipe(Schema.brand("CompactionSkipped"))
+
+export const Compaction = Schema.TaggedUnion({
+  Compacted: { before: Tokens, after: Schema.optional(Tokens) },
+  Skipped: { reason: Reason }
+}).annotate({ identifier: "ThreadCompaction" })
+
+export type Compaction = typeof Compaction.Type
+
+export const skipped = (reason: string) => Compaction.cases.Skipped.make({ reason: Reason.make(reason) })
+
 const count = (n: number) => n.toLocaleString("en-US")
 
 export const describe = (status: Status): Thread.Reply =>
@@ -53,4 +66,15 @@ export const describe = (status: Status): Thread.Reply =>
       }`,
       `conversation: ${count(status.messages)} messages`
     ].join("\n")
+  )
+
+export const compacted = (outcome: Compaction): Thread.Reply =>
+  Thread.Reply.make(
+    Compaction.match(outcome, {
+      Compacted: ({ before, after }) =>
+        `Compacted the conversation: ${count(before)} tokens${
+          after === undefined ? "" : ` down to about ${count(after)}`
+        }.`,
+      Skipped: ({ reason }) => `Nothing compacted: ${reason}`
+    })
   )

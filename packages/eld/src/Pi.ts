@@ -161,6 +161,10 @@ const unloaded = (loader: DefaultResourceLoader): ReadonlyArray<Settings.Resourc
     ...loader.getSkills().diagnostics.flatMap(({ type, path }) => type === "error" ? [path ?? "a skill"] : [])
   ].map((path) => Settings.ResourcePath.make(path))
 
+const decodeMessage = Schema.decodeUnknownOption(
+  Schema.Struct({ message: Schema.String.pipe(Schema.brand("PiErrorMessage")) })
+)
+
 const choices = Effect.fn("Pi.choices")(function*(session: Settings.Session) {
   const modelRuntime = yield* Effect.tryPromise({ try: () => ModelRuntime.create(), catch: failed("load") })
   const options: CreateAgentSessionOptions = { modelRuntime }
@@ -214,6 +218,12 @@ export class Pi extends Context.Service<Pi, {
     chat: Environment.Chat,
     zone: Option.Option<Trigger.Zone>
   ) => Effect.Effect<Command.Status, RunError | FileError.FileError>
+  readonly compact: (
+    name: Job.SessionName,
+    session: Settings.Session,
+    chat: Environment.Chat,
+    zone: Option.Option<Trigger.Zone>
+  ) => Effect.Effect<Command.Compaction, RunError | FileError.FileError>
 }>()("eld/Pi") {
   static readonly layer = Layer.effect(
     Pi,
@@ -345,6 +355,45 @@ export class Pi extends Context.Service<Pi, {
             open(conversation, home.cwd, session, chat, zone),
             ({ agent, modelRuntime }) =>
               configure(agent, modelRuntime, session).pipe(Effect.map(() => statusOf(agent))),
+            ({ agent }) => Effect.sync(() => agent.dispose())
+          )
+        }, Effect.provide(files)),
+        compact: Effect.fn("Pi.compact")(function*(
+          name: Job.SessionName,
+          session: Settings.Session,
+          chat: Environment.Chat,
+          zone: Option.Option<Trigger.Zone>
+        ) {
+          const directory = yield* ThreadFiles.directory(name, chat.thread)
+          const conversation = Conversation.cases.Continued.make({ directory, sent: [] })
+
+          return yield* Effect.acquireUseRelease(
+            open(conversation, home.cwd, session, chat, zone),
+            ({ agent, modelRuntime }) =>
+              configure(agent, modelRuntime, session).pipe(
+                Effect.andThen(
+                  Effect.tryPromise({
+                    try: () => agent.compact(),
+                    catch: (cause) =>
+                      Command.skipped(
+                        Option.getOrElse(
+                          Option.map(decodeMessage(cause), ({ message }) => message),
+                          () => "pi couldn't compact it"
+                        )
+                      )
+                  }).pipe(
+                    Effect.map((result): Command.Compaction =>
+                      Command.Compaction.cases.Compacted.make({
+                        before: Command.Tokens.make(result.tokensBefore),
+                        after: result.estimatedTokensAfter === undefined
+                          ? undefined
+                          : Command.Tokens.make(result.estimatedTokensAfter)
+                      })
+                    ),
+                    Effect.catch(Effect.succeed)
+                  )
+                )
+              ),
             ({ agent }) => Effect.sync(() => agent.dispose())
           )
         }, Effect.provide(files))
