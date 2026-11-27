@@ -5,7 +5,7 @@ import * as Interactive from "eld/Interactive"
 import { Directory } from "eld/Paths"
 
 describe("Interactive.args", () => {
-  it("opens pi with only the main session's extensions and skills, continuing its latest conversation", () => {
+  it("opens pi with only the main session's extensions and skills, in a new conversation", () => {
     expect(
       Interactive.args(
         { extensions: ["/eld/extensions/memory.ts"], skills: ["/eld/skills/ontology", "/eld/skills/dream"] },
@@ -29,8 +29,7 @@ describe("Interactive.args", () => {
       "--use-theme",
       "eld-light/eld",
       "--session-dir",
-      "/eld/sessions/main",
-      "--continue"
+      "/eld/sessions/main"
     ])
   })
 
@@ -61,8 +60,7 @@ describe("Interactive.args", () => {
       "--use-theme",
       "eld-light/eld",
       "--session-dir",
-      "/eld/sessions/main",
-      "--continue"
+      "/eld/sessions/main"
     ])
   })
 })

@@ -30,8 +30,7 @@ export const args = (
   "--use-theme",
   Themes.choice,
   "--session-dir",
-  sessions,
-  "--continue"
+  sessions
 ]
 
 export const open = Effect.fn("Interactive.open")(function*() {
