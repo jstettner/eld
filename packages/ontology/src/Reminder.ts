@@ -14,9 +14,11 @@ export type Emitted = typeof Emitted.Type
 
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/
 
+export const isTimestamp = (value: string): boolean => TIMESTAMP.test(value) && !Number.isNaN(Date.parse(value))
+
 export const parse = (note: Overview.Note): Option.Option<Reminder> =>
   Option.fromNullishOr(/^Remind:[ \t]*(\S+)[ \t]*$/m.exec(note.text)?.[1]).pipe(
-    Option.filter((value) => TIMESTAMP.test(value)),
+    Option.filter(isTimestamp),
     Option.map((value) => Date.parse(value)),
     Option.filter((at) => !Number.isNaN(at)),
     Option.map((at) => ({ path: note.path, at: Time.EpochMillis.make(at) }))

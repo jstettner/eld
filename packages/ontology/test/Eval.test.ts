@@ -66,17 +66,7 @@ describe("Eval.judge", () => {
     expect(Eval.judge(before, made("2026-11-23"), window, stamped)._tag).toBe("Failed")
   })
 
-  it("tells an untouched note and an untouched vault from changed ones", () => {
-    expect(
-      Eval.judge(
-        before,
-        after,
-        window,
-        Eval.Check.cases.Same.make({ path: Eval.Check.cases.Same.fields.path.make("topics/Interview.md"), why })
-      )._tag
-    ).toBe(
-      "Passed"
-    )
+  it("tells an untouched vault from a changed one", () => {
     expect(Eval.judge(before, after, window, Eval.Check.cases.Unchanged.make({ why }))._tag).toBe("Failed")
     expect(Eval.judge(before, before, window, Eval.Check.cases.Unchanged.make({ why }))._tag).toBe("Passed")
   })
@@ -111,5 +101,55 @@ describe("Eval.judge", () => {
     expect(Eval.judge(start, untagged, window, share)._tag).toBe("Failed")
     expect(Eval.judge(start, tagged, window, body)._tag).toBe("Passed")
     expect(Eval.judge(start, pointed, window, body)._tag).toBe("Failed")
+  })
+
+  it("tells a task whose body still says it's pending, and one that grew a section, from tidy ones", () => {
+    const task = (body: string, sections = "") =>
+      `---\ncreated: 2026-11-20 14:00\naliases: []\n---\nTags:\nStatus: done\n\n# Call\n\n${body}\n${sections}## Log\n- 2026-11-20 It still needs to reschedule.\n`
+
+    const start = vault({ "tasks/Call.md": task("The user needs to reschedule.") })
+
+    const lacks = Eval.Check.cases.Lacks.make({
+      path: pattern("^tasks/Call\\.md$"),
+      text: pattern("^(?!- ).*needs to reschedule"),
+      why
+    })
+
+    const kept = Eval.Check.cases.Sections.make({
+      path: Eval.Check.cases.Sections.fields.path.make("tasks/Call.md"),
+      why
+    })
+
+    expect(Eval.judge(start, start, window, lacks)._tag).toBe("Failed")
+    expect(Eval.judge(start, vault({ "tasks/Call.md": task("Dropped; not rescheduled.") }), window, lacks)._tag).toBe(
+      "Passed"
+    )
+    expect(Eval.judge(start, vault({}), window, lacks)._tag).toBe("Failed")
+    expect(Eval.judge(start, vault({ "tasks/Call.md": task("x", "## Another alert\n\n") }), window, kept)._tag).toBe(
+      "Failed"
+    )
+    expect(Eval.judge(start, vault({ "tasks/Call.md": task("y") }), window, kept)._tag).toBe("Passed")
+  })
+
+  it("holds every note the run wrote to the vault's note shape, and ignores the ones it didn't touch", () => {
+    const valid = Eval.Check.cases.Valid.make({ why })
+    const broken = vault({ "topics/Old.md": "# Old\n" })
+    const conventional = "---\ncreated: 2026-11-23 18:01\naliases: []\n---\nTags:\n\n# Picnic\n"
+
+    expect(
+      Eval.judge(broken, vault({ "topics/Old.md": "# Old\n", "events/Picnic.md": conventional }), window, valid)._tag
+    )
+      .toBe("Passed")
+    expect(
+      Eval.judge(
+        broken,
+        vault({ "topics/Old.md": "# Old\n", "events/Picnic.md": conventional.replace("Tags:", "Tags: [[x]]") }),
+        window,
+        valid
+      )._tag
+    ).toBe("Failed")
+    expect(Eval.judge(broken, vault({ "topics/Old.md": "# Old\n", "topics/Review": "" }), window, valid)._tag).toBe(
+      "Failed"
+    )
   })
 })

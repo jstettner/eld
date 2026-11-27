@@ -1,5 +1,7 @@
 import { Array, Option, Record, Schema } from "effect"
 import { Time } from "eld"
+import * as Conventions from "./Conventions.ts"
+import * as Overview from "./Overview.ts"
 
 export const Pattern = Schema.String.pipe(Schema.brand("EvalPattern"))
 
@@ -9,7 +11,7 @@ const Why = Schema.String.pipe(Schema.brand("EvalWhy"))
 
 const Tag = Schema.String.pipe(Schema.brand("EvalTag"))
 
-const RelativePath = Schema.String.pipe(Schema.brand("VaultPath"))
+const RelativePath = Conventions.VaultPath
 
 const Content = Schema.String.pipe(Schema.brand("VaultContent"))
 
@@ -17,9 +19,11 @@ export const Check = Schema.TaggedUnion({
   Exists: { path: Pattern, why: Why },
   Missing: { path: Pattern, why: Why },
   Contains: { path: Pattern, text: Pattern, why: Why },
-  Same: { path: RelativePath, why: Why },
+  Lacks: { path: Pattern, text: Pattern, why: Why },
+  Sections: { path: RelativePath, why: Why },
   Unchanged: { why: Why },
   Stamped: { why: Why },
+  Valid: { why: Why },
   Share: {
     path: Pattern,
     other: RelativePath,
@@ -33,6 +37,7 @@ export type Check = typeof Check.Type
 
 export const Scenario = Schema.Struct({
   name: Schema.String.pipe(Schema.brand("EvalName")),
+  from: Schema.Literals(["user", "mail"]),
   says: Schema.String.pipe(Schema.brand("EvalMessage")),
   adds: Schema.Record(RelativePath, Content),
   checks: Schema.Array(Check)
@@ -79,6 +84,9 @@ const tagsOf = (text: string): ReadonlyArray<string> =>
 
 const withoutTags = (text: string): string => text.replace(/^Tags:.*$/m, "")
 
+const sections = (text: Option.Option<string>): number =>
+  Option.getOrElse(text, () => "").split("\n").filter((line) => line.startsWith("## ")).length
+
 export const judge = (before: Snapshot, after: Snapshot, window: Window, check: Check): Verdict => {
   const verdict = (passed: boolean, why: typeof Why.Type) =>
     passed ? Verdict.cases.Passed.make({ why }) : Verdict.cases.Failed.make({ why })
@@ -93,11 +101,15 @@ export const judge = (before: Snapshot, after: Snapshot, window: Window, check: 
         ),
         why
       ),
-    Same: ({ path, why }) =>
+    Lacks: ({ path, text, why }) =>
       verdict(
-        Record.get(before, path).pipe(Option.getOrUndefined) === Record.get(after, path).pipe(Option.getOrUndefined),
+        matching(after, path).length > 0 && matching(after, path).every((each) =>
+          !new RegExp(text, "im").test(Option.getOrElse(Record.get(after, each), () => ""))
+        ),
         why
       ),
+    Sections: ({ path, why }) =>
+      verdict(Record.has(after, path) && sections(Record.get(before, path)) === sections(Record.get(after, path)), why),
     Stamped: ({ why }) =>
       verdict(
         Record.keys(after).filter((path) => !Record.has(before, path) && !path.startsWith("tags/")).every((path) =>
@@ -124,6 +136,23 @@ export const judge = (before: Snapshot, after: Snapshot, window: Window, check: 
           === Option.map(Record.get(after, path), withoutTags).pipe(Option.getOrUndefined),
         why
       ),
+    Valid: ({ why }) => {
+      const stubs = new Set(
+        Record.keys(after).filter((path) => path.startsWith("tags/")).map((path) =>
+          Conventions.Tag.make(path.slice(5).replace(/\.md$/, "").toLowerCase())
+        )
+      )
+
+      return verdict(
+        Record.keys(after).filter((path) =>
+          Option.getOrUndefined(Record.get(before, path)) !== Option.getOrUndefined(Record.get(after, path))
+        ).every((path) =>
+          Conventions.problems(path, Overview.NoteText.make(Option.getOrElse(Record.get(after, path), () => "")), stubs)
+            .length === 0
+        ),
+        why
+      )
+    },
     Unchanged: ({ why }) =>
       verdict(
         Record.keys(before).length === Record.keys(after).length
@@ -139,13 +168,15 @@ const scenario = (
   name: string,
   says: string,
   checks: ReadonlyArray<Check>,
-  adds: Readonly<Record<string, string>> = {}
+  adds: Readonly<Record<string, string>> = {},
+  from: Scenario["from"] = "user"
 ): Scenario =>
   Schema.decodeSync(Scenario)({
     name,
+    from,
     says,
     adds,
-    checks: [...checks, stamped].map((each) => Schema.encodeSync(Check)(each))
+    checks: [...checks, stamped, valid].map((each) => Schema.encodeSync(Check)(each))
   })
 
 const exists = (path: string, why: string) => Check.cases.Exists.make({ path: Pattern.make(path), why: Why.make(why) })
@@ -156,7 +187,11 @@ const missing = (path: string, why: string) =>
 const contains = (path: string, text: string, why: string) =>
   Check.cases.Contains.make({ path: Pattern.make(path), text: Pattern.make(text), why: Why.make(why) })
 
-const same = (path: string, why: string) => Check.cases.Same.make({ path: RelativePath.make(path), why: Why.make(why) })
+const lacks = (path: string, text: string, why: string) =>
+  Check.cases.Lacks.make({ path: Pattern.make(path), text: Pattern.make(text), why: Why.make(why) })
+
+const sectionsKept = (path: string, why: string) =>
+  Check.cases.Sections.make({ path: RelativePath.make(path), why: Why.make(why) })
 
 const unchanged = (why: string) => Check.cases.Unchanged.make({ why: Why.make(why) })
 
@@ -171,6 +206,8 @@ const share = (path: string, other: string, ignoring: ReadonlyArray<string>, why
 const body = (path: string, why: string) => Check.cases.Body.make({ path: RelativePath.make(path), why: Why.make(why) })
 
 const stamped = Check.cases.Stamped.make({ why: Why.make("stamps each new note with the time it was made") })
+
+const valid = Check.cases.Valid.make({ why: Why.make("every note it wrote has the vault's note shape") })
 
 const newYearsEve = `---
 created: 2026-11-20 18:00
@@ -198,6 +235,94 @@ What the user is considering buying on Black Friday 2026.
 | --- | --- | --- |
 | Stand mixer | 30% off | |
 `
+
+const productionAlerts = `---
+created: 2026-11-10 09:00
+aliases: []
+---
+Tags:
+
+# Production alerts
+
+Error alerts from the user's app in production, as the error tracker reports them.
+
+## November 4 image-upload escalation
+
+The November 4 alert APP-290 reports a handled \`413 Payload Too Large\` from the image uploader. It names no affected
+customer and no recovery.
+
+## November 23 checkout escalation
+
+Since November 23, 5:05 PM, the error tracker reports \`TimeoutError: payments gateway\` from the checkout service, all
+on release 7c1d3e0. Issues so far: APP-311 (card checkout) and APP-312 (refunds).
+
+## Log
+- 2026-11-23 APP-311 and APP-312 escalated with TimeoutError: payments gateway, release 7c1d3e0.
+`
+
+const domainRenewal = `---
+created: 2026-11-02 10:00
+aliases: []
+---
+Tags: [[finances]]
+Status: open
+Due: 2026-12-01
+Remind:
+
+# Renew the domain
+
+The user's domain, northpaw.dev, expires December 1, 2026. Renew it at the registrar before then.
+
+## Log
+- 2026-11-02 The registrar's first expiry notice arrived, 30 days out.
+`
+
+const harborCall = `---
+created: 2026-11-20 14:00
+aliases: []
+---
+Tags: [[client]]
+Status: open
+Due:
+Remind: 2026-11-24T09:00:00-05:00
+
+# Reschedule the renewal call with Harbor Labs
+
+[[Harbor Labs]] asked to move Tuesday's 2:30 renewal call. The user needs to reschedule it or follow up by email.
+
+## Log
+- 2026-11-20 Harbor Labs asked to move the Tuesday call.
+`
+
+const dentalCleaning = `---
+created: 2026-11-05 08:30
+aliases: []
+---
+Tags:
+Status: open
+Due: 2026-12-15
+Remind: 2026-11-30T10:00:00-05:00
+
+# Book a dental cleaning
+
+The user needs to book a cleaning before December 15, while this year's insurance still covers it.
+
+## Log
+- 2026-11-05 Insurance covers one more cleaning this year.
+`
+
+const alertMail = `From: alerts@tracker.example
+Subject: APP-313 escalating: TimeoutError: payments gateway
+
+Issue APP-313 is escalating in production.
+TimeoutError: payments gateway
+POST /checkout/gift-cards
+release 7c1d3e0 · handled: yes`
+
+const renewalMail = `From: billing@registrar.example
+Subject: northpaw.dev expires in 7 days
+
+Your domain northpaw.dev expires on December 1, 2026. Renew now to keep it.`
 
 export const scenarios: ReadonlyArray<Scenario> = [
   scenario("an occasion, not a person's trip", "rosa's coming for new year's eve, she gets in december 30th", [
@@ -334,7 +459,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
         "^(topics|events)/(?!Black Friday 2026\\.md$|Wishlist\\.md$|Take-home exercise\\.md$|Theo's wedding September 2027\\.md$)",
         "no new note"
       ),
-      same("topics/Wishlist.md", "leaves the evergreen wishlist alone")
+      body("topics/Wishlist.md", "leaves the evergreen wishlist's body alone; a shared tag is fine")
     ],
     { "events/Black Friday 2026.md": blackFriday }
   ),
@@ -345,7 +470,56 @@ export const scenarios: ReadonlyArray<Scenario> = [
   scenario("a commitment is a task", "i need to renew my driver's license before the road trip in june", [
     exists("^tasks/.*licen[cs]e.*\\.md$", "creates a task for the license"),
     contains("^tasks/.*licen[cs]e.*\\.md$", "^Status: open", "the task is open")
-  ])
+  ]),
+  scenario(
+    "another alert for a known incident updates its entry",
+    alertMail,
+    [
+      contains("^topics/Production alerts\\.md$", "APP-313", "records the new issue on the incident"),
+      sectionsKept("topics/Production alerts.md", "adds no section for one more alert"),
+      missing("^(topics|tasks)/(?!(Production alerts|Take-home exercise|Wishlist)\\.md$)", "no new note for the alert")
+    ],
+    { "topics/Production alerts.md": productionAlerts },
+    "mail"
+  ),
+  scenario(
+    "held out: a repeat notice for a known task",
+    renewalMail,
+    [
+      sectionsKept("tasks/Renew the domain.md", "adds no section for one more notice"),
+      missing("^tasks/(?!Renew the domain\\.md$)", "no second task for the renewal")
+    ],
+    { "tasks/Renew the domain.md": domainRenewal },
+    "mail"
+  ),
+  scenario(
+    "closing a task rewrites where it stands",
+    "forget about rescheduling the harbor labs call, we're settling the renewal over email",
+    [
+      contains("^tasks/Reschedule the renewal call with Harbor Labs\\.md$", "^Status: done", "closes the task"),
+      lacks("^tasks/Reschedule the renewal call with Harbor Labs\\.md$", "^Remind:[ \\t]*\\S", "clears the reminder"),
+      lacks(
+        "^tasks/Reschedule the renewal call with Harbor Labs\\.md$",
+        "^(?!- ).*needs to reschedule",
+        "the body no longer says it still needs doing"
+      )
+    ],
+    { "tasks/Reschedule the renewal call with Harbor Labs.md": harborCall }
+  ),
+  scenario(
+    "held out: done elsewhere, so the task says so",
+    "never mind the dental cleaning, i already booked it myself for dec 10",
+    [
+      contains("^tasks/Book a dental cleaning\\.md$", "^Status: done", "closes the task"),
+      lacks("^tasks/Book a dental cleaning\\.md$", "^Remind:[ \\t]*\\S", "clears the reminder"),
+      lacks(
+        "^tasks/Book a dental cleaning\\.md$",
+        "^(?!- ).*needs to book",
+        "the body no longer says it still needs booking"
+      )
+    ],
+    { "tasks/Book a dental cleaning.md": dentalCleaning }
+  )
 ]
 
 export const passed = (verdicts: ReadonlyArray<Verdict>): boolean => Array.every(verdicts, Verdict.guards.Passed)

@@ -5,12 +5,16 @@ import { Extension } from "eld"
 import { Home } from "eld/Home"
 import * as NoteStamps from "./NoteStamps.ts"
 import * as ReminderFiles from "./ReminderFiles.ts"
+import * as Upkeep from "./Upkeep.ts"
+import { vaultOf } from "./Vault.ts"
 
 const services = Home.layer.pipe(Layer.provideMerge(NodeServices.layer))
 
 export default function(pi: ExtensionAPI) {
   const runtime = Extension.runtime(pi, services)
   let started = Option.none<NoteStamps.Before>()
+
+  Upkeep.watch(pi, vaultOf.pipe(Effect.provide(services), Effect.orDie))
 
   pi.on("agent_start", async () => {
     started = await runtime.runPromise(NoteStamps.before().pipe(Effect.option))

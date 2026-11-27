@@ -47,20 +47,21 @@ about it.
 
 ## Where things go
 
-| What you learned                                                                                 | Where it goes                                                                                |
-| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| A list for one occasion or period (Black Friday 2026, holiday gifts 2026, a trip's packing list) | An event named for the occasion, with the list in its body; not a section of a standing list |
-| A list the user keeps going (a wishlist, books to read, restaurants to try)                      | A topic tagged `[[collection]]`; add to it rather than starting another                      |
-| Logistics: flights, arrivals, hotels, reservations, tickets                                      | The event they serve (`New Year's Eve 2026`, `Theo's wedding September 2027`)                |
-| Who is coming to an event                                                                        | `Attendees:` on the event, linking their people notes                                        |
-| Something the user committed to do                                                               | One task per outcome in `tasks/`, with `Status: open`                                        |
-| A reminder ("remind me Friday at 9")                                                             | `Remind:` on that task, creating the task if needed. eld texts them then                     |
-| How one person did, said or decided something                                                    | That person's note (or the meeting's), linking the topic                                     |
-| A change to a reusable method, list or framework                                                 | The topic note, only when the user adopts the change                                         |
-| What a company needs, decided or is doing                                                        | The company note; a dated meeting note if there was a meeting                                |
-| A new reply or step in an ongoing thread                                                         | A dated Log bullet on the existing task or subject, not a new note                           |
-| Small talk, thanks, greetings, routine notifications                                             | Nowhere                                                                                      |
-| A pitch, cold intro, recruiter or sales message the user didn't ask for                          | Nowhere: no person, company or task, unless the user replies or asks to keep it              |
+| What you learned                                                                                 | Where it goes                                                                                    |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| A list for one occasion or period (Black Friday 2026, holiday gifts 2026, a trip's packing list) | An event named for the occasion, with the list in its body; not a section of a standing list     |
+| A list the user keeps going (a wishlist, books to read, restaurants to try)                      | A topic tagged `[[collection]]`; add to it rather than starting another                          |
+| Logistics: flights, arrivals, hotels, reservations, tickets                                      | The event they serve (`New Year's Eve 2026`, `Theo's wedding September 2027`)                    |
+| Who is coming to an event                                                                        | `Attendees:` on the event, linking their people notes                                            |
+| Something the user committed to do                                                               | One task per outcome in `tasks/`, with `Status: open`                                            |
+| A reminder ("remind me Friday at 9")                                                             | `Remind:` on that task, creating the task if needed. eld texts them then                         |
+| How one person did, said or decided something                                                    | That person's note (or the meeting's), linking the topic                                         |
+| A change to a reusable method, list or framework                                                 | The topic note, only when the user adopts the change                                             |
+| What a company needs, decided or is doing                                                        | The company note; a dated meeting note if there was a meeting                                    |
+| A new reply or step in an ongoing thread                                                         | A dated Log bullet on the existing task or subject, not a new note                               |
+| Another alert or notice about something already in the vault (the same error, outage or expiry)  | Update that entry: add the new detail to its section or one Log bullet; no new section per alert |
+| Small talk, thanks, greetings, routine notifications                                             | Nowhere                                                                                          |
+| A pitch, cold intro, recruiter or sales message the user didn't ask for                          | Nowhere: no person, company or task, unless the user replies or asks to keep it                  |
 
 Write a list of things the user is tracking as a table, one row per item, with the columns that help them decide
 (item, details or why, price, link, status), shaped like the user's other lists. Bullets are hard to scan.
@@ -118,7 +119,9 @@ The user's accountant, at [[Hollis & Grant]].
 - "What do I need to do?" comes from `rg "^Status:" tasks/` and the `Due:`/`Remind:` lines.
 - To remind the user, set `Remind:` on the task; eld texts them at that time. Clear or move it once it has passed.
 - List upcoming reminders: `rg --no-heading -o '^Remind: (\S+)' -r '$1' tasks/ | awk -F'\\.md:' '{print $2"\t"$1".md"}' | sort`.
-- When the user says something is done or cancelled, set `Status: done`, add an outcome bullet, and read it back.
+- When the user says something is done, cancelled or no longer wanted, close the task: set `Status: done`, clear
+  `Remind:`, add an outcome bullet, and rewrite the body to say how it ended, so no sentence still says it needs doing
+  (the Log keeps the history). Never delete a task. Read it back.
   For archiving, see [tasks](references/tasks.md).
 
 ## The web

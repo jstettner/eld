@@ -8,8 +8,12 @@ import {
 } from "@earendil-works/pi-coding-agent"
 import { Clock, Duration, Effect, FileSystem, Option, Path, Record, Schema } from "effect"
 import { Settings, Time } from "eld"
+import { Directory } from "eld/Paths"
 import { fileURLToPath } from "node:url"
+import * as Conventions from "./Conventions.ts"
 import * as Eval from "./Eval.ts"
+import * as Upkeep from "./Upkeep.ts"
+import * as Writing from "./Writing.ts"
 
 const fixture = fileURLToPath(new URL("../eval/vault", import.meta.url))
 
@@ -27,7 +31,11 @@ const snapshot = Effect.fn("EvalRun.snapshot")(function*(vault: string) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const files = yield* fs.readDirectory(vault, { recursive: true }).pipe(Effect.mapError(failed))
-  const notes = files.filter((file) => file.endsWith(".md") && !file.split("/").some((part) => part.startsWith(".")))
+
+  const notes = yield* Effect.filter(
+    files.filter((file) => !file.split("/").some((part) => part.startsWith("."))),
+    (file) => Effect.map(fs.stat(path.join(vault, file)), (info) => info.type === "File")
+  ).pipe(Effect.mapError(failed))
 
   const read = yield* Effect.forEach(
     notes.toSorted(),
@@ -45,6 +53,12 @@ const replyOf = (agent: AgentSession): string =>
     part.type === "text" ? [part.text] : []
   ).join("").trim() ?? ""
 
+const resultsSaying = (agent: AgentSession, text: string): number =>
+  agent.state.messages.filter((message) =>
+    message.role === "toolResult"
+    && message.content.some((part) => part.type === "text" && part.text.includes(text))
+  ).length
+
 const toolCalls = (agent: AgentSession): number =>
   agent.state.messages.flatMap((message) =>
     message.role === "assistant" ? message.content.filter((part) => part.type === "toolCall") : []
@@ -52,16 +66,28 @@ const toolCalls = (agent: AgentSession): number =>
 
 const today = new Date(2026, 10, 23, 18, 0)
 
-const context = (vault: string, says: string) =>
+const framing = {
+  user: "This is a text conversation with the user. They see only your final reply, not your tool calls. They texted:",
+  mail:
+    "This is an unattended run: eld woke you because new mail arrived. Nobody reads your reply. Keep the vault current with what is worth keeping. The mail:"
+}
+
+const context = (vault: string, scenario: Eval.Scenario) =>
   [
     "Today is Monday, November 23, 2026, 6:00 PM (America/New_York).",
     `The ontology vault is at ${vault}; use it instead of ~/ontology.`,
-    "This is a text conversation with the user. They see only your final reply, not your tool calls. They texted:",
+    framing[scenario.from],
     "",
-    says
+    scenario.says
   ].join("\n")
 
-const converse = (cwd: string, skill: string, model: Settings.ModelName, text: string) =>
+const converse = (
+  cwd: string,
+  vault: string,
+  skill: string,
+  model: Option.Option<Settings.ModelName>,
+  text: string
+) =>
   Effect.acquireUseRelease(
     Effect.tryPromise({
       try: async () => {
@@ -73,16 +99,13 @@ const converse = (cwd: string, skill: string, model: Settings.ModelName, text: s
           noPromptTemplates: true,
           noThemes: true,
           noContextFiles: true,
-          additionalSkillPaths: [skill]
+          additionalSkillPaths: [skill],
+          extensionFactories: [(pi) => Upkeep.watch(pi, Effect.succeed(Directory.make(vault)))]
         })
 
         await resourceLoader.reload()
 
         const modelRuntime = await ModelRuntime.create()
-        const { provider, id } = Settings.modelParts(model)
-        const chosen = modelRuntime.getModel(provider, id)
-
-        if (chosen === undefined) throw new Error(`pi has no model ${model}`)
 
         const { session } = await createAgentSession({
           cwd,
@@ -91,7 +114,14 @@ const converse = (cwd: string, skill: string, model: Settings.ModelName, text: s
           sessionManager: SessionManager.inMemory(cwd)
         })
 
-        await session.setModel(chosen)
+        if (Option.isSome(model)) {
+          const { provider, id } = Settings.modelParts(model.value)
+          const chosen = modelRuntime.getModel(provider, id)
+
+          if (chosen === undefined) throw new Error(`pi has no model ${model.value}`)
+
+          await session.setModel(chosen)
+        }
 
         return session
       },
@@ -99,9 +129,14 @@ const converse = (cwd: string, skill: string, model: Settings.ModelName, text: s
     }),
     (agent) =>
       Effect.tryPromise({ try: () => agent.prompt(text), catch: failed }).pipe(
-        Effect.timeout("10 minutes"),
+        Effect.timeout("20 minutes"),
         Effect.mapError(failed),
-        Effect.map(() => ({ tools: toolCalls(agent), reply: replyOf(agent) }))
+        Effect.map(() => ({
+          tools: toolCalls(agent),
+          reply: replyOf(agent),
+          refused: resultsSaying(agent, Writing.refusal),
+          fixesAsked: resultsSaying(agent, Conventions.reportOpening)
+        }))
       ),
     (agent) => Effect.sync(() => agent.dispose())
   )
@@ -109,7 +144,7 @@ const converse = (cwd: string, skill: string, model: Settings.ModelName, text: s
 export const run = Effect.fn("EvalRun.run")(function*(
   scenario: Eval.Scenario,
   skill: string,
-  model: Settings.ModelName
+  model: Option.Option<Settings.ModelName>
 ) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
@@ -124,7 +159,15 @@ export const run = Effect.fn("EvalRun.run")(function*(
 
   const before = yield* snapshot(vault)
   const started = yield* Clock.currentTimeMillis
-  const { tools, reply } = yield* converse(root, skill, model, context(vault, scenario.says))
+
+  const { tools, reply, refused, fixesAsked } = yield* converse(
+    root,
+    vault,
+    skill,
+    model,
+    context(vault, scenario)
+  )
+
   const ended = yield* Clock.currentTimeMillis
   const took = Duration.millis(ended - started)
   const after = yield* snapshot(vault)
@@ -139,6 +182,8 @@ export const run = Effect.fn("EvalRun.run")(function*(
     took,
     tools,
     reply,
+    refused,
+    fixesAsked,
     created: Record.keys(after).filter((file) => !Record.has(before, file)),
     changed: Record.keys(after).filter((file) =>
       Record.has(before, file) &&
