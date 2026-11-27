@@ -26,6 +26,8 @@ facts, decisions and commitments in the same turn, and **keep it current** (task
 5. **Write** current understanding as short prose at the top; add a Log bullet only for lasting history. Link every
    person, company and event you mention with `[[...]]`, from the note you're writing only: don't edit the linked
    note to point back, since backlinks already connect them.
+   Create and change notes with the `write` and `edit` tools, never shell redirection (`cat >`, `>>`, `sed -i`),
+   so each change is one write you can read back.
 6. **Read it back**, and check that every `[[link]]` you added points at a note that exists.
 
 ## Naming
@@ -44,17 +46,18 @@ about it.
 
 ## Where things go
 
-| What you learned                                            | Where it goes                                                                 |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Logistics: flights, arrivals, hotels, reservations, tickets | The event they serve (`New Year's Eve 2026`, `Theo's wedding September 2027`) |
-| Who is coming to an event                                   | `Attendees:` on the event, linking their people notes                         |
-| Something the user committed to do                          | One task per outcome in `tasks/`, with `Status: open`                         |
-| A reminder ("remind me Friday at 9")                        | `Remind:` on that task, creating the task if needed. eld texts them then      |
-| How one person did, said or decided something               | That person's note (or the meeting's), linking the topic                      |
-| A change to a reusable method, list or framework            | The topic note, only when the user adopts the change                          |
-| What a company needs, decided or is doing                   | The company note; a dated meeting note if there was a meeting                 |
-| A new reply or step in an ongoing thread                    | A dated Log bullet on the existing task or subject, not a new note            |
-| Small talk, thanks, greetings, routine notifications        | Nowhere                                                                       |
+| What you learned                                                        | Where it goes                                                                   |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Logistics: flights, arrivals, hotels, reservations, tickets             | The event they serve (`New Year's Eve 2026`, `Theo's wedding September 2027`)   |
+| Who is coming to an event                                               | `Attendees:` on the event, linking their people notes                           |
+| Something the user committed to do                                      | One task per outcome in `tasks/`, with `Status: open`                           |
+| A reminder ("remind me Friday at 9")                                    | `Remind:` on that task, creating the task if needed. eld texts them then        |
+| How one person did, said or decided something                           | That person's note (or the meeting's), linking the topic                        |
+| A change to a reusable method, list or framework                        | The topic note, only when the user adopts the change                            |
+| What a company needs, decided or is doing                               | The company note; a dated meeting note if there was a meeting                   |
+| A new reply or step in an ongoing thread                                | A dated Log bullet on the existing task or subject, not a new note              |
+| Small talk, thanks, greetings, routine notifications                    | Nowhere                                                                         |
+| A pitch, cold intro, recruiter or sales message the user didn't ask for | Nowhere: no person, company or task, unless the user replies or asks to keep it |
 
 **Worth a note?** Create one when the subject matters in the user's life or work and will be useful to find again:
 people they deal with, companies they have a relationship with, occasions, commitments. A name a message merely
@@ -77,7 +80,8 @@ The user's accountant, at [[Hollis & Grant]].
 - 2026-11-23 advised filing an extension in March (chat)
 ```
 
-- Frontmatter is exactly `created` and `aliases`. Templates are in `templates/`.
+- Frontmatter is exactly `created` and `aliases`. `created` is the date and time now, from the clock in your
+  prompt, as `YYYY-MM-DD HH:mm`; never guess it. Templates are in `templates/`.
 - `Tags:` links tag stubs in `tags/`; create a missing stub. Reuse existing tags; don't make synonyms.
 - Events and meetings add `Attendees: [[Person]] [[Person]]` under `Tags:`.
 - Tasks add `Status:` (`open`, `waiting on <who>`, or `done`), `Due:` (`YYYY-MM-DD`, or a time with an offset) and

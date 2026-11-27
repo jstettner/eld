@@ -7,7 +7,7 @@ import {
   SessionManager
 } from "@earendil-works/pi-coding-agent"
 import { Clock, Duration, Effect, FileSystem, Option, Path, Record, Schema } from "effect"
-import { Settings } from "eld"
+import { Settings, Time } from "eld"
 import { fileURLToPath } from "node:url"
 import * as Eval from "./Eval.ts"
 
@@ -40,10 +40,17 @@ const snapshot = Effect.fn("EvalRun.snapshot")(function*(vault: string) {
   return yield* Schema.decodeEffect(Eval.Snapshot)(Object.fromEntries(read)).pipe(Effect.orDie)
 })
 
+const replyOf = (agent: AgentSession): string =>
+  agent.state.messages.findLast((message) => message.role === "assistant")?.content.flatMap((part) =>
+    part.type === "text" ? [part.text] : []
+  ).join("").trim() ?? ""
+
 const toolCalls = (agent: AgentSession): number =>
   agent.state.messages.flatMap((message) =>
     message.role === "assistant" ? message.content.filter((part) => part.type === "toolCall") : []
   ).length
+
+const today = new Date(2026, 10, 23, 18, 0)
 
 const context = (vault: string, says: string) =>
   [
@@ -94,7 +101,7 @@ const converse = (cwd: string, skill: string, model: Settings.ModelName, text: s
       Effect.tryPromise({ try: () => agent.prompt(text), catch: failed }).pipe(
         Effect.timeout("10 minutes"),
         Effect.mapError(failed),
-        Effect.map(() => toolCalls(agent))
+        Effect.map(() => ({ tools: toolCalls(agent), reply: replyOf(agent) }))
       ),
     (agent) => Effect.sync(() => agent.dispose())
   )
@@ -117,14 +124,21 @@ export const run = Effect.fn("EvalRun.run")(function*(
 
   const before = yield* snapshot(vault)
   const started = yield* Clock.currentTimeMillis
-  const tools = yield* converse(root, skill, model, context(vault, scenario.says))
-  const took = Duration.millis((yield* Clock.currentTimeMillis) - started)
+  const { tools, reply } = yield* converse(root, skill, model, context(vault, scenario.says))
+  const ended = yield* Clock.currentTimeMillis
+  const took = Duration.millis(ended - started)
   const after = yield* snapshot(vault)
 
   return {
-    verdicts: scenario.checks.map((check) => Eval.judge(before, after, check)),
+    verdicts: scenario.checks.map((check) =>
+      Eval.judge(before, after, {
+        from: Time.EpochMillis.make(today.getTime()),
+        to: Time.EpochMillis.make(today.getTime() + (ended - started))
+      }, check)
+    ),
     took,
     tools,
+    reply,
     created: Record.keys(after).filter((file) => !Record.has(before, file)),
     changed: Record.keys(after).filter((file) =>
       Record.has(before, file) &&

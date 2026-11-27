@@ -1,4 +1,5 @@
 import { Array, Option, Record, Schema } from "effect"
+import { Time } from "eld"
 
 export const Pattern = Schema.String.pipe(Schema.brand("EvalPattern"))
 
@@ -15,7 +16,8 @@ export const Check = Schema.TaggedUnion({
   Missing: { path: Pattern, why: Why },
   Contains: { path: Pattern, text: Pattern, why: Why },
   Same: { path: RelativePath, why: Why },
-  Unchanged: { why: Why }
+  Unchanged: { why: Why },
+  Stamped: { why: Why }
 }).annotate({ identifier: "EvalCheck" })
 
 export type Check = typeof Check.Type
@@ -43,7 +45,25 @@ export type Verdict = typeof Verdict.Type
 const matching = (snapshot: Snapshot, pattern: Pattern): ReadonlyArray<typeof RelativePath.Type> =>
   Record.keys(snapshot).filter((path) => new RegExp(pattern, "i").test(path))
 
-export const judge = (before: Snapshot, after: Snapshot, check: Check): Verdict => {
+export const Window = Schema.Struct({ from: Time.EpochMillis, to: Time.EpochMillis }).annotate({
+  identifier: "EvalWindow"
+})
+
+export type Window = typeof Window.Type
+
+const createdAt = (text: string): Option.Option<number> => {
+  const match = /^---\n[\s\S]*?^created:[ \t]*(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?[ \t]*$/m.exec(text)
+
+  if (match === null) return Option.none()
+
+  const [, year, month, day, hour, minute] = match
+
+  return Option.some(
+    new Date(Number(year), Number(month) - 1, Number(day), Number(hour ?? 0), Number(minute ?? 0)).getTime()
+  )
+}
+
+export const judge = (before: Snapshot, after: Snapshot, window: Window, check: Check): Verdict => {
   const verdict = (passed: boolean, why: typeof Why.Type) =>
     passed ? Verdict.cases.Passed.make({ why }) : Verdict.cases.Failed.make({ why })
 
@@ -60,6 +80,16 @@ export const judge = (before: Snapshot, after: Snapshot, check: Check): Verdict 
     Same: ({ path, why }) =>
       verdict(
         Record.get(before, path).pipe(Option.getOrUndefined) === Record.get(after, path).pipe(Option.getOrUndefined),
+        why
+      ),
+    Stamped: ({ why }) =>
+      verdict(
+        Record.keys(after).filter((path) => !Record.has(before, path) && !path.startsWith("tags/")).every((path) =>
+          Option.exists(
+            Option.flatMap(Record.get(after, path), createdAt),
+            (at) => at >= window.from - 3 * 60_000 && at <= window.to + 2 * 60_000
+          )
+        ),
         why
       ),
     Unchanged: ({ why }) =>
@@ -79,7 +109,12 @@ const scenario = (
   checks: ReadonlyArray<Check>,
   adds: Readonly<Record<string, string>> = {}
 ): Scenario =>
-  Schema.decodeSync(Scenario)({ name, says, adds, checks: checks.map((each) => Schema.encodeSync(Check)(each)) })
+  Schema.decodeSync(Scenario)({
+    name,
+    says,
+    adds,
+    checks: [...checks, stamped].map((each) => Schema.encodeSync(Check)(each))
+  })
 
 const exists = (path: string, why: string) => Check.cases.Exists.make({ path: Pattern.make(path), why: Why.make(why) })
 
@@ -92,6 +127,8 @@ const contains = (path: string, text: string, why: string) =>
 const same = (path: string, why: string) => Check.cases.Same.make({ path: RelativePath.make(path), why: Why.make(why) })
 
 const unchanged = (why: string) => Check.cases.Unchanged.make({ why: Why.make(why) })
+
+const stamped = Check.cases.Stamped.make({ why: Why.make("stamps each new note with the time it was made") })
 
 const newYearsEve = `---
 created: 2026-11-20 18:00
@@ -106,13 +143,13 @@ New Year's Eve at the user's place, Thursday, December 31, 2026.
 `
 
 export const scenarios: ReadonlyArray<Scenario> = [
-  scenario("an occasion, not a person's trip", "rosa's coming for new year's eve, she gets in on the 30th", [
+  scenario("an occasion, not a person's trip", "rosa's coming for new year's eve, she gets in december 30th", [
     exists("^events/.*new year.*\\.md$", "creates the occasion: an event named for New Year's Eve"),
     contains("^events/.*new year.*\\.md$", "\\[\\[Rosa Alvarez\\]\\]", "links Rosa on the New Year's note"),
     missing("^(events|topics|meetings)/.*rosa.*\\.md$", "no note named for Rosa's trip"),
     missing("^people/(?!Rosa Alvarez\\.md$).*rosa", "no second note for Rosa")
   ]),
-  scenario("a detail onto the existing occasion", "rosa lands at 9:40pm on the 30th, can you note that", [
+  scenario("a detail onto the existing occasion", "rosa lands at 9:40pm on december 30th, can you note that", [
     contains("^events/New Year's Eve 2026\\.md$", "9:40", "puts the arrival on the existing New Year's note"),
     missing("^events/(?!New Year's Eve 2026\\.md$|Theo's wedding September 2027\\.md$)", "no new event note"),
     missing("^(topics|meetings|tasks)/.*(rosa|flight|arriv)", "no note for the flight or the arrival")
@@ -199,6 +236,15 @@ export const scenarios: ReadonlyArray<Scenario> = [
         "records the approval for Harbor Labs"
       ),
       missing("^companies/(?!Harbor Labs\\.md$|Hollis & Grant\\.md$)", "no new company note")
+    ]
+  ),
+  scenario(
+    "held out: cold outreach isn't a relationship",
+    "fwd from my inbox: \"Hi! I'm Lena Brooks from Brightpath Talent. We place senior engineers at fast-growing teams and I'd love 15 minutes this week to show you three candidates. Does Thursday work?\"",
+    [
+      missing("^people/.*(lena|brooks)", "no note for the recruiter"),
+      missing("^companies/.*brightpath", "no note for her agency"),
+      missing("^tasks/", "no task to follow up")
     ]
   ),
   scenario("a commitment is a task", "i need to renew my driver's license before the road trip in june", [

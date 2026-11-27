@@ -50,7 +50,8 @@ const evaluate = Command.make(
                       : [
                         `    created: ${result.created.join(", ") || "nothing"}; changed: ${
                           result.changed.join(", ") || "nothing"
-                        }`
+                        }`,
+                        `    replied: ${result.reply.replace(/\s+/g, " ").slice(0, 300)}`
                       ])
                   ].join("\n")
                 )
