@@ -132,4 +132,38 @@ describe("Environment", () => {
     expect(section).toContain("same assistant")
     expect(section).toContain(`${home}/eld.log`)
   })
+
+  it.effect("turns a shell read of a skill back to the read tool", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const directory = yield* fs.makeTempDirectoryScoped()
+
+      const handlers = yield* Effect.promise(async () => {
+        const loader = new DefaultResourceLoader({
+          cwd: directory,
+          agentDir: directory,
+          extensionFactories: [extension(job, home, Option.none(), index)],
+          noSkills: true,
+          noPromptTemplates: true,
+          noThemes: true,
+          noContextFiles: true
+        })
+
+        await loader.reload()
+
+        return loader.getExtensions().extensions[0]?.handlers.get("tool_call") ?? []
+      })
+
+      const outcome = (command: string) =>
+        Effect.promise(async () => {
+          const results = await Promise.all(
+            handlers.map((handler) => handler({ toolName: "bash", input: { command } }))
+          )
+
+          return results.find((each) => each !== undefined)
+        })
+
+      expect(yield* outcome("cat /opt/eld/packages/ontology/skills/ontology/SKILL.md")).toMatchObject({ block: true })
+      expect(yield* outcome("ls ~/ontology")).toBeUndefined()
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })

@@ -1,12 +1,17 @@
 import type { InlineExtension } from "@earendil-works/pi-coding-agent"
-import { DateTime, Effect, Layer, Option } from "effect"
+import { DateTime, Effect, Layer, Option, Schema } from "effect"
 import * as Extension from "../Extension.ts"
 import type * as Trigger from "../Job/Trigger.ts"
 import type { Directory } from "../Paths.ts"
 import type * as Skill from "../Skill.ts"
 import * as Environment from "./Environment.ts"
+import * as Reading from "./Reading.ts"
 
 const SECTION = "eld"
+
+const decodeCommand = Schema.decodeUnknownOption(
+  Schema.Struct({ command: Schema.String.pipe(Schema.brand("ShellCommand")) })
+)
 
 const CLOCK = "eld-clock"
 
@@ -36,6 +41,18 @@ export const extension = (
     pi.on("before_agent_start", (event) => {
       event.systemPromptOptions.sections[SECTION] = section
       event.systemPromptOptions.sections[CLOCK] = runtime.runSync(clock(zone))
+    })
+
+    pi.on("tool_call", (event) => {
+      if (event.toolName !== "bash") return undefined
+
+      return Option.match(
+        Option.flatMap(decodeCommand(event.input), ({ command }) => Reading.skillThroughShell(command)),
+        {
+          onNone: () => undefined,
+          onSome: (reason) => ({ block: true, reason })
+        }
+      )
     })
   }
 })
