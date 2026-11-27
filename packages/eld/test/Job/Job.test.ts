@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Result, Schema } from "effect"
+import { Option, Result, Schema } from "effect"
 import { Job, Time, Trigger } from "eld"
 import * as FileError from "eld/FileError"
 import * as Kind from "eld/Signal/Kind"
@@ -82,6 +82,29 @@ describe("Job.fromFile", () => {
 
   it("refuses an empty prompt", () => {
     expect(Result.isFailure(Job.fromFile("job.md", { every: 5 }, "  \n"))).toBe(true)
+  })
+})
+
+describe("Job.continued", () => {
+  it("continues its session's conversation unless the job asks for a fresh one each run", () => {
+    const continuing = Result.getOrThrow(Job.fromFile("a.md", { every: 5, session: "inbox" }, "A."))
+    const fresh = Result.getOrThrow(Job.fromFile("b.md", { every: 5, session: "inbox", fresh: true }, "B."))
+    const alone = Result.getOrThrow(Job.fromFile("c.md", { every: 5 }, "C."))
+
+    expect(Job.continued(continuing)).toEqual(Option.some("inbox"))
+    expect(Job.continued(fresh)).toEqual(Option.none())
+    expect(Job.continued(alone)).toEqual(Option.none())
+  })
+
+  it("refuses fresh without a session, since a job with no session is already fresh", () => {
+    expect(issue(Job.fromFile("job.md", { every: 5, fresh: true }, "Go."))).toContain("`session`")
+  })
+
+  it("keeps a fresh job in its session's turn, so it doesn't run beside the session's other jobs", () => {
+    const fresh = Result.getOrThrow(Job.fromFile("b.md", { every: 5, session: "inbox", fresh: true }, "B."))
+    const other = Result.getOrThrow(Job.fromFile("a.md", { every: 5, session: "inbox" }, "A."))
+
+    expect(Job.sessionKey(fresh)).toBe(Job.sessionKey(other))
   })
 })
 

@@ -1,4 +1,4 @@
-import { Result, Schema } from "effect"
+import { Option, Result, Schema } from "effect"
 import * as FileError from "../FileError.ts"
 import { Directory } from "../Paths.ts"
 import * as Kind from "../Signal/Kind.ts"
@@ -21,10 +21,13 @@ export const Prompt = Schema.NonEmptyString.pipe(Schema.brand("Prompt"))
 
 export type Prompt = typeof Prompt.Type
 
+const Fresh = Schema.Boolean.pipe(Schema.brand("FreshRuns"))
+
 export const Job = Schema.Struct({
   name: Name,
   trigger: Trigger.Trigger,
   session: Schema.optional(SessionName),
+  fresh: Schema.optional(Fresh),
   cwd: Schema.optional(Directory),
   prompt: Prompt
 }).annotate({ identifier: "Job" })
@@ -37,6 +40,7 @@ const Frontmatter = Schema.Struct({
   every: Schema.optional(Time.Minutes),
   on: Schema.optional(Schema.NonEmptyArray(Kind.Kind)),
   session: Schema.optional(SessionName),
+  fresh: Schema.optional(Fresh),
   cwd: Schema.optional(Directory)
 })
 
@@ -82,6 +86,10 @@ export const fromFile = (
     return fail("`main` is the session you open with `eld`; give the job a session of its own")
   }
 
+  if (fields.success.fresh === true && fields.success.session === undefined) {
+    return fail("`fresh` keeps a session's setup but starts a new conversation each run; give it a `session`")
+  }
+
   const trigger = triggerOf(fields.success)
 
   if (Result.isFailure(trigger)) return fail(trigger.failure)
@@ -94,9 +102,13 @@ export const fromFile = (
     name: name.success,
     trigger: trigger.success,
     session: fields.success.session,
+    fresh: fields.success.fresh,
     cwd: fields.success.cwd,
     prompt: prompt.success
   })
 }
+
+export const continued = (job: Job): Option.Option<SessionName> =>
+  job.fresh === true ? Option.none() : Option.fromNullishOr(job.session)
 
 export const sessionKey = (job: Job): string => job.session === undefined ? `job/${job.name}` : `session/${job.session}`

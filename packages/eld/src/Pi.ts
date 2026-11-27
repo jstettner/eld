@@ -296,12 +296,14 @@ export class Pi extends Context.Service<Pi, {
         )
 
       const conversationOf = (job: Job.Job): Conversation =>
-        job.session === undefined
-          ? Conversation.cases.Fresh.make({ directory: Directory.make(path.join(home.runs, job.name)) })
-          : Conversation.cases.Continued.make({
-            directory: Directory.make(path.join(home.sessions, job.session)),
-            sent: []
-          })
+        Option.match(Job.continued(job), {
+          onNone: () => Conversation.cases.Fresh.make({ directory: Directory.make(path.join(home.runs, job.name)) }),
+          onSome: (session) =>
+            Conversation.cases.Continued.make({
+              directory: Directory.make(path.join(home.sessions, session)),
+              sent: []
+            })
+        })
 
       return Pi.of({
         run: Effect.fn("Pi.run")(function*(job: Job.Job, session: Settings.Session, zone: Option.Option<Trigger.Zone>) {
