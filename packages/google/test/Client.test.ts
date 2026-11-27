@@ -1,6 +1,7 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Option } from "effect"
+import * as Calendar from "../src/Calendar.ts"
 import * as Client from "../src/Client.ts"
 import * as Wire from "../src/Wire.ts"
 import { account, type Answer, fakeGoogle, google, signedIn, token } from "./fake.ts"
@@ -79,5 +80,25 @@ describe("Client", () => {
       )
 
       expect(result._tag).toBe("GoogleGone")
+    }))
+
+  it.live("sends only the event fields given, with nothing empty for Google to refuse", () =>
+    Effect.gen(function*() {
+      const { seen } = yield* withClient(
+        () => ({ status: 200, body: { id: "e1" } }),
+        (client) =>
+          client.create(Wire.CalendarId.make("primary"), {
+            summary: Calendar.text("Lunch"),
+            start: Calendar.at("2026-12-02T12:00:00-05:00"),
+            end: Calendar.at("2026-12-02T13:00:00-05:00")
+          }, "none")
+      )
+
+      expect(JSON.parse(seen[0]?.body ?? "")).toEqual({
+        summary: "Lunch",
+        start: { dateTime: "2026-12-02T12:00:00-05:00" },
+        end: { dateTime: "2026-12-02T13:00:00-05:00" }
+      })
+      expect(seen[0]?.query.get("sendUpdates")).toBe("none")
     }))
 })

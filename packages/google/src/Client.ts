@@ -234,9 +234,11 @@ export const make = Effect.gen(function*() {
 
   const create = Effect.fn("Client.create")(
     function*(id: Wire.CalendarId, changes: Calendar.Changes, updates: Updates) {
+      const body = yield* Schema.encodeEffect(Wire.EventPatch)(Calendar.body(changes)).pipe(Effect.orDie)
+
       return yield* HttpClientRequest.post(calendar(id)).pipe(
         HttpClientRequest.setUrlParam("sendUpdates", updates),
-        HttpClientRequest.schemaBodyJson(Wire.EventPatch)(Calendar.body(changes)),
+        HttpClientRequest.bodyJson(body),
         Effect.flatMap(writing.execute),
         Effect.flatMap(HttpClientResponse.schemaBodyJson(Wire.Event)),
         Effect.mapError(failed("create"))
@@ -250,9 +252,11 @@ export const make = Effect.gen(function*() {
     patch: Wire.EventPatch,
     updates: Updates
   ) {
+    const body = yield* Schema.encodeEffect(Wire.EventPatch)(patch).pipe(Effect.orDie)
+
     return yield* HttpClientRequest.patch(calendar(id, `/${encodeURIComponent(eventId)}`)).pipe(
       HttpClientRequest.setUrlParam("sendUpdates", updates),
-      HttpClientRequest.schemaBodyJson(Wire.EventPatch)(patch),
+      HttpClientRequest.bodyJson(body),
       Effect.flatMap(writing.execute),
       Effect.flatMap(HttpClientResponse.schemaBodyJson(Wire.Event)),
       Effect.mapError(failed("update"))
