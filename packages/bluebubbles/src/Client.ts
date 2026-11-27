@@ -1,4 +1,4 @@
-import { Effect, flow, Redacted, Schedule, Schema } from "effect"
+import { Effect, flow, Record, Redacted, Schedule, Schema } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { type Thread, Time } from "eld"
 import { randomUUID } from "node:crypto"
@@ -12,11 +12,12 @@ const calls = {
   register: "register eld's webhook with BlueBubbles",
   remove: "remove an old webhook from BlueBubbles",
   send: "send a message through BlueBubbles",
-  since: "ask BlueBubbles for messages eld missed"
+  since: "ask BlueBubbles for messages eld missed",
+  find: "ask BlueBubbles for the message a text points to"
 }
 
 export class ClientError extends Schema.TaggedError<ClientError>()("BlueBubblesError", {
-  call: Schema.Literals(["ping", "webhooks", "register", "remove", "send", "since"]),
+  call: Schema.Literals(Record.keys(calls)),
   cause: Schema.Defect()
 }) {
   override get message(): string {
@@ -112,5 +113,13 @@ export const make = Effect.fn("Client.make")(function*(config: Config.Config) {
     )
   })
 
-  return { ping, webhooks, register, remove, send, since }
+  const find = Effect.fn("Client.find")(function*(guid: Wire.MessageGuid) {
+    return yield* idempotent.get(`/api/v1/message/${encodeURIComponent(guid)}`).pipe(
+      Effect.flatMap(HttpClientResponse.schemaBodyJson(Wire.Fetched)),
+      Effect.map((answer) => answer.data),
+      Effect.mapError(failed("find"))
+    )
+  })
+
+  return { ping, webhooks, register, remove, send, since, find }
 })

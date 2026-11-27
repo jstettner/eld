@@ -48,9 +48,12 @@ interface Sent {
   readonly dateCreated: number
   readonly handle: { readonly address: string }
   readonly chats: ReadonlyArray<{ readonly guid: string }>
+  readonly threadOriginatorGuid?: string
+  readonly associatedMessageType?: string
+  readonly associatedMessageGuid?: string
 }
 
-type FakeAnswer = string | null | Hook | ReadonlyArray<Hook> | { readonly guid: string } | ReadonlyArray<Sent>
+type FakeAnswer = string | null | Hook | ReadonlyArray<Hook> | { readonly guid: string } | Sent | ReadonlyArray<Sent>
 
 const message = (from: string, body: string, minutesAgo: number, guid: string = crypto.randomUUID()): Sent => ({
   guid,
@@ -104,6 +107,13 @@ const fakeBlueBubbles = Effect.acquireRelease(
         const { after } = JSON.parse(await bodyOf(request))
 
         return answer(history.filter((each) => each.dateCreated > after))
+      }
+
+      if (url.pathname.startsWith("/api/v1/message/") && request.method === "GET") {
+        const guid = decodeURIComponent(url.pathname.split("/").at(-1) ?? "")
+        const known = history.find((each) => each.guid === guid)
+
+        return known === undefined ? response.writeHead(404).end() : answer(known)
       }
 
       if (url.pathname === "/api/v1/message/text") {
@@ -380,6 +390,43 @@ describe("Listener", () => {
 
       expect(fake.sent[0]?.message).toContain("eld couldn't answer that")
       expect(fake.sent[0]?.message).not.toContain("secret plan")
+    })))
+
+  it.live("tells the model which text a reply or tapback is about", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const { eld, turns } = yield* scriptedEld(() => Effect.succeed(Thread.Reply.make("")))
+      const { hook } = yield* listening(fake, eld)
+
+      fake.history.push({ ...message("+15551234567", "the morning brief", 5, "brief"), isFromMe: true })
+
+      yield* Effect.promise(() =>
+        deliverHook(hook, { ...message("+15551234567", "more on this", 0), threadOriginatorGuid: "brief" })
+      )
+      yield* Effect.promise(() =>
+        deliverHook(hook, {
+          ...message("+15551234567", "Loved “the morning brief”", 0),
+          associatedMessageType: "love",
+          associatedMessageGuid: "p:0/brief"
+        })
+      )
+      yield* Effect.promise(() =>
+        deliverHook(hook, { ...message("+15551234567", "and this?", 0), threadOriginatorGuid: "gone" })
+      )
+
+      const seen = yield* Ref.get(turns).pipe(
+        Effect.map((all) => all.flatMap((turn) => turn.text.split("\n").filter((line) => line !== ""))),
+        Effect.repeat({ until: (lines) => lines.length >= 5, schedule: Schedule.spaced("10 millis") })
+      )
+
+      expect(seen).toEqual([
+        "[Replying to your message “the morning brief”]",
+        "more on this",
+        "[They loved your message “the morning brief”]",
+        "[Replying to an earlier message]",
+        "and this?"
+      ])
+      expect(fake.sent).toEqual([])
     })))
 
   it.live("removes its webhook when it stops", () =>

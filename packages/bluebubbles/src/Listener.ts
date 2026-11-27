@@ -14,6 +14,12 @@ import * as Wire from "./Wire.ts"
 
 type Answer = typeof Inbound.Decision.cases.Answer.Type
 
+interface Arrived {
+  readonly chat: Wire.ChatGuid
+  readonly thread: Thread.Name
+  readonly text: Thread.Text
+}
+
 const decodeMessage = Schema.decodeUnknownOption(Wire.Message)
 
 export const listen = Effect.fn("Listener.listen")(function*(config: Config.Config, eld: Extension.Eld) {
@@ -24,10 +30,10 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
 
   const secret = randomBytes(24).toString("hex")
   const prefix = `http://127.0.0.1:${config.port}/eld/`
-  const mailboxes = new Map<Thread.Name, Queue.Queue<Answer>>()
+  const mailboxes = new Map<Thread.Name, Queue.Queue<Arrived>>()
   const workers = yield* FiberMap.make<Thread.Name>()
 
-  const answer = Effect.fn("Listener.answer")(function*(thread: Thread.Name, batch: ReadonlyArray<Answer>) {
+  const answer = Effect.fn("Listener.answer")(function*(thread: Thread.Name, batch: ReadonlyArray<Arrived>) {
     const last = batch.at(-1)
 
     if (last === undefined) return
@@ -49,13 +55,35 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
     )
   })
 
-  const work = (thread: Thread.Name, mailbox: Queue.Queue<Answer>) =>
+  const work = (thread: Thread.Name, mailbox: Queue.Queue<Arrived>) =>
     Queue.takeAll(mailbox).pipe(Effect.flatMap((batch) => answer(thread, batch)), Effect.forever)
 
-  const deliver = Effect.fn("Listener.deliver")(function*(next: Answer) {
+  const lookUp = (guid: Wire.MessageGuid) =>
+    client.find(guid).pipe(
+      Effect.asSome,
+      Effect.catch((error) =>
+        Effect.logWarning("couldn't find the message a text points to").pipe(
+          Effect.annotateLogs({ reason: error.message }),
+          Effect.as(Option.none<Wire.Message>())
+        )
+      )
+    )
+
+  const arrived = Effect.fn("Listener.arrived")(function*(decided: Answer) {
+    const to = yield* Option.match(Inbound.original(decided.said), {
+      onNone: () => Effect.succeedNone,
+      onSome: lookUp
+    })
+
+    return { chat: decided.chat, thread: decided.thread, text: Inbound.text(decided.said, to) }
+  })
+
+  const deliver = Effect.fn("Listener.deliver")(function*(decided: Answer) {
+    const next = yield* arrived(decided)
+
     if (yield* eld.steer(next.thread, next.text)) return
 
-    const mailbox = mailboxes.get(next.thread) ?? (yield* Queue.unbounded<Answer>())
+    const mailbox = mailboxes.get(next.thread) ?? (yield* Queue.unbounded<Arrived>())
 
     mailboxes.set(next.thread, mailbox)
     yield* Queue.offer(mailbox, next)

@@ -1,6 +1,13 @@
 import { Schema } from "effect"
 
-const MessageGuid = Schema.String.pipe(Schema.brand("MessageGuid"))
+export const MessageGuid = Schema.String.pipe(Schema.brand("MessageGuid"))
+
+export type MessageGuid = typeof MessageGuid.Type
+
+const AssociatedGuid = Schema.String.pipe(Schema.brand("AssociatedMessageGuid"))
+
+export const target = (associated: typeof AssociatedGuid.Type): MessageGuid =>
+  MessageGuid.make(associated.replace(/^(?:p:\d+\/|bp:)/, ""))
 
 export const ChatGuid = Schema.NonEmptyString.pipe(Schema.brand("ChatGuid"))
 
@@ -31,10 +38,14 @@ export const Message = Schema.Struct({
   isFromMe: FromMe,
   handle: Schema.optionalKey(Schema.NullOr(Schema.Struct({ address: Address }))),
   chats: Schema.optionalKey(Schema.Array(Schema.Struct({ guid: ChatGuid }))),
-  associatedMessageType: Schema.optionalKey(Schema.NullOr(ReactionType))
+  associatedMessageType: Schema.optionalKey(Schema.NullOr(ReactionType)),
+  associatedMessageGuid: Schema.optionalKey(Schema.NullOr(AssociatedGuid)),
+  threadOriginatorGuid: Schema.optionalKey(Schema.NullOr(MessageGuid))
 }).annotate({ identifier: "BlueBubblesMessage" })
 
 export type Message = typeof Message.Type
+
+export const Fetched = Schema.Struct({ data: Message })
 
 const WebhookId = Schema.Int.pipe(Schema.brand("WebhookId"))
 
