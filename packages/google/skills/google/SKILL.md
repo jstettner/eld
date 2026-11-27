@@ -1,6 +1,6 @@
 ---
 name: google
-description: Read and send Gmail and read and change Google Calendar for the account eld signs in as, with the eld-google command. Use for anything about email, calendars, meetings, invitations or schedules, and when a google/mail or google/calendar signal wakes you.
+description: Read and send Gmail and read and change Google Calendar for the account eld signs in as, with the eld-google command. Use for anything about email, calendars, meetings, invitations or schedules, and when a google/mail, google/calendar, google/upcoming or google/ended signal wakes you.
 ---
 
 # Google

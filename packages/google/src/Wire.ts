@@ -119,7 +119,7 @@ export const EventId = Schema.NonEmptyString.pipe(Schema.brand("CalendarEventId"
 
 export type EventId = typeof EventId.Type
 
-const EventStatus = Schema.String.pipe(Schema.brand("CalendarEventStatus"))
+export const EventStatus = Schema.String.pipe(Schema.brand("CalendarEventStatus"))
 
 export const Instant = Schema.String.pipe(Schema.brand("CalendarDateTime"))
 
@@ -158,6 +158,8 @@ export const Attendee = Schema.Struct({
 
 export type Attendee = typeof Attendee.Type
 
+export const EventType = Schema.String.pipe(Schema.brand("CalendarEventType"))
+
 export const Event = Schema.Struct({
   id: EventId,
   status: Schema.optionalKey(EventStatus),
@@ -169,7 +171,8 @@ export const Event = Schema.Struct({
   htmlLink: Schema.optionalKey(Link),
   organizer: Schema.optionalKey(Schema.Struct({ email: Schema.optionalKey(Email) })),
   attendees: Schema.optionalKey(Schema.Array(Attendee)),
-  transparency: Schema.optionalKey(Transparency)
+  transparency: Schema.optionalKey(Transparency),
+  eventType: Schema.optionalKey(EventType)
 }).annotate({ identifier: "CalendarEvent" })
 
 export type Event = typeof Event.Type

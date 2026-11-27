@@ -4,8 +4,10 @@ import type * as Extension from "eld/Extension"
 import * as FileError from "eld/FileError"
 import * as Kind from "eld/Signal/Kind"
 import * as Signal from "eld/Signal/Signal"
+import * as Calendar from "./Calendar.ts"
 import * as Client from "./Client.ts"
 import * as Mail from "./Mail.ts"
+import * as Timers from "./Timers.ts"
 import * as Wire from "./Wire.ts"
 
 export const Config = Schema.Struct({
@@ -18,7 +20,8 @@ export type Config = typeof Config.Type
 
 export const State = Schema.Struct({
   mail: Schema.optional(Wire.HistoryId),
-  calendars: Schema.Record(Wire.CalendarId, Wire.SyncToken)
+  calendars: Schema.Record(Wire.CalendarId, Wire.SyncToken),
+  timers: Schema.optional(Timers.Emitted)
 }).annotate({ identifier: "GoogleWatchState" })
 
 export type State = typeof State.Type
@@ -164,6 +167,37 @@ const watchCalendar = Effect.fn("Watch.calendar")(function*(
   })
 })
 
+const AHEAD = 2 * 86_400_000
+
+const schedule = Effect.fn("Watch.schedule")(function*(
+  client: Client.Client,
+  sensing: Extension.Sensing,
+  files: Store,
+  calendars: ReadonlyArray<Wire.CalendarId>
+) {
+  const at = yield* now
+  const from = Calendar.at(new Date(at).toISOString())
+  const to = Calendar.at(new Date(at + AHEAD).toISOString())
+
+  const events = yield* Effect.forEach(
+    calendars,
+    (id) => Effect.map(client.events(id, from, to), (found) => found.map((event) => ({ calendar: id, event })))
+  )
+
+  const state = yield* files.read
+  const planned = Timers.plan(Option.fromNullishOr(state.timers), Timers.timers(events.flat(), at), at)
+
+  yield* Effect.forEach(planned.emit, (timer) => sensing.emit(timer), { discard: true })
+  yield* Effect.forEach(planned.cancel, ({ kind, key }) => sensing.cancel(kind, key), { discard: true })
+  yield* files.change((latest) => ({ ...latest, timers: planned.emitted }))
+
+  if (planned.emit.length + planned.cancel.length > 0) {
+    yield* Effect.logInfo("event timers changed").pipe(
+      Effect.annotateLogs({ set: planned.emit.length, cancelled: planned.cancel.length })
+    )
+  }
+})
+
 const forever = <R>(every: Time.Minutes, tick: Effect.Effect<void, { readonly message: string }, R>) =>
   tick.pipe(
     Effect.catch((error) =>
@@ -181,7 +215,9 @@ export const run = Effect.fn("Watch.run")(function*(config: Config, sensing: Ext
     forever(config.mailEvery, watchMail(client, sensing, files)),
     forever(
       config.calendarEvery,
-      Effect.forEach(config.calendars, (id) => watchCalendar(client, sensing, files, id), { discard: true })
+      Effect.forEach(config.calendars, (id) => watchCalendar(client, sensing, files, id), { discard: true }).pipe(
+        Effect.andThen(schedule(client, sensing, files, config.calendars))
+      )
     )
   ], { concurrency: "unbounded", discard: true })
 })

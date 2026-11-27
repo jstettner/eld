@@ -25,7 +25,9 @@
   "eld": {
     "signals": {
       "mail": { "guide": "signals/mail.md" },
-      "calendar": { "guide": "signals/calendar.md" }
+      "calendar": { "guide": "signals/calendar.md" },
+      "upcoming": { "guide": "signals/upcoming.md" },
+      "ended": { "guide": "signals/ended.md" }
     }
   }
 }

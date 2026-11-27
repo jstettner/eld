@@ -22,6 +22,8 @@ describe("Watch.run", () => {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       let later = false
+      const starts = new Date(Date.now() + 6 * 3_600_000).toISOString()
+      const ends = new Date(Date.now() + 7 * 3_600_000).toISOString()
 
       const answer = (seen: Seen) => {
         if (seen.path === "/token") return token
@@ -43,6 +45,13 @@ describe("Watch.run", () => {
           }
         }
 
+        if (seen.query.get("singleEvents") === "true") {
+          return {
+            status: 200,
+            body: { items: [{ id: "meeting", start: { dateTime: starts }, end: { dateTime: ends } }] }
+          }
+        }
+
         return later
           ? { status: 200, body: { items: [{ id: "e1", status: "cancelled" }], nextSyncToken: "s2" } }
           : { status: 200, body: { items: [{ id: "old" }], nextSyncToken: "s1" } }
@@ -58,7 +67,8 @@ describe("Watch.run", () => {
         emit: (draft) =>
           Ref.update(emitted, (all) => [...all, draft]).pipe(
             Effect.as({ ...draft, id: Signal.Id.make(`${draft.at}-a`) })
-          )
+          ),
+        cancel: () => Effect.void
       }
 
       const state = fs.readFileString(path.join(storage, "watch.json")).pipe(
@@ -80,9 +90,17 @@ describe("Watch.run", () => {
           yield* Fiber.interrupt(fiber)
         })
 
-      yield* once((value) => value.mail === "100" && value.calendars[Wire.CalendarId.make("jack@x.com")] === "s1")
+      yield* once((value) =>
+        value.timers !== undefined && value.mail === "100" &&
+        value.calendars[Wire.CalendarId.make("jack@x.com")] === "s1"
+      )
 
-      expect(yield* Ref.get(emitted)).toEqual([])
+      expect((yield* Ref.get(emitted)).map(({ kind, key }) => `${kind} ${key}`).toSorted()).toEqual([
+        "google/ended meeting ended",
+        "google/upcoming meeting upcoming"
+      ])
+
+      yield* Ref.set(emitted, [])
 
       later = true
       yield* once((value) => value.mail === "120" && value.calendars[Wire.CalendarId.make("jack@x.com")] === "s2")

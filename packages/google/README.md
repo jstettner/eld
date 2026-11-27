@@ -46,12 +46,17 @@ stand and emits nothing, so existing mail and events don't wake anyone. A job wa
 
 ```markdown
 ---
-on: [google/mail, google/calendar]
+on: [google/mail, google/calendar, google/upcoming, google/ended]
 session: proactive
 ---
 ```
 
-| Signal            | When                                                            | `data`                     |
-| ----------------- | --------------------------------------------------------------- | -------------------------- |
-| `google/mail`     | A message arrives in the inbox                                  | `id`, `threadId`           |
-| `google/calendar` | An event on a watched calendar is created, changed or cancelled | `calendar`, `id`, `status` |
+| Signal            | When                                                            | `data`                           |
+| ----------------- | --------------------------------------------------------------- | -------------------------------- |
+| `google/mail`     | A message arrives in the inbox                                  | `id`, `threadId`                 |
+| `google/calendar` | An event on a watched calendar is created, changed or cancelled | `calendar`, `id`, `status`       |
+| `google/upcoming` | A timed event starts in four hours (a timer)                    | `calendar`, `id`, `start`, `end` |
+| `google/ended`    | A timed event's scheduled end passes (a timer)                  | `calendar`, `id`, `start`, `end` |
+
+The two timers cover the next two days of timed events on the watched calendars, skipping cancelled and declined
+events and working locations. A moved event moves its timers, a removed one cancels them, and neither fires twice.
