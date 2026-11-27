@@ -10,7 +10,8 @@ Read this when a signal wakes you, and when the person reacts to something you s
 
 1. **Read what woke you.** The prompt's "What woke you" section lists each signal and the guide for its kind. Read
    each guide: it says what the signal means and how to read its data. Signals are references, never the content:
-   read the content with your tools.
+   read the content with your tools. A signal about a subject shows the last decision about it: what you already told
+   them, held or let go.
 2. **Read the person's notes.** The same section points to their notes for each kind and for every kind (see
    [signals](signals.md)). They hold
    reviewed examples of interruptions that helped and ones that didn't. Reason from them by analogy; they're not a
@@ -21,16 +22,22 @@ Read this when a signal wakes you, and when the person reacts to something you s
 4. **Decide what changed for the person.** Not what appeared in a source system: a commitment, a relationship, a
    decision, a schedule, a deadline, an opportunity, a blocker, a real risk, or their ability to act. A source's
    urgency language and generic advice ("review your account") don't make something important.
-5. **Choose one outcome:**
-   - **Say nothing.** The default. Keep anything durable you learned where it belongs.
-   - **Leave it for the next brief,** when it's useful but waiting costs nothing. Make sure the brief will see it:
-     it's in the vault, a task, or wherever the brief reads.
-   - **Tell them now,** only when waiting would cost them an option, a deadline, or real risk, or when a real-time
-     fact (when to leave) is the whole point.
-   - **Ask,** when a question only they can answer blocks something that matters. One concise question, not a
-     standalone message for a minor ambiguity.
+5. **Choose one outcome for each subject, and record it with the `decide` tool:**
+   - **Say nothing** (`silent`). The default. Keep anything durable you learned where it belongs.
+   - **Leave it for the next brief** (`held`), when it's useful but waiting costs nothing. The brief lists what's held.
+     When it should come back on its own, before a deadline or after an event, give `until`: eld wakes you about it
+     then.
+   - **Tell them now** (`told`), only when waiting would cost them an option, a deadline, or real risk, or when a
+     real-time fact (when to leave) is the whole point.
+   - **Ask** (`asked`), when a question only they can answer blocks something that matters. One concise question, not
+     a standalone message for a minor ambiguity.
 6. **Write it well.** One short message, in the person's usual voice, leading with what matters and why now.
-   Combine related things into one message. Never send two messages about the same state of things.
+   Combine related things into one message. List the subjects it's about in `send_message`'s `about`: that records
+   `told`, and eld refuses a second message about a subject nothing new has arrived on.
+
+Handle what woke you, and stop there. When what woke you is already handled, an earlier run's work or a subject
+already decided with nothing new on it, you're done: don't go looking for something else to raise. Something still
+open is the brief's, or comes back when its `until` is due.
 
 A message is worth sending when it adds at least one of: a consequence that matters to them, a decision or action
 they need to take, timing that keeps an option open, a connection between sources they wouldn't see from either
@@ -42,7 +49,8 @@ alone, or context that helps them keep a commitment. A paraphrased subject line 
 - Never say something happened because a record implies it; say what you verified and what's your inference.
 - Telling the person something never authorizes acting on it. Anything you'd do for them beyond what they've already
   allowed is a question to them first.
-- Don't repeat what they already know: something they told you, or a conversation they were in.
+- Don't repeat what they already know: something they told you, a conversation they were in, or a subject whose
+  last decision is `told` with nothing new since.
 
 ## Learning from feedback
 
@@ -67,11 +75,12 @@ Keep each notes file short enough to read on every wake: when it grows, merge ex
 
 ## Setting it up
 
-A job that wakes on signals, in a session that can read the context and reach the person:
+A job that wakes on signals, in a session that can read the context and reach the person. `eld/held` brings back
+what a run held with `until`:
 
 ```markdown
 ---
-on: [ontology/remind]
+on: [ontology/remind, eld/held]
 session: proactive
 ---
 
@@ -86,6 +95,7 @@ cron: "0 8,18 * * *"
 session: proactive
 ---
 
-Write the person a short brief: what changed since the last brief that they'd want to know, what's open and due, and
-what's coming up. Text it to them, or say nothing if there's nothing worth it.
+Write the person a short brief: what changed since the last brief that they'd want to know, what's held (the `held`
+tool), what's open and due, and what's coming up. Text it to them, or say nothing if there's nothing worth it. Then
+decide each held subject you covered: `told` if the brief included it, `silent` if it no longer matters.
 ```

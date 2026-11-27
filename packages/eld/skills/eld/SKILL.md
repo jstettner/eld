@@ -23,17 +23,18 @@ pasting secrets. Tell them the exact steps instead of trying.
 
 ## Where things are
 
-| Path (under eld's home, `~/.eld` unless `ELD_HOME` says otherwise) | What                                                                                                           |
-| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `eld.json`                                                         | Sessions, listeners, time zone. See [configuration](references/configuration.md).                              |
-| `jobs/<name>.md`                                                   | One job each. See [jobs](references/jobs.md).                                                                  |
-| `secrets.json`                                                     | Passwords and tokens, which `eld.json` refers to by name. Never read it. See [secrets](references/secrets.md). |
-| `state.json`                                                       | When each job last ran, and the signals waiting for it. eld's own; don't edit.                                 |
-| `signals/`                                                         | Signals not yet due or delivered. See [signals](references/signals.md). eld's own; don't edit.                 |
-| `calibration/`                                                     | The person's notes on what they want done with each kind of signal. See [signals](references/signals.md).      |
-| `sessions/<session>/`                                              | A named session's conversation; a listener's threads are `sessions/<session>/<thread>/`.                       |
-| `runs/<job>/`                                                      | Runs of jobs that have no session of their own.                                                                |
-| `eld.log`                                                          | What the service did: jobs started and finished, texts received, failures. Never message content.              |
+| Path (under eld's home, `~/.eld` unless `ELD_HOME` says otherwise) | What                                                                                                                                   |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `eld.json`                                                         | Sessions, listeners, time zone. See [configuration](references/configuration.md).                                                      |
+| `jobs/<name>.md`                                                   | One job each. See [jobs](references/jobs.md).                                                                                          |
+| `secrets.json`                                                     | Passwords and tokens, which `eld.json` refers to by name. Never read it. See [secrets](references/secrets.md).                         |
+| `state.json`                                                       | When each job last ran, and the signals waiting for it. eld's own; don't edit.                                                         |
+| `signals/`                                                         | Signals not yet due or delivered. See [signals](references/signals.md). eld's own; don't edit.                                         |
+| `decisions.jsonl`                                                  | The last decision about each subject signals name, and when each arrived. See [signals](references/signals.md). eld's own; don't edit. |
+| `calibration/`                                                     | The person's notes on what they want done with each kind of signal. See [signals](references/signals.md).                              |
+| `sessions/<session>/`                                              | A named session's conversation; a listener's threads are `sessions/<session>/<thread>/`.                                               |
+| `runs/<job>/`                                                      | Runs of jobs that have no session of their own.                                                                                        |
+| `eld.log`                                                          | What the service did: jobs started and finished, texts received, failures. Never message content.                                      |
 
 ## Commands
 
