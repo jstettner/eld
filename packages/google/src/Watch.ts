@@ -7,6 +7,7 @@ import * as Signal from "eld/Signal/Signal"
 import * as Calendar from "./Calendar.ts"
 import * as Client from "./Client.ts"
 import * as Mail from "./Mail.ts"
+import * as Subjects from "./Subjects.ts"
 import * as Timers from "./Timers.ts"
 import * as Wire from "./Wire.ts"
 
@@ -36,6 +37,7 @@ const mailSignals = (records: ReadonlyArray<Wire.HistoryRecord>, at: Time.EpochM
   Mail.added(records, INBOX).map((each) => ({
     kind: mail,
     key: Signal.Key.make(each.id),
+    subject: Subjects.mail(each.id),
     at,
     data: { id: each.id, threadId: each.threadId }
   }))
@@ -44,6 +46,7 @@ const calendarSignals = (id: Wire.CalendarId, events: ReadonlyArray<Wire.Event>,
   events.map((event) => ({
     kind: calendar,
     key: Signal.Key.make(`${id} ${event.id}`),
+    subject: Subjects.event(event.id),
     at,
     data: { calendar: id, id: event.id, status: event.status ?? "confirmed" }
   }))

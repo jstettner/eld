@@ -2,6 +2,7 @@ import { Array, Option, Record, Schema } from "effect"
 import { Time } from "eld"
 import * as Kind from "eld/Signal/Kind"
 import * as Signal from "eld/Signal/Signal"
+import * as Subjects from "./Subjects.ts"
 import * as Wire from "./Wire.ts"
 
 const upcoming = Kind.Kind.make("google/upcoming")
@@ -19,6 +20,7 @@ export type Emitted = typeof Emitted.Type
 export const Timer = Schema.Struct({
   kind: Kind.Kind,
   key: Signal.Key,
+  subject: Signal.Subject,
   at: Time.EpochMillis,
   data: Schema.Struct({ calendar: Wire.CalendarId, id: Wire.EventId, start: Wire.Instant, end: Wire.Instant })
 }).annotate({ identifier: "GoogleTimer" })
@@ -51,12 +53,19 @@ export const timers = (
         ? [{
           kind: upcoming,
           key: Signal.Key.make(`${event.id} upcoming`),
+          subject: Subjects.event(event.id),
           at: Time.EpochMillis.make(starts - LEAD),
           data
         }]
         : []),
       ...(ends > now
-        ? [{ kind: ended, key: Signal.Key.make(`${event.id} ended`), at: Time.EpochMillis.make(ends), data }]
+        ? [{
+          kind: ended,
+          key: Signal.Key.make(`${event.id} ended`),
+          subject: Subjects.event(event.id),
+          at: Time.EpochMillis.make(ends),
+          data
+        }]
         : [])
     ]
   })
