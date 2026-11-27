@@ -1,4 +1,4 @@
-import { Array, Clock, Duration, Effect, FiberMap, type Option, Ref, Result, Schedule, type Scope } from "effect"
+import { Array, Clock, Duration, Effect, FiberMap, type Option, Result, Schedule, type Scope, Semaphore } from "effect"
 import * as Backup from "./Backup/Backup.ts"
 import * as Job from "./Job/Job.ts"
 import * as JobFiles from "./Job/JobFiles.ts"
@@ -52,7 +52,7 @@ const woken = Effect.fn("Daemon.woken")(function*(
 })
 
 const settled = Effect.fn("Daemon.settled")(function*(
-  outcomes: Ref.Ref<ReadonlyArray<State.Outcome>>,
+  writing: Semaphore.Semaphore,
   each: Runnable,
   taken: ReadonlyArray<Signal.Signal>
 ) {
@@ -64,7 +64,15 @@ const settled = Effect.fn("Daemon.settled")(function*(
     )
   )
 
-  yield* Ref.update(outcomes, (all) => [...all, finished])
+  yield* writing.withPermits(1)(
+    StateFile.read().pipe(Effect.flatMap((state) => StateFile.write(State.settle(state, [finished]))))
+  ).pipe(
+    Effect.catch((error) =>
+      Effect.logError("couldn't record a finished run").pipe(
+        Effect.annotateLogs({ job: each.job.name, reason: error.message })
+      )
+    )
+  )
 })
 
 const logDropped = (dropped: ReadonlyArray<Signal.Signal>) =>
@@ -115,27 +123,37 @@ const backUpIfDue = Effect.fn("Daemon.backUpIfDue")(function*(
 
 export interface Runs {
   readonly running: FiberMap.FiberMap<string>
-  readonly outcomes: Ref.Ref<ReadonlyArray<State.Outcome>>
+  readonly writing: Semaphore.Semaphore
 }
 
 export const runs: Effect.Effect<Runs, never, Scope.Scope> = Effect.all({
   running: FiberMap.make<string>(),
-  outcomes: Ref.make<ReadonlyArray<State.Outcome>>([])
+  writing: Semaphore.make(1)
 })
 
-export const tick = Effect.fn("Daemon.tick")(function*({ running, outcomes }: Runs) {
+const due = Effect.fn("Daemon.due")(function*(
+  running: FiberMap.FiberMap<string>,
+  jobs: ReadonlyArray<Job.Job>,
+  at: Time.EpochMillis
+) {
   const busy = new Set(Array.fromIterable(running).map(([key]) => key))
-  const finished = yield* Ref.getAndSet(outcomes, [])
-  const all = yield* runnable()
-  const settings = yield* SettingsFile.read()
-  const jobs = all.map(({ job }) => job)
-  const at = yield* now
-  const known = State.seen(State.settle(yield* StateFile.read(), finished), jobs, at)
+  const known = State.seen(yield* StateFile.read(), jobs, at)
   const delivery = State.deliver(known, jobs, yield* SignalFiles.all(), at)
   const started = State.due(delivery.state, jobs, busy, at)
 
   yield* StateFile.write(State.ran(delivery.state, started, at))
   yield* SignalFiles.remove(delivery.handled)
+
+  return { delivery, started }
+})
+
+export const tick = Effect.fn("Daemon.tick")(function*({ running, writing }: Runs) {
+  const all = yield* runnable()
+  const settings = yield* SettingsFile.read()
+  const jobs = all.map(({ job }) => job)
+  const at = yield* now
+  const { delivery, started } = yield* writing.withPermits(1)(due(running, jobs, at))
+
   yield* logDropped(delivery.dropped)
 
   yield* Effect.forEach(
@@ -145,7 +163,7 @@ export const tick = Effect.fn("Daemon.tick")(function*({ running, outcomes }: Ru
 
       return Effect.flatMap(
         woken(settings, each, taken),
-        (prompted) => FiberMap.run(running, Job.sessionKey(each.job), settled(outcomes, prompted, taken))
+        (prompted) => FiberMap.run(running, Job.sessionKey(each.job), settled(writing, prompted, taken))
       )
     }
   )

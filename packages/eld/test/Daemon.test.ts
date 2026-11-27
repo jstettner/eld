@@ -126,6 +126,26 @@ describe("Daemon.tick", () => {
       expect(yield* SignalFiles.all().pipe(Effect.provideService(Home, home))).toEqual([])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
+  it.effect("doesn't run a finished run's signals again after a restart", () =>
+    Effect.gen(function*() {
+      const home = yield* homeWith({ "tidy.md": "---\non: [tasks/due]\n---\nTidy.\n" })
+      const { started, pi } = yield* recordingPi(yield* Latch.make(true))
+      const runs = yield* Daemon.runs
+
+      yield* tickWith(home, pi, runs)
+      yield* SignalFiles.emit({ kind: Kind.Kind.make("tasks/due"), at: Time.EpochMillis.make(0) }).pipe(
+        Effect.provideService(Home, home)
+      )
+      yield* tickWith(home, pi, runs)
+      yield* FiberMap.awaitEmpty(runs.running)
+
+      const restarted = yield* Daemon.runs
+
+      yield* tickWith(home, pi, restarted)
+      yield* FiberMap.awaitEmpty(restarted.running)
+      expect(yield* Ref.get(started)).toEqual(["tidy"])
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
   it.effect("remembers a run across restarts", () =>
     Effect.gen(function*() {
       const home = yield* homeWith(hourly)
