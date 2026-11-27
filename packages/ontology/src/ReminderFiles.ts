@@ -77,7 +77,13 @@ export const sync = Effect.fn("ReminderFiles.sync")(function*() {
   yield* Effect.forEach(
     plan.emit,
     (each) =>
-      SignalFiles.emit({ kind: remind, key: Signal.Key.make(each.path), at: each.at, data: { path: each.path } })
+      SignalFiles.emit({
+        kind: remind,
+        key: Signal.Key.make(each.path),
+        subject: Signal.Subject.make(`vault:${each.path}`),
+        at: each.at,
+        data: { path: each.path }
+      })
   )
   yield* Effect.forEach(plan.cancel, (path) => SignalFiles.cancel(remind, Signal.Key.make(path)))
   yield* writeEmitted(plan.emitted)

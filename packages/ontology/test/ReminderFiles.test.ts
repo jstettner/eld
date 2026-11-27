@@ -37,6 +37,20 @@ describe("ReminderFiles.sync", () => {
       })
     ))
 
+  it.live("names the task's note as the reminder's subject", () =>
+    withVault((vault) =>
+      Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+
+        yield* ReminderFiles.sync()
+        yield* fs.makeDirectory(`${vault}/tasks`)
+        yield* fs.writeFileString(`${vault}/tasks/Decide on the hire.md`, task("2099-01-01T09:00:00Z"))
+        yield* ReminderFiles.sync()
+
+        expect((yield* SignalFiles.all()).map((each) => each.subject)).toEqual(["vault:tasks/Decide on the hire.md"])
+      })
+    ))
+
   it.live("doesn't fire reminders already past when it first runs", () =>
     withVault((vault) =>
       Effect.gen(function*() {

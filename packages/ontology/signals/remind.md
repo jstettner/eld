@@ -2,7 +2,8 @@
 
 A task's `Remind:` time arrived.
 
-- `data.path` is the task's note, relative to the vault (`tasks/<title>.md`).
+- `data.path` is the task's note, relative to the vault (`tasks/<title>.md`), and the signal's subject is
+  `vault:<path>`. A reminder you already texted them about, held or let go shows as its last decision.
 - The reminder was set earlier, so the task may have moved on since. Read the note, its Log, and what it links to
   before deciding whether the reminder is still worth acting on.
 - End every reminder wake with the task's `Remind:` cleared or moved to the next moment worth checking, even when you
