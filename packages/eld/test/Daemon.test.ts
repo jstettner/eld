@@ -1,13 +1,17 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, FiberMap, FileSystem, Latch, Path, Ref } from "effect"
+import { Clock, Effect, FiberMap, FileSystem, Latch, Path, Ref } from "effect"
 import { TestClock } from "effect/testing"
 import { Thread, Time, Trigger } from "eld"
 import * as Daemon from "eld/Daemon"
+import * as Decision from "eld/Decision/Decision"
+import * as DecisionFiles from "eld/Decision/DecisionFiles"
+import * as Environment from "eld/Environment/Environment"
 import { Home } from "eld/Home"
 import { Directory, File } from "eld/Paths"
 import { Pi } from "eld/Pi"
 import * as Kind from "eld/Signal/Kind"
+import * as Signal from "eld/Signal/Signal"
 import * as SignalFiles from "eld/Signal/SignalFiles"
 import { execFileSync } from "node:child_process"
 
@@ -144,6 +148,68 @@ describe("Daemon.tick", () => {
       yield* tickWith(home, pi, restarted)
       yield* FiberMap.awaitEmpty(restarted.running)
       expect(yield* Ref.get(started)).toEqual(["tidy"])
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("records a subject's arrival, and that a run which decided nothing about it said nothing", () =>
+    Effect.gen(function*() {
+      const home = yield* homeWith({ "tidy.md": "---\non: [tasks/due]\n---\nTidy.\n" })
+      const { prompts, pi } = yield* recordingPi(yield* Latch.make(true))
+      const runs = yield* Daemon.runs
+      const subject = Signal.Subject.make("vault:tasks/a.md")
+
+      yield* tickWith(home, pi, runs)
+      yield* SignalFiles.emit({ kind: Kind.Kind.make("tasks/due"), at: Time.EpochMillis.make(0), subject }).pipe(
+        Effect.provideService(Home, home)
+      )
+      yield* tickWith(home, pi, runs)
+      yield* FiberMap.awaitEmpty(runs.running)
+
+      const entries = yield* DecisionFiles.all().pipe(Effect.provideService(Home, home))
+
+      expect(entries.map((entry) => [entry._tag, entry.subject])).toEqual([["Arrived", subject], [
+        "Decided",
+        subject
+      ]])
+      expect(entries.filter(Decision.Entry.guards.Decided).map((entry) => entry.disposition._tag)).toEqual(["Silent"])
+      expect((yield* Ref.get(prompts))[0]).toContain("about vault:tasks/a.md (no decision yet)")
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("leaves a subject the run decided about as it decided", () =>
+    Effect.gen(function*() {
+      const home = yield* homeWith({ "tidy.md": "---\non: [tasks/due]\n---\nTidy.\n" })
+      const subject = Signal.Subject.make("vault:tasks/a.md")
+      const { pi } = yield* recordingPi(yield* Latch.make(true))
+
+      const deciding = Pi.of({
+        ...pi,
+        run: Effect.fn("Pi.run")(function*(job, session, zone) {
+          yield* pi.run(job, session, zone)
+
+          const at = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
+
+          yield* DecisionFiles.append([
+            Decision.Entry.cases.Decided.make({
+              subject,
+              at,
+              disposition: Decision.Disposition.cases.Told.make({}),
+              by: Environment.Run.cases.Job.make({ job: job.name })
+            })
+          ]).pipe(Effect.provideService(Home, home), Effect.provide(NodeServices.layer), Effect.orDie)
+        })
+      })
+
+      const runs = yield* Daemon.runs
+
+      yield* tickWith(home, deciding, runs)
+      yield* SignalFiles.emit({ kind: Kind.Kind.make("tasks/due"), at: Time.EpochMillis.make(0), subject }).pipe(
+        Effect.provideService(Home, home)
+      )
+      yield* tickWith(home, deciding, runs)
+      yield* FiberMap.awaitEmpty(runs.running)
+
+      const entries = yield* DecisionFiles.all().pipe(Effect.provideService(Home, home))
+
+      expect(entries.filter(Decision.Entry.guards.Decided).map((entry) => entry.disposition._tag)).toEqual(["Told"])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
   it.effect("remembers a run across restarts", () =>

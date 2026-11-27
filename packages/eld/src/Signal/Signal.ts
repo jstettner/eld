@@ -10,10 +10,17 @@ export const Key = Schema.NonEmptyString.pipe(Schema.brand("SignalKey"))
 
 export type Key = typeof Key.Type
 
+export const Subject = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*:\S+$/)).pipe(
+  Schema.brand("SignalSubject")
+)
+
+export type Subject = typeof Subject.Type
+
 export const Signal = Schema.Struct({
   id: Id,
   kind: Kind.Kind,
   key: Schema.optional(Key),
+  subject: Schema.optional(Subject),
   at: Time.EpochMillis,
   data: Schema.optional(Schema.Json)
 }).annotate({ identifier: "Signal" })

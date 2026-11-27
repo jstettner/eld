@@ -1,5 +1,6 @@
 import { Array, Option, Schema } from "effect"
 import { join } from "node:path"
+import * as Decision from "../Decision/Decision.ts"
 import * as Job from "../Job/Job.ts"
 import type * as Declaration from "../Package/Declaration.ts"
 import { type Directory, File } from "../Paths.ts"
@@ -38,11 +39,18 @@ export const guideOf = (guides: ReadonlyArray<Declaration.Guide>, kind: Kind.Kin
 export const kinds = (signals: ReadonlyArray<Signal.Signal>): ReadonlyArray<Kind.Kind> =>
   Array.dedupe(signals.map((signal) => signal.kind))
 
-const woke = (signal: Signal.Signal): string =>
+const standing = (decisions: ReadonlyArray<Decision.Entry>, subject: Signal.Subject): string =>
+  Option.match(Decision.latest(decisions, subject), {
+    onNone: () => `about ${subject} (no decision yet)`,
+    onSome: (decided) => `about ${subject} (last decision: ${Decision.describe(decided)})`
+  })
+
+const woke = (decisions: ReadonlyArray<Decision.Entry>) => (signal: Signal.Signal): string =>
   [
     `- ${signal.kind}`,
     `at ${new Date(signal.at).toISOString()}`,
-    ...(signal.data === undefined ? [] : [JSON.stringify(signal.data)])
+    ...(signal.data === undefined ? [] : [JSON.stringify(signal.data)]),
+    ...(signal.subject === undefined ? [] : [standing(decisions, signal.subject)])
   ].join(", ")
 
 const note = ({ file, written }: Note): string => written ? file : `${file} (not written yet)`
@@ -57,13 +65,19 @@ const entry = ({ kind, guide, notes }: Entry): string =>
 export const prompt = (
   base: Job.Prompt,
   signals: ReadonlyArray<Signal.Signal>,
-  calibration: Calibration
+  calibration: Calibration,
+  decisions: ReadonlyArray<Decision.Entry>
 ): Job.Prompt =>
   signals.length === 0 ? base : Job.Prompt.make(
     [
       base,
       "## What woke you",
-      signals.map(woke).join("\n"),
+      signals.map(woke(decisions)).join("\n"),
+      ...(signals.some((signal) => signal.subject !== undefined)
+        ? [
+          "A signal about a subject shows the last decision about it. Record what you decide about each subject with the decide tool."
+        ]
+        : []),
       "## Calibration",
       "Read these before you decide, where they exist. Each guide says what its signal means; the person's notes say what they want done with it, learned from their feedback. The eld skill's proactive reference says how to decide.",
       [`- Every kind: the person's notes ${note(calibration.general)}`, ...calibration.kinds.map(entry)].join("\n")

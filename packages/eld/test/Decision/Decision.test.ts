@@ -1,0 +1,144 @@
+import { NodeServices } from "@effect/platform-node"
+import { describe, expect, it } from "@effect/vitest"
+import { Effect, Option } from "effect"
+import { TestClock } from "effect/testing"
+import { Job, Time } from "eld"
+import * as Decision from "eld/Decision/Decision"
+import * as DecisionFiles from "eld/Decision/DecisionFiles"
+import * as Environment from "eld/Environment/Environment"
+import { Home } from "eld/Home"
+import * as Kind from "eld/Signal/Kind"
+import * as Signal from "eld/Signal/Signal"
+import { account } from "../Backup/account.ts"
+
+const days = (n: number): Time.EpochMillis => Time.EpochMillis.make(n * 24 * 60 * 60_000)
+
+const minutes = (n: number): Time.EpochMillis => Time.EpochMillis.make(n * 60_000)
+
+const mail = Signal.Subject.make("gmail:me@example.com/1")
+
+const task = Signal.Subject.make("vault:tasks/a.md")
+
+const by = Environment.Run.cases.Job.make({ job: Job.Name.make("proactive") })
+
+const decided = (subject: Signal.Subject, at: Time.EpochMillis, disposition: Decision.Disposition) =>
+  Decision.Entry.cases.Decided.make({ subject, at, disposition, by })
+
+const told = Decision.Disposition.cases.Told.make({})
+
+const silent = Decision.Disposition.cases.Silent.make({})
+
+const held = Decision.Disposition.cases.Held.make({})
+
+const signal = (id: string, at: Time.EpochMillis, subject?: Signal.Subject): Signal.Signal => ({
+  id: Signal.Id.make(`${at}-${id}`),
+  kind: Kind.Kind.make("google/mail"),
+  at,
+  subject
+})
+
+describe("Decision.latest", () => {
+  it("is the decision made last, whatever order the record holds them in", () => {
+    const entries = [decided(mail, minutes(5), told), decided(mail, minutes(1), silent)]
+
+    expect(Option.map(Decision.latest(entries, mail), (each) => each.disposition)).toEqual(Option.some(told))
+  })
+
+  it("is nothing for a subject that has only arrived", () => {
+    expect(Decision.latest(Decision.arrivals([signal("a", minutes(1), mail)]), mail)).toEqual(Option.none())
+  })
+})
+
+describe("Decision.arrivals", () => {
+  it("records only the signals that name a subject", () => {
+    expect(Decision.arrivals([signal("a", minutes(1), mail), signal("b", minutes(2))])).toEqual([
+      Decision.Entry.cases.Arrived.make({ subject: mail, at: minutes(1), kind: Kind.Kind.make("google/mail") })
+    ])
+  })
+})
+
+describe("Decision.held", () => {
+  it("lists subjects whose last decision is held, and none that were decided again since", () => {
+    const entries = [
+      decided(mail, minutes(1), held),
+      decided(task, minutes(1), held),
+      decided(task, minutes(2), told)
+    ]
+
+    expect(Decision.held(entries).map((each) => each.subject)).toEqual([mail])
+  })
+})
+
+describe("Decision.unrecorded", () => {
+  it("names the subjects a run took and decided nothing about since it started", () => {
+    const taken = [signal("a", minutes(1), mail), signal("b", minutes(1), task), signal("c", minutes(1))]
+    const entries = [decided(mail, minutes(3), told), decided(task, minutes(0), told)]
+
+    expect(Decision.unrecorded(taken, entries, minutes(2))).toEqual([task])
+  })
+
+  it("names a subject once however many of its signals the run took", () => {
+    expect(Decision.unrecorded([signal("a", minutes(1), mail), signal("b", minutes(2), mail)], [], minutes(0)))
+      .toEqual([mail])
+  })
+})
+
+describe("Decision.prune", () => {
+  it("forgets a subject untouched for a month, unless it's held", () => {
+    const entries = [
+      decided(mail, days(0), told),
+      decided(task, days(0), held),
+      decided(Signal.Subject.make("gcal:me/2"), days(20), told)
+    ]
+
+    expect(Decision.prune(entries, days(40)).map((each) => each.subject)).toEqual([task, "gcal:me/2"])
+  })
+
+  it("keeps a subject's whole history while anything about it is recent", () => {
+    const entries = [decided(mail, days(0), told), decided(mail, days(35), silent)]
+
+    expect(Decision.prune(entries, days(40))).toEqual(entries)
+  })
+})
+
+describe("DecisionFiles", () => {
+  it.effect("reads back what it appended, in order, across appends", () =>
+    Effect.gen(function*() {
+      const home = yield* account()
+      const first = [decided(mail, minutes(1), told)]
+      const second = Decision.arrivals([signal("a", minutes(2), task)])
+
+      const read = yield* Effect.gen(function*() {
+        yield* DecisionFiles.append(first)
+        yield* DecisionFiles.append(second)
+
+        return yield* DecisionFiles.all()
+      }).pipe(Effect.provideService(Home, home))
+
+      expect(read).toEqual([...first, ...second])
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("reads an empty record when nothing has been decided", () =>
+    Effect.gen(function*() {
+      const home = yield* account()
+
+      expect(yield* DecisionFiles.all().pipe(Effect.provideService(Home, home))).toEqual([])
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("prunes the file on disk", () =>
+    Effect.gen(function*() {
+      const home = yield* account()
+      const old = decided(mail, days(0), told)
+      const recent = decided(task, days(39), told)
+
+      const read = yield* Effect.gen(function*() {
+        yield* DecisionFiles.append([old, recent])
+        yield* TestClock.adjust("40 days")
+        yield* DecisionFiles.prune()
+
+        return yield* DecisionFiles.all()
+      }).pipe(Effect.provideService(Home, home))
+
+      expect(read).toEqual([recent])
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+})

@@ -8,6 +8,7 @@ import {
   SessionManager
 } from "@earendil-works/pi-coding-agent"
 import { Context, Effect, FileSystem, Layer, Option, Path, Record, Schema } from "effect"
+import { extension as decisions } from "./Decision/extension.ts"
 import * as Environment from "./Environment/Environment.ts"
 import { extension as environment } from "./Environment/extension.ts"
 import * as FileError from "./FileError.ts"
@@ -254,7 +255,7 @@ export class Pi extends Context.Service<Pi, {
                 noSkills: true,
                 additionalExtensionPaths: [...loaded.extensions],
                 additionalSkillPaths: [Skill.directory, ...loaded.skills],
-                extensionFactories: [environment(run, home.root, zone, index)]
+                extensionFactories: [environment(run, home.root, zone, index), decisions(run, home)]
               })
 
               await resourceLoader.reload()

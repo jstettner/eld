@@ -5,12 +5,13 @@ wake. Jobs that wake on signals run when something happened, not on a clock.
 
 ## A signal
 
-| Field  |                                                                                                            |
-| ------ | ---------------------------------------------------------------------------------------------------------- |
-| `kind` | `<package>/<name>`, such as `ontology/remind`. A package emits only kinds under its own name.              |
-| `at`   | When it's due: now for something that happened, later for a timer.                                         |
-| `key`  | Optional. What it's about. Emitting the same kind and key again replaces the one still waiting.            |
-| `data` | References (commits, paths, ids), never message content. Read the content through the session's own tools. |
+| Field     |                                                                                                                                                                                                 |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`    | `<package>/<name>`, such as `ontology/remind`. A package emits only kinds under its own name.                                                                                                   |
+| `at`      | When it's due: now for something that happened, later for a timer.                                                                                                                              |
+| `key`     | Optional. Emitting the same kind and key again replaces the one still waiting.                                                                                                                  |
+| `subject` | Optional. The thing in the person's life it's about, as `<source>:<id>` (`gmail:<account>/<id>`, `vault:tasks/<note>.md`). Kinds can share one. eld keeps the last decision about each subject. |
+| `data`    | References (commits, paths, ids), never message content. Read the content through the session's own tools.                                                                                      |
 
 Waiting signals are files in `signals/` under eld's home. Don't edit them.
 

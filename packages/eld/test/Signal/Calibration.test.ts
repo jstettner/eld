@@ -2,6 +2,8 @@ import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, FileSystem, Path } from "effect"
 import { Job, Settings, Time } from "eld"
+import * as Decision from "eld/Decision/Decision"
+import * as Environment from "eld/Environment/Environment"
 import { Home } from "eld/Home"
 import { File } from "eld/Paths"
 import * as Calibration from "eld/Signal/Calibration"
@@ -80,12 +82,12 @@ describe("Calibration.prompt", () => {
   }
 
   it("leaves a run that nothing woke as it is", () => {
-    expect(Calibration.prompt(base, [], calibration)).toBe(base)
+    expect(Calibration.prompt(base, [], calibration, [])).toBe(base)
   })
 
   it("says what woke the run and where its calibration is", () => {
     const woke = { ...signal("tasks/due"), data: { path: "tasks/a.md" } }
-    const prompt = Calibration.prompt(base, [woke], calibration)
+    const prompt = Calibration.prompt(base, [woke], calibration, [])
 
     expect(prompt.startsWith(base)).toBe(true)
     expect(prompt).toContain("tasks/due")
@@ -93,5 +95,35 @@ describe("Calibration.prompt", () => {
     expect(prompt).toContain("/tasks/signals/due.md")
     expect(prompt).toContain("/calibration/tasks/due.md (not written yet)")
     expect(prompt).not.toContain("/calibration/general.md (not written yet)")
+  })
+
+  const subject = Signal.Subject.make("vault:tasks/a.md")
+
+  it("says a subject nothing has been decided about has no decision yet", () => {
+    const prompt = Calibration.prompt(base, [{ ...signal("tasks/due"), subject }], calibration, [])
+
+    expect(prompt).toContain("about vault:tasks/a.md (no decision yet)")
+    expect(prompt).toContain("decide tool")
+  })
+
+  it("shows the last decision about a subject, and who made it", () => {
+    const decided = (minute: number, disposition: Decision.Disposition) =>
+      Decision.Entry.cases.Decided.make({
+        subject,
+        at: Time.EpochMillis.make(minute * 60_000),
+        disposition,
+        by: Environment.Run.cases.Job.make({ job: Job.Name.make("proactive") })
+      })
+
+    const prompt = Calibration.prompt(base, [{ ...signal("tasks/due"), subject }], calibration, [
+      decided(2, Decision.Disposition.cases.Told.make({})),
+      decided(1, Decision.Disposition.cases.Silent.make({}))
+    ])
+
+    expect(prompt).toContain("last decision: told them, at 1970-01-01T00:02:00.000Z by the job proactive")
+  })
+
+  it("doesn't mention decisions when no signal has a subject", () => {
+    expect(Calibration.prompt(base, [signal("tasks/due")], calibration, [])).not.toContain("decide tool")
   })
 })

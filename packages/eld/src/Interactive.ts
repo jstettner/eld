@@ -1,5 +1,6 @@
 import { main } from "@earendil-works/pi-coding-agent"
 import { Effect, Path } from "effect"
+import { extension as decisions } from "./Decision/extension.ts"
 import * as Environment from "./Environment/Environment.ts"
 import { extension as environment } from "./Environment/extension.ts"
 import { Home } from "./Home.ts"
@@ -46,7 +47,8 @@ export const open = Effect.fn("Interactive.open")(function*() {
       main([...args(session, path.join(home.sessions, Job.main), Themes.directory, Skill.directory)], {
         extensionFactories: [
           extension,
-          environment(Environment.Run.cases.Interactive.make({}), home.root, Settings.zoneOf(settings), index)
+          environment(Environment.Run.cases.Interactive.make({}), home.root, Settings.zoneOf(settings), index),
+          decisions(Environment.Run.cases.Interactive.make({}), home)
         ]
       }),
     catch: Pi.failed("interactive")

@@ -1,5 +1,8 @@
 import { Array, Clock, Duration, Effect, FiberMap, type Option, Result, Schedule, type Scope, Semaphore } from "effect"
 import * as Backup from "./Backup/Backup.ts"
+import * as Decision from "./Decision/Decision.ts"
+import * as DecisionFiles from "./Decision/DecisionFiles.ts"
+import * as Environment from "./Environment/Environment.ts"
 import * as Job from "./Job/Job.ts"
 import * as JobFiles from "./Job/JobFiles.ts"
 import * as State from "./Job/State.ts"
@@ -47,15 +50,50 @@ const woken = Effect.fn("Daemon.woken")(function*(
   if (taken.length === 0) return each
 
   const calibration = yield* CalibrationFiles.find(settings, taken)
+  const decisions = yield* DecisionFiles.all()
 
-  return { ...each, job: { ...each.job, prompt: Calibration.prompt(each.job.prompt, taken, calibration) } }
+  return {
+    ...each,
+    job: { ...each.job, prompt: Calibration.prompt(each.job.prompt, taken, calibration, decisions) }
+  }
 })
+
+const closeUnrecorded = Effect.fn("Daemon.closeUnrecorded")(function*(
+  job: Job.Job,
+  taken: ReadonlyArray<Signal.Signal>,
+  since: Time.EpochMillis
+) {
+  const left = Decision.unrecorded(taken, yield* DecisionFiles.all(), since)
+
+  if (left.length === 0) return
+
+  const at = yield* now
+
+  yield* Effect.logWarning("subjects without a decision").pipe(Effect.annotateLogs({ count: left.length }))
+  yield* DecisionFiles.append(left.map((subject) =>
+    Decision.Entry.cases.Decided.make({
+      subject,
+      at,
+      disposition: Decision.Disposition.cases.Silent.make({}),
+      by: Environment.Run.cases.Job.make({ job: job.name })
+    })
+  ))
+}, (effect, job) =>
+  effect.pipe(
+    Effect.catch((error) =>
+      Effect.logError("couldn't record subjects without a decision").pipe(
+        Effect.annotateLogs({ job: job.name, reason: error.message })
+      )
+    )
+  ))
 
 const settled = Effect.fn("Daemon.settled")(function*(
   writing: Semaphore.Semaphore,
   each: Runnable,
   taken: ReadonlyArray<Signal.Signal>
 ) {
+  const since = yield* now
+
   const finished = yield* run(each).pipe(
     Effect.as(State.Outcome.cases.Succeeded.make({ job: each.job.name, taken })),
     Effect.catchTag(
@@ -73,6 +111,8 @@ const settled = Effect.fn("Daemon.settled")(function*(
       )
     )
   )
+
+  if (State.Outcome.guards.Succeeded(finished)) yield* closeUnrecorded(each.job, taken, since)
 })
 
 const logDropped = (dropped: ReadonlyArray<Signal.Signal>) =>
@@ -142,6 +182,7 @@ const due = Effect.fn("Daemon.due")(function*(
   const started = State.due(delivery.state, jobs, busy, at)
 
   yield* StateFile.write(State.ran(delivery.state, started, at))
+  yield* DecisionFiles.append(Decision.arrivals(delivery.handled))
   yield* SignalFiles.remove(delivery.handled)
 
   return { delivery, started }
@@ -174,6 +215,12 @@ export const start = Effect.gen(function*() {
   const each = yield* runs
 
   yield* Effect.logInfo("eld started")
+
+  yield* DecisionFiles.prune().pipe(
+    Effect.catch((error) =>
+      Effect.logError("couldn't prune old decisions").pipe(Effect.annotateLogs({ reason: error.message }))
+    )
+  )
 
   yield* Relay.serve().pipe(
     Effect.catch((error) => Effect.logError("relay didn't start").pipe(Effect.annotateLogs({ reason: error.message })))
