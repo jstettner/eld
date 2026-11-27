@@ -47,7 +47,7 @@ describe("Sensors.start", () => {
 
       expect(signals.map((each) => each.kind)).toEqual(["recording/seen"])
       expect(stored).toBe(true)
-      expect(outcomes).toEqual([`emitted recording/seen into ${storage}`])
+      expect(outcomes).toEqual([`emitted recording/seen into ${storage}`, "cancel other/kind: ForeignKind"])
     }))
 
   it.live("refuses a signal named after another package", () =>

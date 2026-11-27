@@ -134,7 +134,7 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
   const eld: Extension.Eld = {
     ...(yield* notesFor(listener.session)),
     storage,
-    emit: yield* Extension.emitter(extension.name),
+    ...(yield* Extension.signals(extension.name)),
     turn: (thread, text) => Effect.flatMap(lockFor(thread), (lock) => lock.withPermits(1)(answer(thread, text)))
   }
 

@@ -28,7 +28,7 @@ const run = Effect.fn("Sensors.run")(function*(entry: Settings.Sensor) {
 
   yield* fs.makeDirectory(storage, { recursive: true }).pipe(Effect.mapError(FileError.unwritable(storage)))
   yield* Effect.logInfo("sensor started").pipe(Effect.annotateLogs({ sensor: sensor.name }))
-  yield* sensor.run(entry.config, { storage, emit: yield* Extension.emitter(sensor.name) })
+  yield* sensor.run(entry.config, { storage, ...(yield* Extension.signals(sensor.name)) })
 })
 
 export const start = Effect.fn("Sensors.start")(function*(settings: Settings.Settings) {

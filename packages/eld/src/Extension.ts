@@ -55,6 +55,7 @@ class ForeignKind extends Schema.TaggedError<ForeignKind>()("ForeignKind", {
 export interface Sensing {
   readonly storage: Directory
   readonly emit: (draft: SignalFiles.Draft) => Effect.Effect<Signal.Signal, FileError.FileError | ForeignKind>
+  readonly cancel: (kind: Kind.Kind, key: Signal.Key) => Effect.Effect<void, FileError.FileError | ForeignKind>
 }
 
 export interface Eld extends Notes, Sensing {
@@ -192,15 +193,21 @@ export const sensor = <C, I>(spec: {
   }
 }
 
-export const emitter = Effect.fn("Extension.emitter")(function*(extension: Name) {
+export const signals = Effect.fn("Extension.signals")(function*(extension: Name) {
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path | Home>()
+  const own = (kind: Kind.Kind) => kind.startsWith(`${extension}/`)
 
   const emit: Sensing["emit"] = (draft) =>
-    draft.kind.startsWith(`${extension}/`)
+    own(draft.kind)
       ? SignalFiles.emit(draft).pipe(Effect.provide(context))
       : Effect.fail(new ForeignKind({ extension, kind: draft.kind }))
 
-  return emit
+  const cancel: Sensing["cancel"] = (kind, key) =>
+    own(kind)
+      ? SignalFiles.cancel(kind, key).pipe(Effect.provide(context))
+      : Effect.fail(new ForeignKind({ extension, kind }))
+
+  return { emit, cancel }
 })
 
 export const runtime = <R, E>(pi: ExtensionAPI, layer: Layer.Layer<R, E>) => {

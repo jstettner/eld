@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect"
 import { Extension, Time } from "eld"
 import * as Kind from "eld/Signal/Kind"
+import * as Signal from "eld/Signal/Signal"
 
 export const outcomes: Array<string> = []
 
@@ -14,6 +15,10 @@ export default Extension.sensor({
       Effect.match({ onFailure: (error) => error._tag, onSuccess: (signal) => `emitted ${signal.kind}` })
     )
 
-    outcomes.push(`${emitted} into ${sensing.storage}`)
+    const cancelled = yield* sensing.cancel(Kind.Kind.make("other/kind"), Signal.Key.make("k")).pipe(
+      Effect.match({ onFailure: (error) => error._tag, onSuccess: () => "cancelled" })
+    )
+
+    outcomes.push(`${emitted} into ${sensing.storage}`, `cancel other/kind: ${cancelled}`)
   })
 })
