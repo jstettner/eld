@@ -157,7 +157,9 @@ class PromptEditor extends CustomEditor {
         Prompt.content(
           this.background,
           this.edge,
-          empty && index === 0 ? Prompt.hinted(line, theme.fg("dim", `Ask anything… "${this.idea}"`), width) : line
+          empty && index === 0
+            ? Prompt.hinted(line, `Ask anything… "${this.idea}"`, width, (text) => theme.fg("dim", text))
+            : line
         )
       ),
       Prompt.row(width, this.background, this.edge, "", ""),

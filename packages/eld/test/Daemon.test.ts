@@ -2,7 +2,7 @@ import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, FiberMap, FileSystem, Latch, Path, Ref } from "effect"
 import { TestClock } from "effect/testing"
-import { Time, Trigger } from "eld"
+import { Thread, Time, Trigger } from "eld"
 import * as Daemon from "eld/Daemon"
 import { Home } from "eld/Home"
 import { Directory, File } from "eld/Paths"
@@ -56,6 +56,9 @@ const recordingPi = Effect.fn(function*(gate: Latch.Latch) {
     }),
     compact: Effect.fn("Pi.compact")(function*() {
       return yield* Effect.die("no chats in these tests")
+    }),
+    steer: Effect.fn("Pi.steer")(function*() {
+      return yield* Effect.succeed(Thread.Steered.make(false))
     }),
     run: Effect.fn("Pi.run")(function*(job, session) {
       yield* Ref.update(started, (names) => [...names, job.name])

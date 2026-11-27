@@ -211,6 +211,7 @@ export class Pi extends Context.Service<Pi, {
     zone: Option.Option<Trigger.Zone>,
     text: Thread.Text
   ) => Effect.Effect<Thread.Reply, RunError | FileError.FileError>
+  readonly steer: (name: Job.SessionName, thread: Thread.Name, text: Thread.Text) => Effect.Effect<Thread.Steered>
   readonly fresh: (name: Job.SessionName, thread: Thread.Name) => Effect.Effect<void, FileError.FileError>
   readonly status: (
     name: Job.SessionName,
@@ -231,6 +232,8 @@ export class Pi extends Context.Service<Pi, {
       const home = yield* Home
       const path = yield* Path.Path
       const files = yield* Effect.context<FileSystem.FileSystem | Path.Path | Home>()
+      const running = new Map<string, AgentSession>()
+      const runningKey = (name: Job.SessionName, thread: Thread.Name) => `${name}/${thread}`
 
       const open = (
         conversation: Conversation,
@@ -336,9 +339,35 @@ export class Pi extends Context.Service<Pi, {
           const directory = yield* ThreadFiles.directory(name, chat.thread)
           const sent = yield* ThreadFiles.take(name, chat.thread)
           const conversation = Conversation.cases.Continued.make({ directory, sent })
+          const key = runningKey(name, chat.thread)
 
-          return yield* ask(conversation, home.cwd, session, chat, zone, text)
+          return yield* Effect.acquireUseRelease(
+            open(conversation, home.cwd, session, chat, zone),
+            ({ agent, modelRuntime }) =>
+              configure(agent, modelRuntime, session).pipe(
+                Effect.andThen(Effect.sync(() => running.set(key, agent))),
+                Effect.andThen(prompt(text, agent))
+              ),
+            ({ agent }) =>
+              Effect.sync(() => {
+                if (running.get(key) === agent) running.delete(key)
+                agent.dispose()
+              })
+          )
         }, Effect.provide(files)),
+        steer: Effect.fn("Pi.steer")(function*(name: Job.SessionName, thread: Thread.Name, text: Thread.Text) {
+          const agent = Option.filter(
+            Option.fromNullishOr(running.get(runningKey(name, thread))),
+            (each) => each.isStreaming
+          )
+
+          if (Option.isNone(agent)) return Thread.Steered.make(false)
+
+          return yield* Effect.tryPromise(() => agent.value.steer(text)).pipe(
+            Effect.map((disposition) => Thread.Steered.make(disposition === "queued")),
+            Effect.orElseSucceed(() => Thread.Steered.make(false))
+          )
+        }),
         fresh: Effect.fn("Pi.fresh")(function*(name: Job.SessionName, thread: Thread.Name) {
           yield* ThreadFiles.retire(name, thread)
         }, Effect.provide(files)),

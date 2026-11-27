@@ -53,6 +53,8 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
     Queue.takeAll(mailbox).pipe(Effect.flatMap((batch) => answer(thread, batch)), Effect.forever)
 
   const deliver = Effect.fn("Listener.deliver")(function*(next: Answer) {
+    if (yield* eld.steer(next.thread, next.text)) return
+
     const mailbox = mailboxes.get(next.thread) ?? (yield* Queue.unbounded<Answer>())
 
     mailboxes.set(next.thread, mailbox)

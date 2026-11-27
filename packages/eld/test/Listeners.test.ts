@@ -12,6 +12,7 @@ import * as ThreadFiles from "eld/Thread/ThreadFiles"
 import { fileURLToPath } from "node:url"
 import { replies } from "./fixtures/CommandExtension.ts"
 import { attempts, seen } from "./fixtures/RecordingExtension.ts"
+import { steered as steeredTexts } from "./fixtures/SteerExtension.ts"
 
 const fixture = fileURLToPath(new URL("./fixtures/RecordingExtension.ts", import.meta.url))
 
@@ -50,8 +51,14 @@ const countingPi = Effect.gen(function*() {
   const turned = yield* Ref.make<ReadonlyArray<string>>([])
   const fresh = yield* Ref.make<ReadonlyArray<string>>([])
   const compacted = yield* Ref.make<ReadonlyArray<string>>([])
+  const steered = yield* Ref.make<ReadonlyArray<string>>([])
 
   const pi = Pi.of({
+    steer: Effect.fn("Pi.steer")(function*(_name, _thread, text) {
+      yield* Ref.update(steered, (all) => [...all, text])
+
+      return Thread.Steered.make(text.startsWith("also"))
+    }),
     compact: Effect.fn("Pi.compact")(function*(_name, _session, { thread }) {
       yield* Ref.update(compacted, (all) => [...all, thread])
 
@@ -93,7 +100,7 @@ const countingPi = Effect.gen(function*() {
     })
   })
 
-  return { pi, peaks, sessions, chats, turned, fresh, compacted }
+  return { pi, peaks, sessions, chats, turned, fresh, compacted, steered }
 })
 
 const decodeSettings = Schema.decodeUnknownSync(Settings.Settings)
@@ -162,6 +169,32 @@ describe("Listeners", () => {
       expect(replies[1]).toContain("34 messages")
       expect(replies[2]).toBe("Compacted the conversation: 54,000 tokens down to about 8,000.")
       expect(yield* Ref.get(compacted)).toEqual(["a"])
+    }).pipe(Effect.scoped, Effect.provide(services)))
+
+  it.live("steers a text into the running turn, but never a command", () =>
+    Effect.gen(function*() {
+      steeredTexts.length = 0
+
+      const settings = {
+        sessions: { imessage: {} },
+        listeners: [{
+          module: fileURLToPath(new URL("./fixtures/SteerExtension.ts", import.meta.url)),
+          session: "imessage",
+          config: { texts: ["also bring the charger", "/status", "never mind"] }
+        }]
+      }
+
+      const home = yield* homeIn(settings)
+      const { pi, steered } = yield* countingPi
+
+      yield* Listeners.start(decodeSettings(settings)).pipe(
+        Effect.provideService(Home, home),
+        Effect.provideService(Pi, pi)
+      )
+      yield* waitFor(() => steeredTexts.includes("done"))
+
+      expect(steeredTexts).toEqual(["also bring the charger: true", "/status: false", "never mind: false", "done"])
+      expect(yield* Ref.get(steered)).toEqual(["also bring the charger", "never mind"])
     }).pipe(Effect.scoped, Effect.provide(services)))
 
   it.live("compacts a conversation left idle, once, and leaves busy ones alone", () =>

@@ -18,3 +18,7 @@ export type Reply = typeof Reply.Type
 export const Note = Schema.Struct({ at: Time.EpochMillis, text: Text }).annotate({ identifier: "ThreadNote" })
 
 export type Note = typeof Note.Type
+
+export const Steered = Schema.Boolean.pipe(Schema.brand("Steered"))
+
+export type Steered = typeof Steered.Type

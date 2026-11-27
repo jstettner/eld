@@ -11,7 +11,7 @@ import * as Settings from "./Settings/Settings.ts"
 import * as SettingsFile from "./Settings/SettingsFile.ts"
 import * as Command from "./Thread/Command.ts"
 import * as Idle from "./Thread/Idle.ts"
-import type * as Thread from "./Thread/Thread.ts"
+import * as Thread from "./Thread/Thread.ts"
 import * as ThreadFiles from "./Thread/ThreadFiles.ts"
 import * as Time from "./Time.ts"
 
@@ -143,6 +143,10 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
     ...(yield* notesFor(listener.session)),
     storage,
     ...(yield* Extension.signals(extension.name)),
+    steer: (thread, text) =>
+      Option.isSome(Command.parse(text))
+        ? Effect.succeed(Thread.Steered.make(false))
+        : pi.steer(listener.session, thread, text),
     turn: (thread, text) => Effect.flatMap(lockFor(thread), (lock) => lock.withPermits(1)(answer(thread, text)))
   }
 

@@ -1,4 +1,4 @@
-import { visibleWidth } from "@earendil-works/pi-tui"
+import { renderFakeCursor, visibleWidth } from "@earendil-works/pi-tui"
 import { describe, expect, it } from "@effect/vitest"
 import * as Prompt from "eld/Style/Prompt"
 
@@ -37,15 +37,22 @@ describe("Prompt", () => {
     expect(Prompt.content(shade, "┃", `${cursor}hello`)).toContain(`${cursor}hello`)
   })
 
-  it("writes the hint after the cursor and keeps the line's width", () => {
-    const line = Prompt.hinted(`   ${cursor}${" ".repeat(27)}`, "Ask anything", 30)
+  it("starts the hint under the cursor and keeps the line's width", () => {
+    const line = Prompt.hinted(`   ${cursor}${renderFakeCursor(" ")}${" ".repeat(26)}`, "Ask anything", 30, String)
 
-    expect(line).toContain(`${cursor}Ask anything`)
+    expect(line).toContain(`${cursor}${renderFakeCursor("A")}sk anything`)
     expect(visibleWidth(line)).toBe(30)
   })
 
+  it("keeps the cursor when no hint fits", () => {
+    const line = Prompt.hinted(`   ${cursor}${renderFakeCursor(" ")}  `, "Ask anything", 6, String)
+
+    expect(line).toContain(`${cursor}${renderFakeCursor(" ")}`)
+    expect(visibleWidth(line)).toBe(6)
+  })
+
   it("cuts a hint too long for the line", () => {
-    const line = Prompt.hinted(" ".repeat(12), "Ask anything about this week", 12)
+    const line = Prompt.hinted(" ".repeat(12), "Ask anything about this week", 12, String)
 
     expect(visibleWidth(line)).toBe(12)
     expect(line).toContain("…")

@@ -63,6 +63,7 @@ export interface Eld extends Notes, Sensing {
     thread: Thread.Name,
     text: Thread.Text
   ) => Effect.Effect<Thread.Reply, Pi.RunError | FileError.FileError>
+  readonly steer: (thread: Thread.Name, text: Thread.Text) => Effect.Effect<Thread.Steered>
 }
 
 const Issue = Schema.String.pipe(Schema.brand("ConfigIssue"))

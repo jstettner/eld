@@ -154,7 +154,10 @@ const deliverHook = (hook: string, data: Sent) =>
 
 const text = (hook: string, from: string, body: string) => deliverHook(hook, message(from, body, 0))
 
-const scriptedEld = (reply: (thread: Thread.Name, text: Thread.Text) => Effect.Effect<Thread.Reply>) =>
+const scriptedEld = (
+  reply: (thread: Thread.Name, text: Thread.Text) => Effect.Effect<Thread.Reply>,
+  steers: (text: Thread.Text) => boolean = () => false
+) =>
   Effect.gen(function*() {
     const turns = yield* Ref.make<ReadonlyArray<{ readonly thread: string; readonly text: string }>>([])
 
@@ -165,6 +168,7 @@ const scriptedEld = (reply: (thread: Thread.Name, text: Thread.Text) => Effect.E
       storage,
       note: () => Effect.void,
       emit: () => Effect.die("no signals in these tests"),
+      steer: (_, said) => Effect.succeed(Thread.Steered.make(steers(said))),
       cancel: () => Effect.die("no signals in these tests"),
       turn: Effect.fn("turn")(function*(thread, said) {
         yield* Ref.update(turns, (all) => [...all, { thread, text: said }])
@@ -334,6 +338,29 @@ describe("Listener", () => {
       yield* Effect.promise(() => fake.delivered(2))
 
       expect((yield* Ref.get(turns)).map((turn) => turn.text)).toEqual(["first", "second\nthird"])
+    })))
+
+  it.live("steers a text into the turn that's running instead of queueing it", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const gate = yield* Latch.make(false)
+
+      const { eld, turns } = yield* scriptedEld(
+        (_, said) =>
+          said === "first"
+            ? gate.await.pipe(Effect.as(Thread.Reply.make("one")))
+            : Effect.succeed(Thread.Reply.make("two")),
+        (said) => said === "actually, make it tuesday"
+      )
+
+      const { hook } = yield* listening(fake, eld)
+
+      yield* Effect.promise(() => text(hook, "+15551234567", "first"))
+      yield* Effect.promise(() => text(hook, "+15551234567", "actually, make it tuesday"))
+      yield* gate.open
+      yield* Effect.promise(() => fake.delivered(1))
+
+      expect((yield* Ref.get(turns)).map((turn) => turn.text)).toEqual(["first"])
     })))
 
   it.live("tells the chat when it couldn't answer, without the text", () =>
