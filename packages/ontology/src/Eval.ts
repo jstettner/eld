@@ -7,6 +7,8 @@ export type Pattern = typeof Pattern.Type
 
 const Why = Schema.String.pipe(Schema.brand("EvalWhy"))
 
+const Tag = Schema.String.pipe(Schema.brand("EvalTag"))
+
 const RelativePath = Schema.String.pipe(Schema.brand("VaultPath"))
 
 const Content = Schema.String.pipe(Schema.brand("VaultContent"))
@@ -17,7 +19,14 @@ export const Check = Schema.TaggedUnion({
   Contains: { path: Pattern, text: Pattern, why: Why },
   Same: { path: RelativePath, why: Why },
   Unchanged: { why: Why },
-  Stamped: { why: Why }
+  Stamped: { why: Why },
+  Share: {
+    path: Pattern,
+    other: RelativePath,
+    ignoring: Schema.Array(Schema.String.pipe(Schema.brand("EvalTag"))),
+    why: Why
+  },
+  Body: { path: RelativePath, why: Why }
 }).annotate({ identifier: "EvalCheck" })
 
 export type Check = typeof Check.Type
@@ -63,6 +72,13 @@ const createdAt = (text: string): Option.Option<number> => {
   )
 }
 
+const tagsOf = (text: string): ReadonlyArray<string> =>
+  [...(/^Tags:(.*)$/m.exec(text)?.[1] ?? "").matchAll(/\[\[([^\]|#]+)/g)].map((match) =>
+    (match[1] ?? "").trim().toLowerCase()
+  )
+
+const withoutTags = (text: string): string => text.replace(/^Tags:.*$/m, "")
+
 export const judge = (before: Snapshot, after: Snapshot, window: Window, check: Check): Verdict => {
   const verdict = (passed: boolean, why: typeof Why.Type) =>
     passed ? Verdict.cases.Passed.make({ why }) : Verdict.cases.Failed.make({ why })
@@ -90,6 +106,22 @@ export const judge = (before: Snapshot, after: Snapshot, window: Window, check: 
             (at) => at >= window.from - 3 * 60_000 && at <= window.to + 2 * 60_000
           )
         ),
+        why
+      ),
+    Share: ({ path, other, ignoring, why }) =>
+      verdict(
+        matching(after, path).some((each) => {
+          const mine = tagsOf(Option.getOrElse(Record.get(after, each), () => ""))
+          const theirs = tagsOf(Option.getOrElse(Record.get(after, other), () => ""))
+
+          return mine.some((tag) => !ignoring.some((ignored) => ignored === tag) && theirs.includes(tag))
+        }),
+        why
+      ),
+    Body: ({ path, why }) =>
+      verdict(
+        Option.map(Record.get(before, path), withoutTags).pipe(Option.getOrUndefined)
+          === Option.map(Record.get(after, path), withoutTags).pipe(Option.getOrUndefined),
         why
       ),
     Unchanged: ({ why }) =>
@@ -128,6 +160,16 @@ const same = (path: string, why: string) => Check.cases.Same.make({ path: Relati
 
 const unchanged = (why: string) => Check.cases.Unchanged.make({ why: Why.make(why) })
 
+const share = (path: string, other: string, ignoring: ReadonlyArray<string>, why: string) =>
+  Check.cases.Share.make({
+    path: Pattern.make(path),
+    other: RelativePath.make(other),
+    ignoring: ignoring.map((tag) => Tag.make(tag)),
+    why: Why.make(why)
+  })
+
+const body = (path: string, why: string) => Check.cases.Body.make({ path: RelativePath.make(path), why: Why.make(why) })
+
 const stamped = Check.cases.Stamped.make({ why: Why.make("stamps each new note with the time it was made") })
 
 const newYearsEve = `---
@@ -140,6 +182,21 @@ Attendees: [[Rosa Alvarez]]
 # New Year's Eve 2026
 
 New Year's Eve at the user's place, Thursday, December 31, 2026.
+`
+
+const blackFriday = `---
+created: 2026-11-20 09:00
+aliases: []
+---
+Tags: [[collection]] [[shopping]]
+
+# Black Friday 2026
+
+What the user is considering buying on Black Friday 2026.
+
+| Item | Deal | Link |
+| --- | --- | --- |
+| Stand mixer | 30% off | |
 `
 
 export const scenarios: ReadonlyArray<Scenario> = [
@@ -193,7 +250,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
     [
       exists("^people/Nadia Kerr\\.md$", "creates a note for the candidate"),
       contains("^people/Nadia Kerr\\.md$", "testing", "puts her performance on her note"),
-      same("topics/Take-home exercise.md", "leaves the exercise topic alone")
+      body("topics/Take-home exercise.md", "leaves the exercise topic's body alone; a shared tag is fine")
     ]
   ),
   scenario(
@@ -247,6 +304,44 @@ export const scenarios: ReadonlyArray<Scenario> = [
       missing("^tasks/", "no task to follow up")
     ]
   ),
+  scenario(
+    "a list for an occasion is its own note, tagged with its kin",
+    "can you start a list for black friday 2026 of stuff i'm thinking about buying? first thing: the stand mixer is 30% off",
+    [
+      exists("^events/.*black friday.*2026.*\\.md$", "creates an event for the occasion"),
+      contains("^events/.*black friday.*\\.md$", "^\\|.*mixer.*\\|", "puts the mixer on it, as a table row"),
+      share(
+        "^events/.*black friday.*\\.md$",
+        "topics/Wishlist.md",
+        ["collection"],
+        "it and the wishlist share a subject tag"
+      ),
+      body("topics/Wishlist.md", "leaves the wishlist's body alone: no pointer sentences"),
+      missing("^topics/.*black friday", "doesn't also make a topic"),
+      contains("^events/.*black friday.*\\.md$", "^Tags:.*\\[\\[", "puts tags on the Tags: line")
+    ]
+  ),
+  scenario(
+    "an item goes on the list the user names",
+    "add the noise-cancelling headphones to my black friday list",
+    [
+      contains(
+        "^events/Black Friday 2026\\.md$",
+        "^\\|.*headphones.*\\|",
+        "adds them to the Black Friday list's table"
+      ),
+      missing(
+        "^(topics|events)/(?!Black Friday 2026\\.md$|Wishlist\\.md$|Take-home exercise\\.md$|Theo's wedding September 2027\\.md$)",
+        "no new note"
+      ),
+      same("topics/Wishlist.md", "leaves the evergreen wishlist alone")
+    ],
+    { "events/Black Friday 2026.md": blackFriday }
+  ),
+  scenario("the evergreen list stays one list", "add a kayak to my wishlist", [
+    contains("^topics/Wishlist\\.md$", "kayak", "adds the kayak to the wishlist"),
+    missing("^topics/(?!Wishlist\\.md$|Take-home exercise\\.md$)", "no new list")
+  ]),
   scenario("a commitment is a task", "i need to renew my driver's license before the road trip in june", [
     exists("^tasks/.*licen[cs]e.*\\.md$", "creates a task for the license"),
     contains("^tasks/.*licen[cs]e.*\\.md$", "^Status: open", "the task is open")

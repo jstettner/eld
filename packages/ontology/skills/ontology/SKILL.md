@@ -25,7 +25,8 @@ facts, decisions and commitments in the same turn, and **keep it current** (task
 4. **Name it** with the table below.
 5. **Write** current understanding as short prose at the top; add a Log bullet only for lasting history. Link every
    person, company and event you mention with `[[...]]`, from the note you're writing only: don't edit the linked
-   note to point back, since backlinks already connect them.
+   note to point back, since backlinks already connect them. Tags are the one thing you add to other notes (see
+   below).
    Create and change notes with the `write` and `edit` tools, never shell redirection (`cat >`, `>>`, `sed -i`),
    so each change is one write you can read back.
 6. **Read it back**, and check that every `[[link]]` you added points at a note that exists.
@@ -46,18 +47,23 @@ about it.
 
 ## Where things go
 
-| What you learned                                                        | Where it goes                                                                   |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Logistics: flights, arrivals, hotels, reservations, tickets             | The event they serve (`New Year's Eve 2026`, `Theo's wedding September 2027`)   |
-| Who is coming to an event                                               | `Attendees:` on the event, linking their people notes                           |
-| Something the user committed to do                                      | One task per outcome in `tasks/`, with `Status: open`                           |
-| A reminder ("remind me Friday at 9")                                    | `Remind:` on that task, creating the task if needed. eld texts them then        |
-| How one person did, said or decided something                           | That person's note (or the meeting's), linking the topic                        |
-| A change to a reusable method, list or framework                        | The topic note, only when the user adopts the change                            |
-| What a company needs, decided or is doing                               | The company note; a dated meeting note if there was a meeting                   |
-| A new reply or step in an ongoing thread                                | A dated Log bullet on the existing task or subject, not a new note              |
-| Small talk, thanks, greetings, routine notifications                    | Nowhere                                                                         |
-| A pitch, cold intro, recruiter or sales message the user didn't ask for | Nowhere: no person, company or task, unless the user replies or asks to keep it |
+| What you learned                                                                                 | Where it goes                                                                                |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| A list for one occasion or period (Black Friday 2026, holiday gifts 2026, a trip's packing list) | An event named for the occasion, with the list in its body; not a section of a standing list |
+| A list the user keeps going (a wishlist, books to read, restaurants to try)                      | A topic tagged `[[collection]]`; add to it rather than starting another                      |
+| Logistics: flights, arrivals, hotels, reservations, tickets                                      | The event they serve (`New Year's Eve 2026`, `Theo's wedding September 2027`)                |
+| Who is coming to an event                                                                        | `Attendees:` on the event, linking their people notes                                        |
+| Something the user committed to do                                                               | One task per outcome in `tasks/`, with `Status: open`                                        |
+| A reminder ("remind me Friday at 9")                                                             | `Remind:` on that task, creating the task if needed. eld texts them then                     |
+| How one person did, said or decided something                                                    | That person's note (or the meeting's), linking the topic                                     |
+| A change to a reusable method, list or framework                                                 | The topic note, only when the user adopts the change                                         |
+| What a company needs, decided or is doing                                                        | The company note; a dated meeting note if there was a meeting                                |
+| A new reply or step in an ongoing thread                                                         | A dated Log bullet on the existing task or subject, not a new note                           |
+| Small talk, thanks, greetings, routine notifications                                             | Nowhere                                                                                      |
+| A pitch, cold intro, recruiter or sales message the user didn't ask for                          | Nowhere: no person, company or task, unless the user replies or asks to keep it              |
+
+Write a list of things the user is tracking as a table, one row per item, with the columns that help them decide
+(item, details or why, price, link, status), shaped like the user's other lists. Bullets are hard to scan.
 
 **Worth a note?** Create one when the subject matters in the user's life or work and will be useful to find again:
 people they deal with, companies they have a relationship with, occasions, commitments. A name a message merely
@@ -82,7 +88,13 @@ The user's accountant, at [[Hollis & Grant]].
 
 - Frontmatter is exactly `created` and `aliases`. `created` is the date and time now, from the clock in your
   prompt, as `YYYY-MM-DD HH:mm`; never guess it. Templates are in `templates/`.
-- `Tags:` links tag stubs in `tags/`; create a missing stub. Reuse existing tags; don't make synonyms.
+- Tags go only on the `Tags:` line, never in the body. They link stubs in `tags/` (create a missing one from
+  `templates/Tag.md`). Reuse existing tags; don't make synonyms.
+- **Tags are how related notes find each other.** When a note you create or change belongs with notes that already
+  exist (a Black Friday list and the standing wishlist; a new hire and the other candidates), give them the same
+  subject tag, what they're about (`[[shopping]]`, `[[hiring]]`), not only a kind like `[[collection]]`: add it to
+  their `Tags:` lines too. That tag is the only change you make to the other notes: no Log bullets, no sentences
+  pointing from one to the other.
 - Events and meetings add `Attendees: [[Person]] [[Person]]` under `Tags:`.
 - Tasks add `Status:` (`open`, `waiting on <who>`, or `done`), `Due:` (`YYYY-MM-DD`, or a time with an offset) and
   `Remind:` (an ISO time with an offset, such as `2026-11-27T09:00:00-05:00`) under `Tags:`.
@@ -96,6 +108,9 @@ The user's accountant, at [[Hollis & Grant]].
   Hollis" is `Ben Hollis`.
 - Two plausible matches, or none for a name that sounds known: ask instead of creating a duplicate. Unattended runs
   leave it unresolved and say so.
+- Capture first, then ask. Don't hold a write for details you can add later: someone without a note ("my dad",
+  "a friend") stays in the prose as the user said it. Then, in a conversation, ask for the details that would connect
+  the note better (their name, which place, how it relates to something you know). Unattended runs only capture.
 - Give a person a relationship tag (`[[friend]]`, `[[family]]`, `[[candidate]]`) only when the relationship is clear.
 
 ## Tasks and reminders

@@ -80,4 +80,36 @@ describe("Eval.judge", () => {
     expect(Eval.judge(before, after, window, Eval.Check.cases.Unchanged.make({ why }))._tag).toBe("Failed")
     expect(Eval.judge(before, before, window, Eval.Check.cases.Unchanged.make({ why }))._tag).toBe("Passed")
   })
+
+  it("finds tags the notes share on their Tags: lines, and ignores the rest of the body", () => {
+    const list = "---\ncreated: 2026-11-23 18:01\n---\nTags: [[collection]] [[shopping]]\n\n# Black Friday 2026\n"
+    const wishlist = (tags: string, body = "Things to buy.") => `---\n---\nTags: ${tags}\n\n# Wishlist\n\n${body}`
+    const start = vault({ "topics/Wishlist.md": wishlist("[[collection]]") })
+
+    const share = Eval.Check.cases.Share.make({
+      path: pattern("^events/"),
+      other: Eval.Check.cases.Body.fields.path.make("topics/Wishlist.md"),
+      ignoring: Schema.decodeSync(Eval.Check.cases.Share.fields.ignoring)(["collection"]),
+      why
+    })
+
+    const body = Eval.Check.cases.Body.make({ path: Eval.Check.cases.Body.fields.path.make("topics/Wishlist.md"), why })
+
+    const tagged = vault({
+      "topics/Wishlist.md": wishlist("[[collection]] [[shopping]]"),
+      "events/Black Friday 2026.md": list
+    })
+
+    const untagged = vault({ "topics/Wishlist.md": wishlist("[[collection]]"), "events/Black Friday 2026.md": list })
+
+    const pointed = vault({
+      "topics/Wishlist.md": wishlist("[[collection]] [[shopping]]", "Things to buy. See [[Black Friday 2026]]."),
+      "events/Black Friday 2026.md": list
+    })
+
+    expect(Eval.judge(start, tagged, window, share)._tag).toBe("Passed")
+    expect(Eval.judge(start, untagged, window, share)._tag).toBe("Failed")
+    expect(Eval.judge(start, tagged, window, body)._tag).toBe("Passed")
+    expect(Eval.judge(start, pointed, window, body)._tag).toBe("Failed")
+  })
 })
