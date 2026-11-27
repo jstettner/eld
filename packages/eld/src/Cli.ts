@@ -157,7 +157,7 @@ const send = Command.make(
     text: Argument.String("text").pipe(Argument.withSchema(Thread.Text), Argument.withDescription("What to send"))
   },
   Effect.fn(function*({ to, text }) {
-    yield* Relay.send(to, text)
+    yield* Relay.send(to, text, [])
   })
 ).pipe(Command.withDescription("Send a message through eld's listener, with no model involved"))
 

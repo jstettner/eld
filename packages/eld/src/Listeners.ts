@@ -1,5 +1,7 @@
 import { Clock, Effect, FileSystem, Option, Path, Schedule, Schema, Semaphore } from "effect"
 import { pathToFileURL } from "node:url"
+import * as Decision from "./Decision/Decision.ts"
+import * as DecisionFiles from "./Decision/DecisionFiles.ts"
 import * as Environment from "./Environment/Environment.ts"
 import * as Extension from "./Extension.ts"
 import * as FileError from "./FileError.ts"
@@ -9,6 +11,7 @@ import { Directory, File } from "./Paths.ts"
 import { Pi } from "./Pi.ts"
 import * as Settings from "./Settings/Settings.ts"
 import * as SettingsFile from "./Settings/SettingsFile.ts"
+import type * as Signal from "./Signal/Signal.ts"
 import * as Command from "./Thread/Command.ts"
 import * as Idle from "./Thread/Idle.ts"
 import * as Thread from "./Thread/Thread.ts"
@@ -201,14 +204,34 @@ export const start = Effect.fn("Listeners.start")(function*(settings: Settings.S
     ))
 })
 
-export const send = Effect.fn("Listeners.send")(function*(to: Option.Option<Extension.Recipient>, text: Thread.Text) {
+export const send = Effect.fn("Listeners.send")(function*(
+  to: Option.Option<Extension.Recipient>,
+  text: Thread.Text,
+  about: ReadonlyArray<Signal.Subject>
+) {
   const settings = yield* SettingsFile.read()
 
   const listener = yield* Effect.fromOption(Option.fromNullishOr(settings.listeners[0])).pipe(
     Effect.mapError(() => new NoListener({}))
   )
 
+  const decisions = yield* DecisionFiles.all()
+
+  yield* Effect.forEach(about, (subject) =>
+    Option.match(Decision.repeat(decisions, subject), {
+      onNone: () => Effect.void,
+      onSome: (told) => Effect.fail(new Decision.Repeated({ subject, told: told.at }))
+    }))
+
   const extension = yield* load(listener)
 
   yield* extension.send(listener.config, yield* notesFor(listener.session), to, text)
+
+  const at = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
+
+  yield* DecisionFiles.append(
+    about.map((subject) =>
+      Decision.Entry.cases.Decided.make({ subject, at, disposition: Decision.Disposition.cases.Told.make({}) })
+    )
+  )
 })

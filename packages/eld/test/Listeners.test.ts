@@ -269,7 +269,7 @@ describe("Listeners", () => {
       const home = yield* homeIn(settingsWith({ failFirst: false, threads: [] }))
       const text = Thread.Text.make("Your 3pm moved to 4.")
 
-      yield* Listeners.send(Option.some(Extension.Recipient.make("+15551234567")), text).pipe(
+      yield* Listeners.send(Option.some(Extension.Recipient.make("+15551234567")), text, []).pipe(
         Effect.provideService(Home, home)
       )
 
@@ -295,7 +295,7 @@ describe("Listeners", () => {
 
       const home = yield* homeIn(settings)
 
-      const error = yield* Listeners.send(Option.none(), Thread.Text.make("hi")).pipe(
+      const error = yield* Listeners.send(Option.none(), Thread.Text.make("hi"), []).pipe(
         Effect.provideService(Home, home),
         Effect.flip
       )

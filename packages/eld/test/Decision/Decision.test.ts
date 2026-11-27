@@ -83,6 +83,30 @@ describe("Decision.unrecorded", () => {
   })
 })
 
+describe("Decision.repeat", () => {
+  it("is the time they were told, when nothing about the subject has arrived since", () => {
+    const entries = [
+      ...Decision.arrivals([signal("a", minutes(1), mail)]),
+      decided(mail, minutes(2), told)
+    ]
+
+    expect(Option.map(Decision.repeat(entries, mail), (each) => each.at)).toEqual(Option.some(minutes(2)))
+  })
+
+  it("is nothing once something about the subject arrives after they were told", () => {
+    const entries = [decided(mail, minutes(2), told), ...Decision.arrivals([signal("b", minutes(3), mail)])]
+
+    expect(Decision.repeat(entries, mail)).toEqual(Option.none())
+  })
+
+  it("is nothing when the last decision wasn't telling them", () => {
+    expect(Decision.repeat([decided(mail, minutes(1), told), decided(mail, minutes(2), held)], mail)).toEqual(
+      Option.none()
+    )
+    expect(Decision.repeat([], mail)).toEqual(Option.none())
+  })
+})
+
 describe("Decision.prune", () => {
   it("forgets a subject untouched for a month, unless it's held", () => {
     const entries = [

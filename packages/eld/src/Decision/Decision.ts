@@ -15,7 +15,12 @@ export type Disposition = typeof Disposition.Type
 
 export const Entry = Schema.TaggedUnion({
   Arrived: { subject: Signal.Subject, at: Time.EpochMillis, kind: Kind.Kind },
-  Decided: { subject: Signal.Subject, at: Time.EpochMillis, disposition: Disposition, by: Environment.Run }
+  Decided: {
+    subject: Signal.Subject,
+    at: Time.EpochMillis,
+    disposition: Disposition,
+    by: Schema.optional(Environment.Run)
+  }
 }).annotate({ identifier: "DecisionEntry" })
 
 export type Entry = typeof Entry.Type
@@ -74,7 +79,27 @@ const where = (run: Environment.Run): string =>
   })
 
 export const describe = (decided: Decided): string =>
-  `${what(decided.disposition)}, at ${iso(decided.at)} ${where(decided.by)}`
+  [`${what(decided.disposition)}, at ${iso(decided.at)}`, ...(decided.by === undefined ? [] : [where(decided.by)])]
+    .join(" ")
+
+export const repeat = (entries: ReadonlyArray<Entry>, subject: Signal.Subject): Option.Option<Decided> =>
+  Option.filter(
+    latest(entries, subject),
+    (decided) =>
+      Disposition.guards.Told(decided.disposition)
+      && !entries.some((entry) => Entry.guards.Arrived(entry) && entry.subject === subject && entry.at > decided.at)
+  )
+
+export class Repeated extends Schema.TaggedError<Repeated>()("Repeated", {
+  subject: Signal.Subject,
+  told: Time.EpochMillis
+}) {
+  override get message(): string {
+    return `they were already told about ${this.subject} at ${
+      iso(this.told)
+    }, and nothing new has arrived on it since: decide \`held\` with \`until\` if it should come back`
+  }
+}
 
 export const prune = (entries: ReadonlyArray<Entry>, now: Time.EpochMillis): ReadonlyArray<Entry> => {
   const cutoff = now - KEPT * 60_000

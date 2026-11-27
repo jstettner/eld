@@ -2,10 +2,14 @@ import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, FileSystem, Layer, Option, Path } from "effect"
 import { FetchHttpClient } from "effect/http"
-import { Extension, Job, Settings, Thread } from "eld"
+import { Extension, Job, Settings, Thread, Time } from "eld"
+import * as Decision from "eld/Decision/Decision"
+import * as DecisionFiles from "eld/Decision/DecisionFiles"
 import { Home } from "eld/Home"
 import { Directory, File } from "eld/Paths"
 import * as Relay from "eld/Relay"
+import * as Kind from "eld/Signal/Kind"
+import * as Signal from "eld/Signal/Signal"
 import * as ThreadFiles from "eld/Thread/ThreadFiles"
 import { fileURLToPath } from "node:url"
 import { seen } from "./fixtures/RecordingExtension.ts"
@@ -52,7 +56,7 @@ describe("Relay", () => {
       const text = Thread.Text.make("Your 3pm moved to 4.")
 
       yield* Relay.serve().pipe(Effect.provideService(Home, home))
-      yield* Relay.send(Option.some(recipient), text).pipe(Effect.provideService(Home, home))
+      yield* Relay.send(Option.some(recipient), text, []).pipe(Effect.provideService(Home, home))
 
       expect(seen).toEqual(["sent Your 3pm moved to 4. to +15551234567"])
 
@@ -70,7 +74,7 @@ describe("Relay", () => {
       const home = yield* homeIn(withListener)
 
       yield* Relay.serve().pipe(Effect.provideService(Home, home))
-      yield* Relay.send(Option.none(), Thread.Text.make("hi")).pipe(Effect.provideService(Home, home))
+      yield* Relay.send(Option.none(), Thread.Text.make("hi"), []).pipe(Effect.provideService(Home, home))
 
       expect(seen).toEqual(["sent hi to home"])
     }).pipe(Effect.scoped, Effect.provide(services)))
@@ -79,7 +83,7 @@ describe("Relay", () => {
     Effect.gen(function*() {
       const home = yield* homeIn(withListener)
 
-      const error = yield* Relay.send(Option.none(), Thread.Text.make("hi")).pipe(
+      const error = yield* Relay.send(Option.none(), Thread.Text.make("hi"), []).pipe(
         Effect.provideService(Home, home),
         Effect.flip
       )
@@ -94,7 +98,7 @@ describe("Relay", () => {
 
       yield* Relay.serve().pipe(Effect.provideService(Home, home))
 
-      const error = yield* Relay.send(Option.none(), Thread.Text.make("hi")).pipe(
+      const error = yield* Relay.send(Option.none(), Thread.Text.make("hi"), []).pipe(
         Effect.provideService(Home, home),
         Effect.flip
       )
@@ -111,9 +115,43 @@ describe("Relay", () => {
 
       yield* fs.writeFileString(home.socket, "")
       yield* Relay.serve().pipe(Effect.provideService(Home, home))
-      yield* Relay.send(Option.none(), Thread.Text.make("hi")).pipe(Effect.provideService(Home, home))
+      yield* Relay.send(Option.none(), Thread.Text.make("hi"), []).pipe(Effect.provideService(Home, home))
 
       expect(seen).toEqual(["sent hi to home"])
       expect((yield* fs.stat(home.socket)).mode & 0o777).toBe(0o600)
+    }).pipe(Effect.scoped, Effect.provide(services)))
+  it.live("records that they were told about a subject, and refuses to tell them again until something new arrives", () =>
+    Effect.gen(function*() {
+      seen.length = 0
+
+      const home = yield* homeIn(withListener)
+      const subject = Signal.Subject.make("gmail:me@example.com/1")
+      const send = (text: string) => Relay.send(Option.none(), Thread.Text.make(text), [subject])
+
+      const outcome = yield* Effect.gen(function*() {
+        yield* Relay.serve()
+        yield* send("first")
+
+        const refused = yield* Effect.flip(send("again"))
+
+        yield* DecisionFiles.append([
+          Decision.Entry.cases.Arrived.make({
+            subject,
+            at: Time.EpochMillis.make(Date.now() + 1),
+            kind: Kind.Kind.make("google/mail")
+          })
+        ])
+        yield* send("after a reply")
+
+        return { refused, decided: (yield* DecisionFiles.all()).filter(Decision.Entry.guards.Decided) }
+      }).pipe(Effect.provideService(Home, home))
+
+      expect(seen).toEqual(["sent first to home", "sent after a reply to home"])
+      expect(outcome.refused._tag).toBe("Repeated")
+      expect(outcome.refused.message).toContain(subject)
+      expect(outcome.decided.map((entry) => [entry.subject, entry.disposition._tag])).toEqual([
+        [subject, "Told"],
+        [subject, "Told"]
+      ])
     }).pipe(Effect.scoped, Effect.provide(services)))
 })
