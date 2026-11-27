@@ -1,0 +1,47 @@
+import { Option, Schema } from "effect"
+import { Time } from "eld"
+
+export const Stamp = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)).pipe(
+  Schema.brand("CreatedStamp")
+)
+
+export type Stamp = typeof Stamp.Type
+
+const LINE = /^created:[ \t]*(.*)$/m
+
+const SLACK = 2 * 60_000
+
+const parsed = (value: string): Option.Option<number> => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?$/.exec(value.trim())
+
+  if (match === null) return Option.none()
+
+  const [, year, month, day, hour, minute] = match
+
+  return Option.some(
+    new Date(Number(year), Number(month) - 1, Number(day), Number(hour ?? 0), Number(minute ?? 0)).getTime()
+  )
+}
+
+export const correct = (
+  text: string,
+  born: Stamp,
+  run: { readonly from: Time.EpochMillis; readonly to: Time.EpochMillis }
+): Option.Option<string> => {
+  const frontmatter = /^---\n[\s\S]*?\n---/.exec(text)
+
+  if (frontmatter === null) return Option.none()
+
+  const current = LINE.exec(frontmatter[0])
+
+  if (current === null) return Option.none()
+
+  const plausible = Option.exists(
+    parsed(current[1] ?? ""),
+    (at) => at >= run.from - SLACK - 60_000 && at <= run.to + SLACK
+  )
+
+  if (plausible) return Option.none()
+
+  return Option.some(text.replace(frontmatter[0], frontmatter[0].replace(LINE, `created: ${born}`)))
+}
