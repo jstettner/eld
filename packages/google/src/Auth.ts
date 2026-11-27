@@ -38,7 +38,7 @@ const Status = Schema.Int.pipe(Schema.brand("HttpStatus"))
 
 class Refused extends Schema.TaggedError<Refused>()("Refused", { status: Status }) {
   override get message(): string {
-    return `Google refused the refresh token (HTTP ${this.status}); it may have been revoked, and the person needs to authorize bot@example.com again`
+    return `Google refused the refresh token (HTTP ${this.status}); it may have been revoked, and the person needs to authorize the account again`
   }
 }
 

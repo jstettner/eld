@@ -44,7 +44,7 @@ describe("Auth", () => {
     Effect.gen(function*() {
       const error = yield* signIn(signedIn, 400).pipe(Effect.flip)
 
-      expect(error.message).toContain("authorize bot@example.com again")
+      expect(error.message).toContain("authorize the account again")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
   it("treats a token within a minute of expiring as stale", () => {

@@ -107,7 +107,7 @@ const send = Command.make(
 
     yield* out({ action: "sent", ...sent })
   })
-).pipe(Command.withDescription("Send a plain-text email from bot@example.com"))
+).pipe(Command.withDescription("Send a plain-text email from the account eld signs in as"))
 
 const reply = Command.make(
   "reply",
@@ -174,14 +174,14 @@ const label = Command.make(
 ).pipe(Command.withDescription("Add or remove labels on a message (archive: --remove INBOX)"))
 
 const mail = Command.make("mail").pipe(
-  Command.withDescription("bot@example.com's Gmail"),
+  Command.withDescription("Gmail for the account eld signs in as"),
   Command.withSubcommands([search, get, thread, send, reply, labels, label])
 )
 
 const calendarFlag = Flag.String("calendar").pipe(
   Flag.withDefault("primary"),
   Flag.withSchema(Wire.CalendarId),
-  Flag.withDescription("Which calendar: bot@example.com's own (primary), person@example.com, work@example.com")
+  Flag.withDescription("Which calendar: primary for the account's own, or another calendar's address")
 )
 
 const updatesFlag = Flag.Literals("updates", ["all", "externalOnly", "none"]).pipe(
@@ -336,11 +336,11 @@ const rsvp = Command.make(
 ).pipe(Command.withDescription("Answer an invitation as the given calendar"))
 
 const calendar = Command.make("calendar").pipe(
-  Command.withDescription("bot@example.com's calendars"),
+  Command.withDescription("Calendars the account eld signs in as can see"),
   Command.withSubcommands([events, event, create, update, remove, rsvp])
 )
 
 export const google = Command.make("eld-google").pipe(
-  Command.withDescription("Gmail and Calendar for eld, as bot@example.com. Every command prints JSON."),
+  Command.withDescription("Gmail and Calendar for eld, as the account it signs in as. Every command prints JSON."),
   Command.withSubcommands([mail, calendar])
 )
