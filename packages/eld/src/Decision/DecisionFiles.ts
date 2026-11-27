@@ -1,6 +1,8 @@
 import { Clock, Effect, FileSystem, Path, Schema } from "effect"
 import * as FileError from "../FileError.ts"
 import { Home } from "../Home.ts"
+import * as Signal from "../Signal/Signal.ts"
+import * as SignalFiles from "../Signal/SignalFiles.ts"
 import * as Time from "../Time.ts"
 import * as Decision from "./Decision.ts"
 
@@ -31,6 +33,18 @@ export const append = Effect.fn("DecisionFiles.append")(function*(entries: Reado
     Effect.andThen(fs.writeFileString(target, yield* encode(entries), { flag: "a" })),
     Effect.mapError(FileError.unwritable(target))
   )
+})
+
+const keyOf = (subject: Signal.Subject) => Signal.Key.make(subject)
+
+export const record = Effect.fn("DecisionFiles.record")(function*(decisions: ReadonlyArray<Decision.Decided>) {
+  yield* append(decisions)
+  yield* Effect.forEach(decisions, (decided) =>
+    Decision.Timer.match(Decision.timer(decided), {
+      Set: ({ subject, at }) =>
+        SignalFiles.emit({ kind: Decision.comeBack, key: keyOf(subject), subject, at }).pipe(Effect.asVoid),
+      Clear: ({ subject }) => SignalFiles.cancel(Decision.comeBack, keyOf(subject))
+    }), { discard: true })
 })
 
 export const all = Effect.fn("DecisionFiles.all")(function*() {

@@ -3,6 +3,7 @@ import { Home } from "../Home.ts"
 import * as Declaration from "../Package/Declaration.ts"
 import type { File } from "../Paths.ts"
 import * as Settings from "../Settings/Settings.ts"
+import * as Skill from "../Skill.ts"
 import * as Calibration from "./Calibration.ts"
 import type * as Signal from "./Signal.ts"
 
@@ -18,7 +19,7 @@ export const find = Effect.fn("CalibrationFiles.find")(function*(
   signals: ReadonlyArray<Signal.Signal>
 ) {
   const home = yield* Home
-  const guides = yield* Declaration.guides(Settings.paths(settings, home.root))
+  const guides = yield* Declaration.guides([Skill.directory, ...Settings.paths(settings, home.root)])
 
   const kinds = yield* Effect.forEach(
     Calibration.kinds(signals),

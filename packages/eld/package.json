@@ -23,6 +23,11 @@
     "@types/node": "catalog:",
     "vitest": "catalog:"
   },
+  "eld": {
+    "signals": {
+      "held": { "guide": "signals/held.md" }
+    }
+  },
   "bin": {
     "eld": "src/bin.ts"
   },

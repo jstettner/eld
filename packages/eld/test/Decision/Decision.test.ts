@@ -9,6 +9,7 @@ import * as Environment from "eld/Environment/Environment"
 import { Home } from "eld/Home"
 import * as Kind from "eld/Signal/Kind"
 import * as Signal from "eld/Signal/Signal"
+import * as SignalFiles from "eld/Signal/SignalFiles"
 import { account } from "../Backup/account.ts"
 
 const days = (n: number): Time.EpochMillis => Time.EpochMillis.make(n * 24 * 60 * 60_000)
@@ -107,6 +108,21 @@ describe("Decision.repeat", () => {
   })
 })
 
+describe("Decision.timer", () => {
+  it("sets a timer for a subject held until a time, and clears it for any other decision", () => {
+    const until = Decision.Disposition.cases.Held.make({ until: minutes(30) })
+
+    expect(Decision.timer(decided(mail, minutes(1), until))).toEqual(
+      Decision.Timer.cases.Set.make({ subject: mail, at: minutes(30) })
+    )
+    expect(
+      [told, held, silent, Decision.Disposition.cases.Asked.make({})].map((each) =>
+        Decision.timer(decided(mail, minutes(1), each))._tag
+      )
+    ).toEqual(["Clear", "Clear", "Clear", "Clear"])
+  })
+})
+
 describe("Decision.prune", () => {
   it("forgets a subject untouched for a month, unless it's held", () => {
     const entries = [
@@ -164,5 +180,26 @@ describe("DecisionFiles", () => {
       }).pipe(Effect.provideService(Home, home))
 
       expect(read).toEqual([recent])
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("wakes a held subject when it comes due, and lets go of the timer once it's decided again", () =>
+    Effect.gen(function*() {
+      const home = yield* account()
+      const until = Decision.Disposition.cases.Held.make({ until: minutes(30) })
+
+      const timers = yield* Effect.gen(function*() {
+        yield* DecisionFiles.record([decided(mail, minutes(1), until)])
+
+        const set = yield* SignalFiles.all()
+
+        yield* DecisionFiles.record([decided(mail, minutes(2), told)])
+
+        return { set, after: yield* SignalFiles.all() }
+      }).pipe(Effect.provideService(Home, home))
+
+      expect(timers.set.map(({ kind, subject, at }) => ({ kind, subject, at }))).toEqual([
+        { kind: Decision.comeBack, subject: mail, at: minutes(30) }
+      ])
+      expect(timers.after).toEqual([])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })

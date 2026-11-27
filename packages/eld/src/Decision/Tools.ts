@@ -70,7 +70,7 @@ export const decide = Effect.fn("Tools.decide")(function*(run: Environment.Run, 
   const disposition = choices[call.decision].disposition(yield* untilOf(until))
   const at = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
 
-  yield* DecisionFiles.append(
+  yield* DecisionFiles.record(
     call.subjects.map((subject) => Decision.Entry.cases.Decided.make({ subject, at, disposition, by: run }))
   )
 })

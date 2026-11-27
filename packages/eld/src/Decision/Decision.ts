@@ -90,6 +90,26 @@ export const repeat = (entries: ReadonlyArray<Entry>, subject: Signal.Subject): 
       && !entries.some((entry) => Entry.guards.Arrived(entry) && entry.subject === subject && entry.at > decided.at)
   )
 
+export const comeBack = Kind.Kind.make("eld/held")
+
+export const Timer = Schema.TaggedUnion({
+  Set: { subject: Signal.Subject, at: Time.EpochMillis },
+  Clear: { subject: Signal.Subject }
+}).annotate({ identifier: "DecisionTimer" })
+
+export type Timer = typeof Timer.Type
+
+export const timer = (decided: Decided): Timer => {
+  const clear = () => Timer.cases.Clear.make({ subject: decided.subject })
+
+  return Disposition.match(decided.disposition, {
+    Told: clear,
+    Asked: clear,
+    Held: ({ until }) => until === undefined ? clear() : Timer.cases.Set.make({ subject: decided.subject, at: until }),
+    Silent: clear
+  })
+}
+
 export class Repeated extends Schema.TaggedError<Repeated>()("Repeated", {
   subject: Signal.Subject,
   told: Time.EpochMillis

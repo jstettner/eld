@@ -32,6 +32,17 @@ const settings: Settings.Settings = {
 }
 
 describe("CalibrationFiles.find", () => {
+  it.effect("points to the guide eld ships for its own kinds", () =>
+    Effect.gen(function*() {
+      const home = yield* account()
+
+      const found = yield* CalibrationFiles.find(Settings.empty, [signal("eld/held")]).pipe(
+        Effect.provideService(Home, home)
+      )
+
+      expect(found.kinds.map((each) => each.guide)).toEqual([fixture("../../signals/held.md")])
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
   it.effect("points to a kind's guide from its own package, and to the person's notes, written or not", () =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem

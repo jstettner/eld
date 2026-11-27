@@ -70,7 +70,7 @@ const closeUnrecorded = Effect.fn("Daemon.closeUnrecorded")(function*(
   const at = yield* now
 
   yield* Effect.logWarning("subjects without a decision").pipe(Effect.annotateLogs({ count: left.length }))
-  yield* DecisionFiles.append(left.map((subject) =>
+  yield* DecisionFiles.record(left.map((subject) =>
     Decision.Entry.cases.Decided.make({
       subject,
       at,

@@ -35,6 +35,20 @@ Decide whether the person should hear about what woke you, and text them if so.
 - `eld jobs` shows each signal job's kinds and how many signals wait for it. `eld run <job>` runs it now without
   them.
 
+## Decisions about subjects
+
+When a signal names a subject, eld keeps the last decision about it in `decisions.jsonl` under its home, and "What
+woke you" shows it. Record one for each subject a run handles, with the `decide` tool:
+
+- `told` or `asked`: you texted them about it. `send_message` with `about` records `told` for you, and refuses a
+  second text about a subject nothing new has arrived on since.
+- `held`: it can wait. The `held` tool lists what's held, for a brief or a later run to pick up. With `until`, eld
+  emits an `eld/held` signal for the subject at that time; a job that wants it lists `eld/held` in `on`.
+- `silent`: it doesn't need them. A run that decides nothing about a subject it took leaves it `silent`.
+
+A later decision about the subject replaces a pending `eld/held`. Decisions older than 30 days are dropped, except
+what's held.
+
 ## Calibration
 
 A run woken by signals gets a "What woke you" section listing each signal, and for each kind:

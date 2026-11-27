@@ -229,7 +229,7 @@ export const send = Effect.fn("Listeners.send")(function*(
 
   const at = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
 
-  yield* DecisionFiles.append(
+  yield* DecisionFiles.record(
     about.map((subject) =>
       Decision.Entry.cases.Decided.make({ subject, at, disposition: Decision.Disposition.cases.Told.make({}) })
     )
