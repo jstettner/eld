@@ -29,8 +29,8 @@ describe("Outbound", () => {
   })
 
   it("finds the person in a direct chat, by the handle the allowlist uses", () => {
-    expect(Outbound.handleOf(Wire.ChatGuid.make("iMessage;-;Jeffrey@Example.com"))).toEqual(
-      Option.some("jeffrey@example.com")
+    expect(Outbound.handleOf(Wire.ChatGuid.make("iMessage;-;Ben@Example.com"))).toEqual(
+      Option.some("ben@example.com")
     )
     expect(Outbound.handleOf(Outbound.direct(Config.Handle.make("+15551234567")))).toEqual(Option.some("+15551234567"))
   })

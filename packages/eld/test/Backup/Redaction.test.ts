@@ -8,14 +8,14 @@ describe("Extension.redact", () => {
     Effect.gen(function*() {
       const written = {
         password: "hunter2",
-        people: [{ name: "Jeffrey", token: "abc123" }],
+        people: [{ name: "Ben", token: "abc123" }],
         home: "+15551234567",
         note: "a key the schema doesn't know"
       }
 
       expect(yield* secret.redact(Settings.ExtensionConfig.make(written))).toEqual({
         password: "<redacted>",
-        people: [{ name: "Jeffrey", token: "<redacted>" }],
+        people: [{ name: "Ben", token: "<redacted>" }],
         home: "+15551234567",
         note: "a key the schema doesn't know"
       })

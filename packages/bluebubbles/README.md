@@ -19,7 +19,7 @@ Then add a listener to `eld.json`:
   "session": "imessage",
   "config": {
     "password": { "secret": "bluebubbles-password" },
-    "allow": ["+15551234567", "jeffrey@example.com"],
+    "allow": ["+15551234567", "ben@example.com"],
     "home": "+15551234567"
   }
 }]

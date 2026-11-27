@@ -41,13 +41,13 @@ const failing = (exitCode: number, chat: string) =>
 describe("Shortcut", () => {
   it.effect("runs the shortcut with the person's handle and the text, as plain text", () =>
     Effect.gen(function*() {
-      const runs = yield* sending("iMessage;-;Jeffrey@Example.com", "**hi** there")
+      const runs = yield* sending("iMessage;-;Ben@Example.com", "**hi** there")
 
       expect(runs.map(({ program, args, input }) => ({ program, args: args.slice(0, 3), input }))).toEqual([
         {
           program: "/usr/bin/shortcuts",
           args: ["run", "send a text", "--input-path"],
-          input: { to: "jeffrey@example.com", text: "hi there" }
+          input: { to: "ben@example.com", text: "hi there" }
         }
       ])
     }))
