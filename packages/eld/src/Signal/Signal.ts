@@ -10,7 +10,7 @@ export const Key = Schema.NonEmptyString.pipe(Schema.brand("SignalKey"))
 
 export type Key = typeof Key.Type
 
-export const Subject = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*:\S+$/)).pipe(
+export const Subject = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*:.+$/)).pipe(
   Schema.brand("SignalSubject")
 )
 
