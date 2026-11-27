@@ -27,16 +27,16 @@ const ask = (
 
 describe("Guard.verdict", () => {
   it("refuses file tools until the dream has started", () => {
-    expect(ask("read", "/Users/eld/ontology/people/Jeffrey Lee.md", home, false)).toBe("Refused")
+    expect(ask("read", "/Users/eld/ontology/people/Ben Hollis.md", home, false)).toBe("Refused")
   })
 
   it("allows file tools inside tonight's folder", () => {
-    expect(ask("edit", `${tonight}/vault/people/Jeffrey Lee.md`, home, true)).toBe("Allowed")
+    expect(ask("edit", `${tonight}/vault/people/Ben Hollis.md`, home, true)).toBe("Allowed")
     expect(ask("write", `${tonight}/report.md`, home, true)).toBe("Allowed")
   })
 
   it("refuses the live vault and anything else outside tonight's folder", () => {
-    expect(ask("edit", "/Users/eld/ontology/people/Jeffrey Lee.md", home, true)).toBe("Refused")
+    expect(ask("edit", "/Users/eld/ontology/people/Ben Hollis.md", home, true)).toBe("Refused")
     expect(ask("write", `${tonight}/../other/x.md`, home, true)).toBe("Refused")
     expect(ask("read", `${tonight}-sibling/x.md`, home, true)).toBe("Refused")
   })

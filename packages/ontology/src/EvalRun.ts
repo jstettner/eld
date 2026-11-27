@@ -49,7 +49,7 @@ const context = (vault: string, says: string) =>
   [
     "Today is Monday, November 23, 2026, 6:00 PM (America/New_York).",
     `The ontology vault is at ${vault}; use it instead of ~/ontology.`,
-    "This is a text conversation with Jack. He sees only your final reply, not your tool calls. He texted:",
+    "This is a text conversation with the user. They see only your final reply, not your tool calls. They texted:",
     "",
     says
   ].join("\n")

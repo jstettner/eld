@@ -6,11 +6,11 @@ created: 2026-09-01 10:00
 aliases: []
 ---
 Tags: [[hiring]]
-Status: waiting on Jeffrey
+Status: waiting on Ben
 
 # Hire a designer
 
-Talking to [[Jeffrey Lee]] and [[Acme|Acme Inc]].
+Talking to [[Ben Hollis]] and [[Acme|Acme Inc]].
 
 ## Log
 - 2026-09-02 first call
@@ -19,11 +19,11 @@ Talking to [[Jeffrey Lee]] and [[Acme|Acme Inc]].
 
 const person = `---
 created: 2026-08-27 16:10
-aliases: [Jeffrey]
+aliases: [Ben]
 ---
 Tags: [[advisor]]
 
-# Jeffrey Lee
+# Ben Hollis
 `
 
 const note = (path: string, text: string): Overview.Note => ({
@@ -32,11 +32,11 @@ const note = (path: string, text: string): Overview.Note => ({
 })
 
 describe("Overview", () => {
-  const rows = Overview.rows([note("tasks/Hire a designer.md", task), note("people/Jeffrey Lee.md", person)])
+  const rows = Overview.rows([note("tasks/Hire a designer.md", task), note("people/Ben Hollis.md", person)])
 
   it("reads a task's status, created date and Log", () => {
     expect(rows[0]).toMatchObject({
-      status: "waiting on Jeffrey",
+      status: "waiting on Ben",
       created: "2026-09-01",
       lastLog: "2026-09-10",
       bullets: 2,

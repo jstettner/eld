@@ -9,12 +9,12 @@ describe("Dream", () => {
       Effect.gen(function*() {
         const fs = yield* FileSystem.FileSystem
 
-        yield* fs.writeFileString(`${vault}/people/Jeffrey Lee.md`, "# Jeffrey Lee\n\nAdvisor at Northwind.\n")
+        yield* fs.writeFileString(`${vault}/people/Ben Hollis.md`, "# Ben Hollis\n\nAccountant at Hollis & Grant.\n")
 
         const { run } = yield* Dream.start()
 
         expect(sh(vault, "status", "--porcelain")).toBe("")
-        expect(yield* fs.readFileString(`${run.worktree}/people/Jeffrey Lee.md`)).toContain("Northwind")
+        expect(yield* fs.readFileString(`${run.worktree}/people/Ben Hollis.md`)).toContain("Hollis")
       })
     ))
 
@@ -23,7 +23,7 @@ describe("Dream", () => {
       Effect.gen(function*() {
         const { overview } = yield* Dream.start()
 
-        expect(overview).toContain("people/Jeffrey Lee.md")
+        expect(overview).toContain("people/Ben Hollis.md")
       })
     ))
 
@@ -33,13 +33,13 @@ describe("Dream", () => {
         const fs = yield* FileSystem.FileSystem
         const { run } = yield* Dream.start()
 
-        yield* fs.writeFileString(`${run.worktree}/people/Jeffrey Lee.md`, "# Jeffrey Lee\n\nAdvisor; consolidated.\n")
+        yield* fs.writeFileString(`${run.worktree}/people/Ben Hollis.md`, "# Ben Hollis\n\nAdvisor; consolidated.\n")
 
         const finished = yield* Dream.finish(run)
 
-        expect(finished.files).toEqual(["people/Jeffrey Lee.md"])
+        expect(finished.files).toEqual(["people/Ben Hollis.md"])
         expect(yield* fs.readFileString(finished.patch)).toContain("+Advisor; consolidated.")
-        expect(yield* fs.readFileString(`${vault}/people/Jeffrey Lee.md`)).toBe("# Jeffrey Lee\n\nAdvisor.\n")
+        expect(yield* fs.readFileString(`${vault}/people/Ben Hollis.md`)).toBe("# Ben Hollis\n\nAccountant.\n")
         expect(yield* fs.exists(run.worktree)).toBe(false)
         expect(sh(vault, "branch", "--list", `dream/${run.id}`)).toContain(run.id)
       })
@@ -51,7 +51,7 @@ describe("Dream", () => {
         const fs = yield* FileSystem.FileSystem
         const { run } = yield* Dream.start()
 
-        yield* fs.writeFileString(`${run.worktree}/people/Jeffrey Lee.md`, "# Jeffrey Lee\n\nAdvisor; consolidated.\n")
+        yield* fs.writeFileString(`${run.worktree}/people/Ben Hollis.md`, "# Ben Hollis\n\nAdvisor; consolidated.\n")
 
         const finished = yield* Dream.finish(run)
 

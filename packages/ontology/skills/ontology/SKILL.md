@@ -18,13 +18,14 @@ facts, decisions and commitments in the same turn, and **keep it current** (task
 1. **Search.** `rg -i` the vault for every name, nickname, place and occasion in what you learned. Read the matches.
 2. **Find the real subject.** Ask what this is _about_: the occasion, outcome, person or company that other things
    hang off. Someone's travel, a booking, a reservation, a ticket or an email is a detail of something bigger, such as
-   Thanksgiving, a wedding, a trip, a deal or a hire. Test: what would the user search for in a year, and what will
+   a holiday, a wedding, a trip, a deal or a hire. Test: what would the user search for in a year, and what will
    other notes link to?
 3. **Prefer the existing note.** If the subject has a note, add to it. If an alias would have matched, add the alias.
    Create a note only when nothing fits and the subject is worth one (below).
 4. **Name it** with the table below.
 5. **Write** current understanding as short prose at the top; add a Log bullet only for lasting history. Link every
-   person, company and event you mention with `[[...]]`.
+   person, company and event you mention with `[[...]]`, from the note you're writing only: don't edit the linked
+   note to point back, since backlinks already connect them.
 6. **Read it back**, and check that every `[[link]]` you added points at a note that exists.
 
 ## Naming
@@ -32,28 +33,28 @@ facts, decisions and commitments in the same turn, and **keep it current** (task
 The title is the filename. Name a note for the thing itself, the way the user would say it, never for one message
 about it.
 
-| Folder       | Name                                                                 | Good                                                                                                | Bad                                                                                |
-| ------------ | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `events/`    | The occasion. Add month and year when it recurs or could be confused | `Thanksgiving 2026`, `Daniel's wedding October 2026`, `Deftones March 2027`, `Tokyo trip June 2027` | `Sam coming up for Thanksgiving`, `Hotel for Daniel's wedding`, `Deftones tickets` |
-| `meetings/`  | Who or what, and the date                                            | `Acme pilot review 2026-11-23`                                                                      | `Call with Sam`, `Meeting notes`                                                   |
-| `people/`    | Full name                                                            | `Jeffrey Lee` (alias `Jeff`)                                                                        | `Jeff from Northwind`                                                              |
-| `companies/` | The company's name                                                   | `Northwind Ventures` (alias `Northwind`)                                                            | `Northwind VC firm`                                                                |
-| `tasks/`     | The outcome, as the user would write it on a list                    | `Renew passport`, `Decide on the backend hire`                                                      | `Reply to Jeffrey about Wednesday`                                                 |
-| `topics/`    | The subject                                                          | `Systems design interview`, `Concerts`                                                              | `Interview question ideas from Tuesday`                                            |
+| Folder       | Name                                                                 | Good                                                                                                     | Bad                                                                                 |
+| ------------ | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `events/`    | The occasion. Add month and year when it recurs or could be confused | `New Year's Eve 2026`, `Theo's wedding September 2027`, `Philharmonic March 2027`, `Road trip June 2027` | `Rosa flying in for New Year's`, `Hotel for Theo's wedding`, `Philharmonic tickets` |
+| `meetings/`  | Who or what, and the date                                            | `Harbor Labs renewal review 2026-11-23`                                                                  | `Call with Omar`, `Meeting notes`                                                   |
+| `people/`    | Full name                                                            | `Ben Hollis` (alias `Ben`)                                                                               | `Ben from Hollis`                                                                   |
+| `companies/` | The company's name                                                   | `Hollis & Grant` (alias `Hollis`)                                                                        | `Hollis accounting firm`                                                            |
+| `tasks/`     | The outcome, as the user would write it on a list                    | `Renew driver's license`, `Decide on the new hire`                                                       | `Reply to Ben about Wednesday`                                                      |
+| `topics/`    | The subject                                                          | `Take-home exercise`, `Book club`                                                                        | `Exercise ideas from Tuesday`                                                       |
 
 ## Where things go
 
-| What you learned                                            | Where it goes                                                               |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Logistics: flights, arrivals, hotels, reservations, tickets | The event they serve (`Thanksgiving 2026`, `Daniel's wedding October 2026`) |
-| Who is coming to an event                                   | `Attendees:` on the event, linking their people notes                       |
-| Something the user committed to do                          | One task per outcome in `tasks/`, with `Status: open`                       |
-| A reminder ("remind me Friday at 9")                        | `Remind:` on that task, creating the task if needed. eld texts them then    |
-| How one person did, said or decided something               | That person's note (or the meeting's), linking the topic                    |
-| A change to a reusable method, list or framework            | The topic note, only when the user adopts the change                        |
-| What a company needs, decided or is doing                   | The company note; a dated meeting note if there was a meeting               |
-| A new reply or step in an ongoing thread                    | A dated Log bullet on the existing task or subject, not a new note          |
-| Small talk, thanks, greetings, routine notifications        | Nowhere                                                                     |
+| What you learned                                            | Where it goes                                                                 |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Logistics: flights, arrivals, hotels, reservations, tickets | The event they serve (`New Year's Eve 2026`, `Theo's wedding September 2027`) |
+| Who is coming to an event                                   | `Attendees:` on the event, linking their people notes                         |
+| Something the user committed to do                          | One task per outcome in `tasks/`, with `Status: open`                         |
+| A reminder ("remind me Friday at 9")                        | `Remind:` on that task, creating the task if needed. eld texts them then      |
+| How one person did, said or decided something               | That person's note (or the meeting's), linking the topic                      |
+| A change to a reusable method, list or framework            | The topic note, only when the user adopts the change                          |
+| What a company needs, decided or is doing                   | The company note; a dated meeting note if there was a meeting                 |
+| A new reply or step in an ongoing thread                    | A dated Log bullet on the existing task or subject, not a new note            |
+| Small talk, thanks, greetings, routine notifications        | Nowhere                                                                       |
 
 **Worth a note?** Create one when the subject matters in the user's life or work and will be useful to find again:
 people they deal with, companies they have a relationship with, occasions, commitments. A name a message merely
@@ -64,16 +65,16 @@ mentions, a one-off vendor or a newsletter isn't worth one. When unsure, add to 
 ```text
 ---
 created: 2026-11-23 18:00
-aliases: [Jeff]
+aliases: [Ben]
 ---
-Tags: [[fundraising]] [[advisor]]
+Tags: [[finances]]
 
-# Jeffrey Lee
+# Ben Hollis
 
-Partner at [[Northwind Ventures]]; advises on the seed round.
+The user's accountant, at [[Hollis & Grant]].
 
 ## Log
-- 2026-11-23 suggested raising in January (chat)
+- 2026-11-23 advised filing an extension in March (chat)
 ```
 
 - Frontmatter is exactly `created` and `aliases`. Templates are in `templates/`.
@@ -87,8 +88,8 @@ Partner at [[Northwind Ventures]]; advises on the seed round.
 
 ## People and identity
 
-- A nickname or first name that matches an existing note's title or alias is that person: use the note. "Jeff from
-  Northwind" is `Jeffrey Lee`.
+- A nickname or first name that matches an existing note's title or alias is that person: use the note. "Ben from
+  Hollis" is `Ben Hollis`.
 - Two plausible matches, or none for a name that sounds known: ask instead of creating a duplicate. Unattended runs
   leave it unresolved and say so.
 - Give a person a relationship tag (`[[friend]]`, `[[family]]`, `[[candidate]]`) only when the relationship is clear.

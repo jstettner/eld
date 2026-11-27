@@ -10,4 +10,4 @@
 
 ## One task per outcome
 
-Would the user write it on their own list? "Decide on the backend hire" qualifies; "reply to Jeffrey about Wednesday" doesn't. A request, reply, reschedule, or follow-up within an ongoing thread is a dated Log bullet on the existing task for that outcome, or on the subject's note when no task exists. A hiring process is one task per candidate, with the next action in its opening prose and one `Remind:` for the next check-in. Multi-round reviews and vendor issues work the same way.
+Would the user write it on their own list? "Decide on the new hire" qualifies; "reply to Ben about Wednesday" doesn't. A request, reply, reschedule, or follow-up within an ongoing thread is a dated Log bullet on the existing task for that outcome, or on the subject's note when no task exists. A hiring process is one task per candidate, with the next action in its opening prose and one `Remind:` for the next check-in. Multi-round reviews and vendor issues work the same way.

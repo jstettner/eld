@@ -8,21 +8,21 @@ const why = Eval.Check.cases.Exists.fields.why.make("w")
 
 const pattern = (text: string) => Eval.Pattern.make(text)
 
-const before = vault({ "people/Maya Chen.md": "# Maya Chen", "topics/Interview.md": "# Interview" })
+const before = vault({ "people/Rosa Alvarez.md": "# Rosa Alvarez", "topics/Interview.md": "# Interview" })
 
 describe("Eval.judge", () => {
   const after = vault({
-    "people/Maya Chen.md": "# Maya Chen",
+    "people/Rosa Alvarez.md": "# Rosa Alvarez",
     "topics/Interview.md": "# Interview",
-    "events/Thanksgiving 2026.md": "Attendees: [[Maya Chen]]"
+    "events/New Year's Eve 2026.md": "Attendees: [[Rosa Alvarez]]"
   })
 
   it("finds a note by its path, whatever the case", () => {
     expect(
-      Eval.judge(before, after, Eval.Check.cases.Exists.make({ path: pattern("^events/.*thanksgiving"), why }))._tag
+      Eval.judge(before, after, Eval.Check.cases.Exists.make({ path: pattern("^events/.*new year"), why }))._tag
     )
       .toBe("Passed")
-    expect(Eval.judge(before, after, Eval.Check.cases.Missing.make({ path: pattern("^events/.*maya"), why }))._tag)
+    expect(Eval.judge(before, after, Eval.Check.cases.Missing.make({ path: pattern("^events/.*rosa"), why }))._tag)
       .toBe("Passed")
   })
 
@@ -31,7 +31,7 @@ describe("Eval.judge", () => {
       Eval.judge(
         before,
         after,
-        Eval.Check.cases.Contains.make({ path: pattern("^events/"), text: pattern("\\[\\[Maya Chen\\]\\]"), why })
+        Eval.Check.cases.Contains.make({ path: pattern("^events/"), text: pattern("\\[\\[Rosa Alvarez\\]\\]"), why })
       )
         ._tag
     ).toBe("Passed")

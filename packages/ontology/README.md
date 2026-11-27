@@ -56,7 +56,7 @@ Run tonight's ontology dream, following the ontology-dream skill.
 
 ## Judging a model
 
-`eld-ontology eval` runs scenarios (a sister coming for Thanksgiving, a hotel for a wedding, a reminder, small talk)
+`eld-ontology eval` runs scenarios (a cousin visiting for New Year's, a hotel for a wedding, a reminder, small talk)
 through a model with the `ontology` skill on a synthetic vault (`eval/vault/`), and checks which notes it created,
 what it named them and where it put each detail. Use it before changing the skill, and to see how a smaller model
 copes:

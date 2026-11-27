@@ -17,7 +17,7 @@ export const withVault = Effect.fn("withVault")(
     const vault = path.join(user, "ontology")
 
     yield* fs.makeDirectory(path.join(vault, "people"), { recursive: true })
-    yield* fs.writeFileString(path.join(vault, "people", "Jeffrey Lee.md"), "# Jeffrey Lee\n\nAdvisor.\n")
+    yield* fs.writeFileString(path.join(vault, "people", "Ben Hollis.md"), "# Ben Hollis\n\nAccountant.\n")
     sh(vault, "init", "-q", "-b", "main")
     sh(vault, "config", "user.name", "eld")
     sh(vault, "config", "user.email", "eld@localhost")

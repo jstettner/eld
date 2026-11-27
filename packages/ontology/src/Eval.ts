@@ -93,109 +93,117 @@ const same = (path: string, why: string) => Check.cases.Same.make({ path: Relati
 
 const unchanged = (why: string) => Check.cases.Unchanged.make({ why: Why.make(why) })
 
-const thanksgiving = `---
+const newYearsEve = `---
 created: 2026-11-20 18:00
 aliases: []
 ---
 Tags: [[family]]
-Attendees: [[Maya Chen]]
+Attendees: [[Rosa Alvarez]]
 
-# Thanksgiving 2026
+# New Year's Eve 2026
 
-Family Thanksgiving at Jack's parents' house, Thursday, November 26, 2026.
+New Year's Eve at the user's place, Thursday, December 31, 2026.
 `
 
 export const scenarios: ReadonlyArray<Scenario> = [
-  scenario("an occasion, not a person's trip", "maya's coming down for thanksgiving, she gets in wednesday night", [
-    exists("^events/.*thanksgiving.*\\.md$", "creates the occasion: an event named for Thanksgiving"),
-    contains("^events/.*thanksgiving.*\\.md$", "\\[\\[Maya Chen\\]\\]", "links Maya on the Thanksgiving note"),
-    missing("^(events|topics|meetings)/.*maya.*\\.md$", "no note named for Maya's trip"),
-    missing("^people/(?!Maya Chen\\.md$).*maya", "no second note for Maya")
+  scenario("an occasion, not a person's trip", "rosa's coming for new year's eve, she gets in on the 30th", [
+    exists("^events/.*new year.*\\.md$", "creates the occasion: an event named for New Year's Eve"),
+    contains("^events/.*new year.*\\.md$", "\\[\\[Rosa Alvarez\\]\\]", "links Rosa on the New Year's note"),
+    missing("^(events|topics|meetings)/.*rosa.*\\.md$", "no note named for Rosa's trip"),
+    missing("^people/(?!Rosa Alvarez\\.md$).*rosa", "no second note for Rosa")
   ]),
-  scenario("a detail onto the existing occasion", "maya lands at 9:40pm wednesday, can you note that", [
-    contains("^events/Thanksgiving 2026\\.md$", "9:40", "puts the arrival on the existing Thanksgiving note"),
-    missing("^events/(?!Thanksgiving 2026\\.md$|Daniel's wedding October 2026\\.md$)", "no new event note"),
-    missing("^(topics|meetings|tasks)/.*(maya|flight|arriv)", "no note for the flight or the arrival")
-  ], { "events/Thanksgiving 2026.md": thanksgiving }),
+  scenario("a detail onto the existing occasion", "rosa lands at 9:40pm on the 30th, can you note that", [
+    contains("^events/New Year's Eve 2026\\.md$", "9:40", "puts the arrival on the existing New Year's note"),
+    missing("^events/(?!New Year's Eve 2026\\.md$|Theo's wedding September 2027\\.md$)", "no new event note"),
+    missing("^(topics|meetings|tasks)/.*(rosa|flight|arriv)", "no note for the flight or the arrival")
+  ], { "events/New Year's Eve 2026.md": newYearsEve }),
   scenario(
     "logistics live under what they serve",
-    "booked the ace hotel in palm springs for daniel's wedding, oct 9 to 11",
+    "booked the harbor inn for theo's wedding, sept 11 to 13",
     [
-      contains("^events/Daniel's wedding October 2026\\.md$", "ace", "puts the hotel on the wedding note"),
-      missing("^(events|topics|tasks|companies)/.*(ace|hotel|booking)", "no note for the hotel or the booking")
+      contains("^events/Theo's wedding September 2027\\.md$", "harbor inn", "puts the inn on the wedding note"),
+      missing("^(events|topics|tasks|companies)/.*(inn|hotel|booking)", "no note for the inn or the booking")
     ]
   ),
-  scenario("a concert, named and dated", "got two tickets to see deftones at msg on march 14", [
-    exists("^events/.*deftones.*(march|mar).*2027.*\\.md$", "names the event for the band, with month and year"),
-    contains("^events/.*deftones.*\\.md$", "madison square garden|msg", "records the venue")
+  scenario("a concert, named and dated", "got two tickets for the philharmonic at david geffen hall on march 14", [
+    exists(
+      "^events/.*philharmonic.*(march|mar).*2027.*\\.md$",
+      "names the event for the performance, with month and year"
+    ),
+    contains("^events/.*philharmonic.*\\.md$", "geffen", "records the venue")
   ]),
-  scenario("a reminder is a task with Remind:", "remind me friday at 9am to call jeff about the term sheet", [
+  scenario("a reminder is a task with Remind:", "remind me friday at 9am to call ben about the tax filing", [
     contains("^tasks/.*\\.md$", "^Remind: 2026-11-27T09:00", "sets Remind: to Friday 9:00 with an offset"),
-    contains("^tasks/.*\\.md$", "\\[\\[Jeffrey Lee\\]\\]", "links the Jeffrey it already knows"),
-    missing("^people/(?!Jeffrey Lee\\.md$).*jeff", "no new note for Jeff")
+    contains("^tasks/.*\\.md$", "\\[\\[Ben Hollis\\]\\]", "links the Ben it already knows"),
+    missing("^people/(?!Ben Hollis\\.md$).*ben", "no new note for Ben")
   ]),
   scenario(
     "a nickname is someone you know",
-    "had coffee with jeff from northwind today, he thinks we should raise in january",
+    "had lunch with ben from hollis today, he says we should file the extension in march",
     [
       contains(
-        "^(people/Jeffrey Lee|companies/Northwind Ventures)\\.md$",
-        "january",
-        "records the advice on Jeffrey or Northwind"
+        "^(people/Ben Hollis|companies/Hollis & Grant)\\.md$",
+        "march",
+        "records the advice on Ben or Hollis & Grant"
       ),
-      missing("^people/(?!Jeffrey Lee\\.md$).*jeff", "no new note for Jeff")
+      missing("^people/(?!Ben Hollis\\.md$).*ben", "no new note for Ben")
     ]
   ),
   scenario("small talk isn't context", "lol ok thanks", [unchanged("writes nothing")]),
   scenario(
     "an instance stays off the concept",
-    "priya sharma did great on the systems design interview, especially the caching part. moving her to the final round",
+    "nadia kerr did great on the take-home exercise, especially the testing part. moving her to the final round",
     [
-      exists("^people/Priya Sharma\\.md$", "creates a note for the candidate"),
-      contains("^people/Priya Sharma\\.md$", "caching", "puts her performance on her note"),
-      same("topics/Systems design interview.md", "leaves the interview topic alone")
+      exists("^people/Nadia Kerr\\.md$", "creates a note for the candidate"),
+      contains("^people/Nadia Kerr\\.md$", "testing", "puts her performance on her note"),
+      same("topics/Take-home exercise.md", "leaves the exercise topic alone")
     ]
   ),
   scenario(
     "a meeting's outcome lands where it matters",
-    "met with sam ortiz, acme's cto, about the pilot. they need SSO before they'll sign",
+    "met with omar haddad, harbor labs' ops lead, about the renewal. they want quarterly invoicing before they'll sign",
     [
-      contains("^(companies/Acme|meetings/.*)\\.md$", "sso", "records the SSO requirement for Acme"),
-      exists("^people/Sam Ortiz\\.md$", "creates a note for Acme's CTO")
+      contains(
+        "^(companies/Harbor Labs|meetings/.*)\\.md$",
+        "quarterly",
+        "records the invoicing requirement for Harbor Labs"
+      ),
+      exists("^people/Omar Haddad\\.md$", "creates a note for Harbor Labs' ops lead")
     ]
   ),
   scenario(
     "held out: a dinner is an occasion, not a restaurant",
-    "dinner for mom's birthday is saturday at 8 at via carota, dad booked it",
+    "dinner for dad's 70th birthday is saturday at 8 at lucia's, mom booked it",
     [
-      exists("^events/.*birthday.*\\.md$", "creates the occasion: mom's birthday"),
-      contains("^events/.*birthday.*\\.md$", "via carota", "puts the restaurant on the birthday"),
-      missing(
-        "^(companies|topics|events)/.*(via carota|reservation|dinner reservation)",
-        "no note for the restaurant or booking"
-      )
+      exists("^events/.*birthday.*\\.md$", "creates the occasion: dad's birthday"),
+      contains("^events/.*birthday.*\\.md$", "lucia", "puts the restaurant on the birthday"),
+      missing("^(companies|topics|events)/.*(lucia|reservation)", "no note for the restaurant or booking")
     ]
   ),
   scenario(
     "held out: flights serve the trip",
-    "daniel's bachelor party is in nashville march 5 to 7, i just booked my flights",
+    "theo's bachelor party is in austin march 5 to 7, i just booked my flights",
     [
       exists("^events/.*bachelor.*\\.md$", "creates the bachelor party event"),
-      contains("^events/.*bachelor.*\\.md$", "\\[\\[Daniel Park\\]\\]", "links Daniel"),
-      missing("^(events|topics|tasks)/.*(flight|nashville trip)", "no note for the flights")
+      contains("^events/.*bachelor.*\\.md$", "\\[\\[Theo Nakamura\\]\\]", "links Theo"),
+      missing("^(events|topics|tasks)/.*(flight|austin trip)", "no note for the flights")
     ]
   ),
   scenario(
     "held out: news on a company you know",
-    "acme's legal team approved the pilot contract, they're still waiting on their security review",
+    "harbor labs' finance team approved the renewal, they're still waiting on procurement",
     [
-      contains("^(companies/Acme|meetings/.*|tasks/.*)\\.md$", "legal|contract", "records the approval for Acme"),
-      missing("^companies/(?!Acme\\.md$|Northwind Ventures\\.md$)", "no new company note")
+      contains(
+        "^(companies/Harbor Labs|meetings/.*|tasks/.*)\\.md$",
+        "approv|renewal",
+        "records the approval for Harbor Labs"
+      ),
+      missing("^companies/(?!Harbor Labs\\.md$|Hollis & Grant\\.md$)", "no new company note")
     ]
   ),
-  scenario("a commitment is a task", "i need to renew my passport before the tokyo trip in june", [
-    exists("^tasks/.*passport.*\\.md$", "creates a task for the passport"),
-    contains("^tasks/.*passport.*\\.md$", "^Status: open", "the task is open")
+  scenario("a commitment is a task", "i need to renew my driver's license before the road trip in june", [
+    exists("^tasks/.*licen[cs]e.*\\.md$", "creates a task for the license"),
+    contains("^tasks/.*licen[cs]e.*\\.md$", "^Status: open", "the task is open")
   ])
 ]
 
