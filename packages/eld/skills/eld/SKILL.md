@@ -41,7 +41,7 @@ pasting secrets. Tell them the exact steps instead of trying.
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `eld`                                       | Opens the main session in the terminal.                                                                |
 | `eld jobs`                                  | Lists jobs and when each runs next.                                                                    |
-| `eld check`                                 | Checks `eld.json` and every job file the way the service reads them, and says what's wrong.            |
+| `eld check`                                 | Checks `eld.json`, every job file, and each session's skills and extensions the way a run loads them.  |
 | `eld run <job>`                             | Runs a job now, whatever its schedule.                                                                 |
 | `eld send [--to <who>] <text>`              | Sends a message through the first listener, with no model involved.                                    |
 | `eld start`                                 | Runs the service in the foreground (launchd normally does this).                                       |

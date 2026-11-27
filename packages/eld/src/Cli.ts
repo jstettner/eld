@@ -1,5 +1,5 @@
 import { getAgentDir } from "@earendil-works/pi-coding-agent"
-import { Clock, Console, Effect, FileSystem, Option, Redacted, Result, Schema, Stdio, Stream } from "effect"
+import { Clock, Console, Effect, FileSystem, Option, Record, Redacted, Result, Schema, Stdio, Stream } from "effect"
 import { Argument, Command, Flag, Prompt } from "effect/cli"
 import { ChildProcess } from "effect/process"
 import * as Archive from "./Backup/Archive.ts"
@@ -9,6 +9,7 @@ import * as Repo from "./Backup/Repo.ts"
 import * as Check from "./Check.ts"
 import * as Daemon from "./Daemon.ts"
 import * as Extension from "./Extension.ts"
+import * as FileError from "./FileError.ts"
 import { Home } from "./Home.ts"
 import * as Interactive from "./Interactive.ts"
 import * as Job from "./Job/Job.ts"
@@ -18,6 +19,7 @@ import * as StateFile from "./Job/StateFile.ts"
 import * as Trigger from "./Job/Trigger.ts"
 import { Directory } from "./Paths.ts"
 import * as Relay from "./Relay.ts"
+import * as Resources from "./Resources.ts"
 import * as Secrets from "./Secrets/Secrets.ts"
 import * as SecretsFile from "./Secrets/SecretsFile.ts"
 import * as Launchd from "./Service/Launchd.ts"
@@ -92,7 +94,21 @@ const problems = Effect.gen(function*() {
     (path) => Effect.map(fs.exists(path).pipe(Effect.orElseSucceed(() => false)), (exists) => !exists)
   )
 
-  return [...Check.missing(home.settings, absent), ...unreadable, ...Check.sessions(settings.success, loaded)]
+  const sessions = absent.length > 0 ? [] : yield* Effect.forEach(
+    Record.toEntries(settings.success.sessions),
+    ([name, session]) =>
+      Effect.map(
+        Resources.problems(home.cwd, Settings.under(session, home.root)),
+        (found) => found.map((each) => FileError.invalid(each.path, `${each.message} (in the session ${name})`))
+      )
+  )
+
+  return [
+    ...Check.missing(home.settings, absent),
+    ...unreadable,
+    ...Check.sessions(settings.success, loaded),
+    ...sessions.flat()
+  ]
 })
 
 const check = Command.make(
