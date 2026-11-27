@@ -125,4 +125,11 @@ describe("Environment", () => {
     expect(section).toContain(index)
     expect(section).toContain(Skill.directory)
   })
+
+  it("says every run is the same assistant, and where to look for what the others did", () => {
+    const section = Environment.describe(chat(), home, index)
+
+    expect(section).toContain("same assistant")
+    expect(section).toContain(`${home}/eld.log`)
+  })
 })

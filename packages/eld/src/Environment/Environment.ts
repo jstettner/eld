@@ -48,6 +48,7 @@ export const describe = (run: Run, home: Directory, index: Skill.Index): Section
     [
       "You're running in eld, which keeps a person's agents running on their own.",
       ...situation(run),
+      `You're one of several runs of the same assistant: chats, the terminal, and jobs woken by schedules or signals. When asked what you or eld did, look across all of them (${home}/eld.log, runs/, sessions/ and what they changed), not only this conversation.`,
       `eld keeps its files in ${home}: jobs/, sessions/ and runs/. Search there or in a folder you know, never / or the whole home directory.`,
       `${home}/eld.json and ${home}/jobs/ are the person's configuration: change them only when they ask.`,
       `Never read ${home}/secrets.json or repeat a secret's value. When something needs a secret, ask the person to run \`eld secret set <name>\` and refer to it in eld.json as { "secret": "<name>" }.`,

@@ -52,6 +52,21 @@ pasting secrets. Tell them the exact steps instead of trying.
 
 Restart the service, so it rereads which sessions listeners use: `launchctl kickstart -k gui/$(id -u)/eld`.
 
+## Where things go
+
+Keep each thing in one place, small: merge or replace rather than append, and say what you changed when you shorten
+or remove something the person or another run wrote.
+
+| What                                                                                | Where                                                                                                      |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| How eld works                                                                       | Nowhere: it's in this skill. If it's wrong or missing, tell the person; that's a bug in eld, not a memory. |
+| eld's configuration: sessions, jobs, schedules, models                              | `eld.json` and `jobs/`, only when the person asks, checked with `eld check`.                               |
+| Standing rules or procedures for some tasks (how to triage mail, how to send email) | A skill in eld's home, `skills/<name>/SKILL.md`, listed in `eld.json` for the sessions that need it.       |
+| What the person wants to be interrupted about                                       | Calibration notes (see [proactive](references/proactive.md)).                                              |
+| Who the person is, and preferences true for every task                              | The memory extension's profile, if the session has one.                                                    |
+| Facts about their world: people, companies, plans, tasks                            | Their notes, such as an ontology vault, if the session has one.                                            |
+| Your voice and identity                                                             | Their soul, `~/.pi/agent/APPEND_SYSTEM.md`, only when they ask.                                            |
+
 ## Changing eld
 
 When the person asks for a change (a job, a session, a model, a schedule), edit `eld.json` or `jobs/` yourself, then
