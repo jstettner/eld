@@ -119,11 +119,20 @@ describe("Environment", () => {
       expect(sections["eld"]).not.toContain("Asia/Tokyo")
     }))
 
-  it("always carries the eld skill's index, and says where its references are", () => {
-    const section = Environment.describe(interactive, home, index)
+  it("carries the eld skill in a chat and the terminal, and says where its references are", () => {
+    for (const run of [interactive, chat()]) {
+      const section = Environment.describe(run, home, index)
 
-    expect(section).toContain(index)
-    expect(section).toContain(Skill.directory)
+      expect(section).toContain(index)
+      expect(section).toContain(Skill.directory)
+    }
+  })
+
+  it("leaves the eld skill out of a job, pointing at where to read it instead", () => {
+    const section = Environment.describe(job, home, index)
+
+    expect(section).not.toContain(index)
+    expect(section).toContain(`${Skill.directory}/SKILL.md`)
   })
 
   it("says every run is the same assistant, and where to look for what the others did", () => {

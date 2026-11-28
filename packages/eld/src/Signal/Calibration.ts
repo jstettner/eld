@@ -4,6 +4,7 @@ import * as Decision from "../Decision/Decision.ts"
 import * as Job from "../Job/Job.ts"
 import type * as Declaration from "../Package/Declaration.ts"
 import { type Directory, File } from "../Paths.ts"
+import * as Skill from "../Skill.ts"
 import * as Kind from "./Kind.ts"
 import type * as Signal from "./Signal.ts"
 
@@ -79,7 +80,7 @@ export const prompt = (
         ]
         : []),
       "## Calibration",
-      "Read these before you decide, where they exist. Each guide says what its signal means; the person's notes say what they want done with it, learned from their feedback. The eld skill's proactive reference says how to decide.",
+      `Read these before you decide, where they exist. Each guide says what its signal means; the person's notes say what they want done with it, learned from their feedback. How to decide is in the eld skill's proactive reference, ${Skill.proactive}.`,
       [`- Every kind: the person's notes ${note(calibration.general)}`, ...calibration.kinds.map(entry)].join("\n")
     ].join("\n\n")
   )

@@ -1,9 +1,13 @@
 import { parseFrontmatter } from "@earendil-works/pi-coding-agent"
 import { Effect, FileSystem, Path, Schema } from "effect"
 import { fileURLToPath } from "node:url"
-import { Directory } from "./Paths.ts"
+import { Directory, File } from "./Paths.ts"
 
 export const directory = Directory.make(fileURLToPath(new URL("../skills/eld", import.meta.url)))
+
+export const file = File.make(fileURLToPath(new URL("../skills/eld/SKILL.md", import.meta.url)))
+
+export const proactive = File.make(fileURLToPath(new URL("../skills/eld/references/proactive.md", import.meta.url)))
 
 export const Index = Schema.NonEmptyString.pipe(Schema.brand("SkillIndex"))
 

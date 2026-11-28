@@ -10,6 +10,7 @@ import * as Calibration from "eld/Signal/Calibration"
 import * as CalibrationFiles from "eld/Signal/CalibrationFiles"
 import * as Kind from "eld/Signal/Kind"
 import * as Signal from "eld/Signal/Signal"
+import { existsSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { account } from "../Backup/account.ts"
 
@@ -106,6 +107,13 @@ describe("Calibration.prompt", () => {
     expect(prompt).toContain("/tasks/signals/due.md")
     expect(prompt).toContain("/calibration/tasks/due.md (not written yet)")
     expect(prompt).not.toContain("/calibration/general.md (not written yet)")
+  })
+
+  it("names the proactive reference by its path, so a job without the eld skill can read it", () => {
+    const prompt = Calibration.prompt(base, [signal("tasks/due")], calibration, [])
+    const named = /proactive reference, (\S+)\./.exec(prompt)?.[1] ?? ""
+
+    expect(existsSync(named)).toBe(true)
   })
 
   const subject = Signal.Subject.make("vault:tasks/a.md")
