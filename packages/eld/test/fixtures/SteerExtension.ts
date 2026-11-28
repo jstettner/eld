@@ -8,6 +8,12 @@ export default Extension.make({
   config: Schema.Struct({ texts: Schema.Array(Schema.String) }),
   run: Effect.fn(function*(config, eld) {
     for (const text of config.texts) {
+      if (text.startsWith("note:")) {
+        yield* eld.note(Thread.nameOf("a"), Thread.Text.make(text.slice(5)))
+
+        continue
+      }
+
       const did = yield* eld.steer(Thread.nameOf("a"), Thread.Text.make(text))
 
       steered.push(`${text}: ${did}`)

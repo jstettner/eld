@@ -149,7 +149,13 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
     steer: (thread, text) =>
       Option.isSome(Command.parse(text))
         ? Effect.succeed(Thread.Steered.make(false))
-        : pi.steer(listener.session, thread, text),
+        : ThreadFiles.waiting(listener.session, thread).pipe(
+          Effect.provide(files),
+          Effect.orElseSucceed(() => true),
+          Effect.flatMap((sentSince) =>
+            sentSince ? Effect.succeed(Thread.Steered.make(false)) : pi.steer(listener.session, thread, text)
+          )
+        ),
     turn: (thread, text) => Effect.flatMap(lockFor(thread), (lock) => lock.withPermits(1)(answer(thread, text)))
   }
 

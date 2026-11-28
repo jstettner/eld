@@ -197,6 +197,32 @@ describe("Listeners", () => {
       expect(yield* Ref.get(steered)).toEqual(["also bring the charger", "never mind"])
     }).pipe(Effect.scoped, Effect.provide(services)))
 
+  it.live("leaves a text for a turn of its own when another session texted them since the turn began", () =>
+    Effect.gen(function*() {
+      steeredTexts.length = 0
+
+      const settings = {
+        sessions: { imessage: {} },
+        listeners: [{
+          module: fileURLToPath(new URL("./fixtures/SteerExtension.ts", import.meta.url)),
+          session: "imessage",
+          config: { texts: ["also check the pr", "note:the gift card offer expires sunday", "also skip that one"] }
+        }]
+      }
+
+      const home = yield* homeIn(settings)
+      const { pi, steered } = yield* countingPi
+
+      yield* Listeners.start(decodeSettings(settings)).pipe(
+        Effect.provideService(Home, home),
+        Effect.provideService(Pi, pi)
+      )
+      yield* waitFor(() => steeredTexts.includes("done"))
+
+      expect(steeredTexts).toEqual(["also check the pr: true", "also skip that one: false", "done"])
+      expect(yield* Ref.get(steered)).toEqual(["also check the pr"])
+    }).pipe(Effect.scoped, Effect.provide(services)))
+
   it.live("compacts a conversation left idle, once, and leaves busy ones alone", () =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem

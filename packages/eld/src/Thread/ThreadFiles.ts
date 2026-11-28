@@ -40,6 +40,15 @@ export const note = Effect.fn("ThreadFiles.note")(function*(
   )
 })
 
+export const waiting = Effect.fn("ThreadFiles.waiting")(function*(session: Job.SessionName, thread: Thread.Name) {
+  const fs = yield* FileSystem.FileSystem
+  const file = yield* notesFile(session, thread)
+
+  if (!(yield* fs.exists(file).pipe(Effect.mapError(FileError.unreadable(file))))) return false
+
+  return (yield* fs.readFileString(file).pipe(Effect.mapError(FileError.unreadable(file)))).trim() !== ""
+})
+
 export const take = Effect.fn("ThreadFiles.take")(function*(session: Job.SessionName, thread: Thread.Name) {
   const fs = yield* FileSystem.FileSystem
   const file = yield* notesFile(session, thread)
