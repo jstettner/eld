@@ -39,23 +39,44 @@ const vaultIn = Effect.gen(function*() {
 })
 
 describe("Upkeep.watch", () => {
-  it.effect("blocks a shell command that writes into the vault, and lets one that reads it run", () =>
+  it.effect("checks whatever a shell command wrote into the vault, and stays quiet when it wrote nothing", () =>
     Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
       const { root, vault, handlers } = yield* vaultIn
       const [onCall] = handlers.get("tool_call") ?? []
+      const [onResult] = handlers.get("tool_result") ?? []
 
-      const write = yield* Effect.promise(async () =>
-        onCall?.({ toolName: "bash", input: { command: `cat >> "${vault}/events/Picnic.md" <<'EOF'\nx\nEOF` } }, {
-          cwd: root
+      const shell = (id: string, change: Effect.Effect<void>) =>
+        Effect.gen(function*() {
+          const event = {
+            toolCallId: id,
+            toolName: "bash",
+            input: { command: "a shell command" },
+            content: [{ type: "text", text: "" }],
+            isError: false
+          }
+
+          yield* Effect.promise(async () => onCall?.(event, { cwd: root }))
+          yield* change
+
+          return yield* Effect.promise(async () => onResult?.(event, { cwd: root }))
         })
+
+      const heredoc = yield* shell(
+        "1",
+        fs.writeFileString(path.join(vault, "events", "Picnic.md"), picnic.replace("[[family]]", "[[outings]]")).pipe(
+          Effect.orDie
+        )
       )
 
-      const read = yield* Effect.promise(async () =>
-        onCall?.({ toolName: "bash", input: { command: `rg -l picnic "${vault}"` } }, { cwd: root })
-      )
+      const stray = yield* shell("2", fs.writeFileString(path.join(vault, "events", "Picnic"), "").pipe(Effect.orDie))
 
-      expect(write).toMatchObject({ block: true })
-      expect(read).toBeUndefined()
+      const reading = yield* shell("3", Effect.void)
+
+      expect(JSON.stringify(heredoc)).toContain("tags/outings.md")
+      expect(JSON.stringify(stray)).toContain("events/Picnic:")
+      expect(reading).toBeUndefined()
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
   it.effect("tells the model what to fix after it writes a note that breaks the conventions", () =>

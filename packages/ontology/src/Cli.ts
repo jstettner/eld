@@ -54,7 +54,7 @@ const evaluate = Command.make(
               [
                 `${Eval.passed(result.verdicts) ? "✓" : "✗"} ${scenario.name} (${
                   Duration.format(result.took)
-                }, ${result.tools} tool calls, ${result.refused} shell writes refused, ${result.fixesAsked} shape fixes asked)`,
+                }, ${result.tools} tool calls, ${result.fixesAsked} fixes asked)`,
                 ...result.verdicts.flatMap((verdict) =>
                   Eval.Verdict.guards.Failed(verdict) ? [`    missed: ${verdict.why}`] : []
                 ),

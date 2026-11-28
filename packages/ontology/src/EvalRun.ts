@@ -13,7 +13,6 @@ import { fileURLToPath } from "node:url"
 import * as Conventions from "./Conventions.ts"
 import * as Eval from "./Eval.ts"
 import * as Upkeep from "./Upkeep.ts"
-import * as Writing from "./Writing.ts"
 
 const fixture = fileURLToPath(new URL("../eval/vault", import.meta.url))
 
@@ -134,7 +133,6 @@ const converse = (
         Effect.map(() => ({
           tools: toolCalls(agent),
           reply: replyOf(agent),
-          refused: resultsSaying(agent, Writing.refusal),
           fixesAsked: resultsSaying(agent, Conventions.reportOpening)
         }))
       ),
@@ -160,7 +158,7 @@ export const run = Effect.fn("EvalRun.run")(function*(
   const before = yield* snapshot(vault)
   const started = yield* Clock.currentTimeMillis
 
-  const { tools, reply, refused, fixesAsked } = yield* converse(
+  const { tools, reply, fixesAsked } = yield* converse(
     root,
     vault,
     skill,
@@ -182,7 +180,6 @@ export const run = Effect.fn("EvalRun.run")(function*(
     took,
     tools,
     reply,
-    refused,
     fixesAsked,
     created: Record.keys(after).filter((file) => !Record.has(before, file)),
     changed: Record.keys(after).filter((file) =>

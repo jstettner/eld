@@ -128,10 +128,15 @@ const frontmatterProblems = (lines: ReadonlyArray<string>): ReadonlyArray<Proble
 
 export const reportOpening = "The file was saved, but it doesn't follow the vault's note shape."
 
-export const report = (problems: ReadonlyArray<Problem>): string =>
+export interface Found {
+  readonly note: VaultPath
+  readonly problems: ReadonlyArray<Problem>
+}
+
+export const report = (found: ReadonlyArray<Found>): string =>
   [
     `${reportOpening} Fix it now with edit:`,
-    ...problems.map((problem) => `- ${describe(problem)}`)
+    ...found.flatMap(({ note, problems }) => problems.map((problem) => `- ${note}: ${describe(problem)}`))
   ].join("\n")
 
 export const problems = (
