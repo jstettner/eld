@@ -80,7 +80,11 @@ export const prompt = (
         ]
         : []),
       "## Calibration",
-      `Read these before you decide, where they exist. Each guide says what its signal means; the person's notes say what they want done with it, learned from their feedback. How to decide is in the eld skill's proactive reference, ${Skill.proactive}.`,
-      [`- Every kind: the person's notes ${note(calibration.general)}`, ...calibration.kinds.map(entry)].join("\n")
+      `Read these before you decide, where they exist. Each guide says what its signal means; the person's notes say what they want done with it, learned from their feedback.`,
+      [
+        `- How to decide, for every kind: the eld skill's proactive reference ${Skill.proactive}`,
+        `- Every kind: the person's notes ${note(calibration.general)}`,
+        ...calibration.kinds.map(entry)
+      ].join("\n")
     ].join("\n\n")
   )

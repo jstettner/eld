@@ -109,9 +109,10 @@ describe("Calibration.prompt", () => {
     expect(prompt).not.toContain("/calibration/general.md (not written yet)")
   })
 
-  it("names the proactive reference by its path, so a job without the eld skill can read it", () => {
+  it("lists the proactive reference first among the files to read, by a path that exists", () => {
     const prompt = Calibration.prompt(base, [signal("tasks/due")], calibration, [])
-    const named = /proactive reference, (\S+)\./.exec(prompt)?.[1] ?? ""
+    const listed = prompt.split("## Calibration")[1]?.split("\n").filter((line) => line.startsWith("- ")) ?? []
+    const named = /proactive reference (\S+)$/.exec(listed[0] ?? "")?.[1] ?? ""
 
     expect(existsSync(named)).toBe(true)
   })
