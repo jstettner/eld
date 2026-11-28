@@ -27,8 +27,8 @@ facts, decisions and commitments in the same turn, and **keep it current** (task
    person, company and event you mention with `[[...]]`, from the note you're writing only: don't edit the linked
    note to point back, since backlinks already connect them. Tags are the one thing you add to other notes (see
    below).
-   Create and change notes with the `write` and `edit` tools, never shell redirection (`cat >`, `>>`, `sed -i`),
-   so each change is one write you can read back.
+   Prefer the `write` and `edit` tools. A shell command that writes a note works too, and eld checks whatever it
+   changed: keep a change that worked rather than undoing it to redo it another way.
 6. **Read it back**, and check that every `[[link]]` you added points at a note that exists.
 
 ## Naming
