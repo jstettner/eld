@@ -1,4 +1,9 @@
-import { DefaultResourceLoader } from "@earendil-works/pi-coding-agent"
+import {
+  type AgentStartEvent,
+  type BashToolCallEvent,
+  DefaultResourceLoader,
+  type ToolResultEvent
+} from "@earendil-works/pi-coding-agent"
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, FileSystem, Option } from "effect"
@@ -174,5 +179,61 @@ describe("Environment", () => {
 
       expect(yield* outcome("cat /opt/eld/packages/ontology/skills/ontology/SKILL.md")).toMatchObject({ block: true })
       expect(yield* outcome("ls ~/ontology")).toBeUndefined()
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("refuses a run's third identical call with an unchanged result, and forgets calls when the next turn starts", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const directory = yield* fs.makeTempDirectoryScoped()
+
+      const handlers = yield* Effect.promise(async () => {
+        const loader = new DefaultResourceLoader({
+          cwd: directory,
+          agentDir: directory,
+          extensionFactories: [extension(chat(), home, Option.none(), index)],
+          noSkills: true,
+          noPromptTemplates: true,
+          noThemes: true,
+          noContextFiles: true
+        })
+
+        await loader.reload()
+
+        return loader.getExtensions().extensions[0]?.handlers ?? new Map()
+      })
+
+      const fire = (name: string, event: AgentStartEvent | BashToolCallEvent | ToolResultEvent) =>
+        Effect.promise(async () => {
+          const results = await Promise.all((handlers.get(name) ?? []).map((handler) => handler(event, {})))
+
+          return results.find((each) => each !== undefined)
+        })
+
+      const input = { command: "cd ~/ontology && rg -i \"pr\\b\" tasks/ -n | head -20" }
+
+      const search = (id: string) =>
+        fire("tool_call", { type: "tool_call", toolCallId: id, toolName: "bash", input }).pipe(
+          Effect.tap((verdict) =>
+            verdict === undefined
+              ? fire("tool_result", {
+                type: "tool_result",
+                toolCallId: id,
+                toolName: "bash",
+                input,
+                content: [{ type: "text", text: "tasks/Review unsubscribe candidates together.md:65: …" }],
+                isError: false,
+                details: undefined
+              })
+              : Effect.void
+          )
+        )
+
+      expect(yield* search("1")).toBeUndefined()
+      expect(yield* search("2")).toBeUndefined()
+      expect(yield* search("3")).toMatchObject({ block: true })
+
+      yield* fire("agent_start", { type: "agent_start" })
+
+      expect(yield* search("4")).toBeUndefined()
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })

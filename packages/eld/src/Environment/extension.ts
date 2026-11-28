@@ -6,6 +6,7 @@ import type { Directory } from "../Paths.ts"
 import type * as Skill from "../Skill.ts"
 import * as Environment from "./Environment.ts"
 import * as Reading from "./Reading.ts"
+import * as Repeats from "./Repeats.ts"
 
 const SECTION = "eld"
 
@@ -43,16 +44,47 @@ export const extension = (
       event.systemPromptOptions.sections[CLOCK] = runtime.runSync(clock(zone))
     })
 
-    pi.on("tool_call", (event) => {
-      if (event.toolName !== "bash") return undefined
+    let history: ReadonlyArray<Repeats.Call> = []
+    const pending = new Map<string, Repeats.CallKey>()
 
-      return Option.match(
-        Option.flatMap(decodeCommand(event.input), ({ command }) => Reading.skillThroughShell(command)),
-        {
-          onNone: () => undefined,
-          onSome: (reason) => ({ block: true, reason })
-        }
+    pi.on("agent_start", () => {
+      history = []
+      pending.clear()
+    })
+
+    pi.on("tool_call", (event) => {
+      const key = Repeats.keyOf(event.toolName, Repeats.Arguments.make(JSON.stringify(event.input)))
+
+      const refusal = Option.orElse(
+        event.toolName === "bash"
+          ? Option.flatMap(decodeCommand(event.input), ({ command }) => Reading.skillThroughShell(command))
+          : Option.none(),
+        () => Repeats.repeated(history, key)
       )
+
+      if (Option.isNone(refusal)) pending.set(event.toolCallId, key)
+
+      return Option.match(refusal, {
+        onNone: () => undefined,
+        onSome: (reason) => ({ block: true, reason })
+      })
+    })
+
+    pi.on("tool_result", (event) => {
+      const key = pending.get(event.toolCallId)
+
+      if (key === undefined) return
+
+      pending.delete(event.toolCallId)
+      history = [
+        ...history,
+        {
+          key,
+          result: Repeats.digestOf(
+            event.content.map((part) => (part.type === "text" ? part.text : "")).join("\n")
+          )
+        }
+      ]
     })
   }
 })
