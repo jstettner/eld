@@ -215,7 +215,7 @@ const events = Command.make(
     ),
     to: Flag.String("to").pipe(
       Flag.optional,
-      Flag.withDescription("End, with an offset, or a date for its midnight here; default a week after --from")
+      Flag.withDescription("End, with an offset, or a date to include all of it; default a week after --from")
     )
   },
   Effect.fn(function*({ calendar, from, to }) {

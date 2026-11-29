@@ -80,6 +80,15 @@ const Range = Schema.Struct({ start: Moment, end: Moment }).annotate({ identifie
 
 type Range = typeof Range.Type
 
+const nextDay = (value: Moment) =>
+  Option.map(
+    wall(`${value}T00:00:00`, utc),
+    (midnight) => Moment.make(DateTime.formatIsoDateUtc(DateTime.add(midnight, { days: 1 })))
+  )
+
+const through = (value: Moment, zone: DateTime.TimeZone): Option.Option<Moment> =>
+  DAY.test(value) ? Option.flatMap(nextDay(value), (after) => bound(after, zone)) : Option.some(value)
+
 const later = (start: Moment) =>
   Option.map(DateTime.make(start), (from) => Moment.make(DateTime.formatIso(DateTime.add(from, { days: 7 }))))
 
@@ -96,7 +105,7 @@ export const range = (
     }),
     (start) =>
       Option.map(
-        Option.match(to, { onNone: () => later(start), onSome: (each) => bound(each, zone) }),
+        Option.match(to, { onNone: () => later(start), onSome: (each) => through(each, zone) }),
         (end) => Range.make({ start, end })
       )
   )

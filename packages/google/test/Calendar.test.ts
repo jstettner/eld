@@ -59,12 +59,21 @@ const range = (from: Option.Option<string>, to: Option.Option<string>) =>
   Calendar.range(Option.map(from, Calendar.at), Option.map(to, Calendar.at), now, newYork)
 
 describe("Calendar.range", () => {
-  it("reads dates as their midnight in the zone, on either side of daylight saving", () => {
-    expect(range(Option.some("2026-11-30"), Option.some("2026-12-01"))).toEqual(
-      Option.some({ start: "2026-11-30T00:00:00.000-05:00", end: "2026-12-01T00:00:00.000-05:00" })
+  it("covers a date given as the start from its midnight in the zone, on either side of daylight saving", () => {
+    expect(range(Option.some("2026-11-30"), Option.some("2026-11-30T12:00:00-05:00"))).toEqual(
+      Option.some({ start: "2026-11-30T00:00:00.000-05:00", end: "2026-11-30T12:00:00-05:00" })
     )
     expect(range(Option.some("2026-07-04"), Option.some("2026-07-05T09:00:00+01:00"))).toEqual(
       Option.some({ start: "2026-07-04T00:00:00.000-04:00", end: "2026-07-05T09:00:00+01:00" })
+    )
+  })
+
+  it("covers a date given as the end until the next midnight, across a change of daylight saving", () => {
+    expect(range(Option.some("2026-11-30"), Option.some("2026-12-06"))).toEqual(
+      Option.some({ start: "2026-11-30T00:00:00.000-05:00", end: "2026-12-07T00:00:00.000-05:00" })
+    )
+    expect(range(Option.some("2026-03-08"), Option.some("2026-03-08"))).toEqual(
+      Option.some({ start: "2026-03-08T00:00:00.000-05:00", end: "2026-03-09T00:00:00.000-04:00" })
     )
   })
 

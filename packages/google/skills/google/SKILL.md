@@ -39,8 +39,8 @@ Queries use Gmail's search syntax: see [gmail-search](references/gmail-search.md
 
 - Times carry an offset (`2026-12-01T09:00:00-05:00`) or are dates (`2026-12-01`) for all day, where `--end` is the
   day after. The command refuses a time without an offset.
-- `list`'s `--from` and `--to` also take a date, meaning its midnight in this machine's zone: `--from 2026-11-30 --to
-  2026-12-01` is Monday the 30th.
+- `list`'s `--from` and `--to` also take a date, in this machine's zone, and the range includes both days whole:
+  `--from 2026-11-30 --to 2026-11-30` is Monday the 30th, and `--from 2026-11-30 --to 2026-12-06` runs through Sunday.
 - `when` says the event's weekday, day and times in this machine's zone (`Sun, Dec 6, 7:00 PM to 7:45 PM`). Use it
   for the day of the week rather than working it out from `start`.
 - Google emails attendees about every create, change and delete (`--updates all`, the default). Change that only if
