@@ -47,7 +47,7 @@ export const open = Effect.fn("Interactive.open")(function*() {
       main([...args(session, path.join(home.sessions, Job.main), Themes.directory, Skill.directory)], {
         extensionFactories: [
           extension,
-          environment(Environment.Run.cases.Interactive.make({}), home.root, Settings.zoneOf(settings), index),
+          environment(Environment.Run.cases.Interactive.make({}), home.root, Settings.personOf(settings), index),
           decisions(Environment.Run.cases.Interactive.make({}), home)
         ]
       }),

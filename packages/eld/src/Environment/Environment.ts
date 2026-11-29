@@ -2,6 +2,7 @@ import { DateTime, Option, Schema } from "effect"
 import * as Extension from "../Extension.ts"
 import * as Job from "../Job/Job.ts"
 import type { Directory } from "../Paths.ts"
+import type * as Settings from "../Settings/Settings.ts"
 import * as Skill from "../Skill.ts"
 import * as Thread from "../Thread/Thread.ts"
 
@@ -48,10 +49,29 @@ const inlined = (index: Skill.Index) => [
   index
 ]
 
-export const describe = (run: Run, home: Directory, index: Skill.Index): Section =>
+const whom = (run: Run, home: Directory, name: Option.Option<Settings.PersonName>): ReadonlyArray<string> =>
+  Option.match(name, {
+    onSome: (known) => [
+      `You work for ${known}. "The person" and "the user" in your instructions and skills mean ${known}.`
+    ],
+    onNone: () =>
+      Run.guards.Job(run)
+        ? []
+        : [
+          `You don't know the name of the person you work for yet. Ask them, then set it as { "person": { "name": "<their name>" } } in ${home}/eld.json and run \`eld check\`.`
+        ]
+  })
+
+export const describe = (
+  run: Run,
+  home: Directory,
+  index: Skill.Index,
+  name: Option.Option<Settings.PersonName>
+): Section =>
   Section.make(
     [
       "You're running in eld, which keeps a person's agents running on their own.",
+      ...whom(run, home, name),
       ...situation(run),
       `You're one of several runs of the same assistant: chats, the terminal, and jobs woken by schedules or signals. When asked what you or eld did, look across all of them (${home}/eld.log, runs/, sessions/ and what they changed), not only this conversation.`,
       `eld keeps its files in ${home}: jobs/, sessions/ and runs/. Search there or in a folder you know, never / or the whole home directory.`,

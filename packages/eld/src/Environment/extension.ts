@@ -3,6 +3,7 @@ import { DateTime, Effect, Layer, Option, Schema } from "effect"
 import * as Extension from "../Extension.ts"
 import type * as Trigger from "../Job/Trigger.ts"
 import type { Directory } from "../Paths.ts"
+import type * as Settings from "../Settings/Settings.ts"
 import type * as Skill from "../Skill.ts"
 import * as Environment from "./Environment.ts"
 import * as Reading from "./Reading.ts"
@@ -30,14 +31,15 @@ const clock = (zone: Option.Option<Trigger.Zone>) =>
 export const extension = (
   run: Environment.Run,
   home: Directory,
-  zone: Option.Option<Trigger.Zone>,
+  person: Settings.Person,
   index: Skill.Index
 ): InlineExtension => ({
   name: "eld-environment",
   hidden: true,
   factory: (pi) => {
     const runtime = Extension.runtime(pi, Layer.empty)
-    const section = Environment.describe(run, home, index)
+    const zone = Option.fromNullishOr(person.zone)
+    const section = Environment.describe(run, home, index, Option.fromNullishOr(person.name))
 
     pi.on("before_agent_start", (event) => {
       event.systemPromptOptions.sections[SECTION] = section

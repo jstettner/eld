@@ -5,6 +5,7 @@ being ignored.
 
 ```json
 {
+  "person": { "name": "Rosa Alvarez" },
   "zone": "America/New_York",
   "sessions": {
     "main": {
@@ -32,6 +33,7 @@ being ignored.
 
 | Key         |                                                                                                                                            |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `person`    | Who eld works for: `{ "name": "..." }`. Every run is told the name; without it, the terminal and chats ask for it.                         |
 | `zone`      | The person's IANA time zone. You're told the time in it, and cron jobs without their own `zone` run in it. Defaults to the machine's zone. |
 | `sessions`  | Named sessions, below.                                                                                                                     |
 | `listeners` | Channels eld answers on. See [listeners](listeners.md).                                                                                    |

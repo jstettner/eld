@@ -65,11 +65,27 @@ export const Backup = Schema.Struct({
 
 export type Backup = typeof Backup.Type
 
+export const PersonName = Schema.NonEmptyString.pipe(Schema.brand("PersonName"))
+
+export type PersonName = typeof PersonName.Type
+
+const PersonSettings = Schema.Struct({ name: Schema.optional(PersonName) }).annotate({
+  identifier: "PersonSettings"
+})
+
+export const Person = Schema.Struct({
+  name: Schema.optional(PersonName),
+  zone: Schema.optional(Trigger.Zone)
+}).annotate({ identifier: "Person" })
+
+export type Person = typeof Person.Type
+
 export const Settings = Schema.Struct({
   sessions: Schema.Record(Job.SessionName, Session).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
   listeners: Schema.Array(Listener).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   sensors: Schema.Array(Sensor).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   zone: Schema.optional(Trigger.Zone),
+  person: Schema.optional(PersonSettings),
   backup: Schema.optional(Backup)
 }).annotate({ identifier: "Settings" })
 
@@ -78,6 +94,8 @@ export type Settings = typeof Settings.Type
 export const empty: Settings = { sessions: {}, listeners: [], sensors: [] }
 
 export const zoneOf = (settings: Settings): Option.Option<Trigger.Zone> => Option.fromNullishOr(settings.zone)
+
+export const personOf = (settings: Settings): Person => ({ name: settings.person?.name, zone: settings.zone })
 
 const bare: Session = { extensions: [], skills: [] }
 

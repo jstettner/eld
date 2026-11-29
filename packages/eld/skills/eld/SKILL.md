@@ -64,6 +64,7 @@ or remove something the person or another run wrote.
 | eld's configuration: sessions, jobs, schedules, models                              | `eld.json` and `jobs/`, only when the person asks, checked with `eld check`.                               |
 | Standing rules or procedures for some tasks (how to triage mail, how to send email) | A skill in eld's home, `skills/<name>/SKILL.md`, listed in `eld.json` for the sessions that need it.       |
 | What the person wants to be interrupted about                                       | Calibration notes (see [proactive](references/proactive.md)).                                              |
+| The person's name, or what they want to be called                                   | `person.name` in `eld.json`, checked with `eld check`.                                                     |
 | Who the person is, and preferences true for every task                              | The memory extension's profile, if the session has one.                                                    |
 | Facts about their world: people, companies, plans, tasks                            | Their notes, such as an ontology vault, if the session has one.                                            |
 | Your voice and identity                                                             | Their soul, `~/.pi/agent/APPEND_SYSTEM.md`, only when they ask.                                            |

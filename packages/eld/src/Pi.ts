@@ -14,7 +14,7 @@ import { extension as environment } from "./Environment/extension.ts"
 import * as FileError from "./FileError.ts"
 import { Home } from "./Home.ts"
 import * as Job from "./Job/Job.ts"
-import type * as Trigger from "./Job/Trigger.ts"
+
 import { Directory } from "./Paths.ts"
 import * as Settings from "./Settings/Settings.ts"
 import * as Skill from "./Skill.ts"
@@ -203,13 +203,13 @@ export class Pi extends Context.Service<Pi, {
   readonly run: (
     job: Job.Job,
     session: Settings.Session,
-    zone: Option.Option<Trigger.Zone>
+    person: Settings.Person
   ) => Effect.Effect<void, RunError>
   readonly turn: (
     name: Job.SessionName,
     session: Settings.Session,
     chat: Environment.Chat,
-    zone: Option.Option<Trigger.Zone>,
+    person: Settings.Person,
     text: Thread.Text
   ) => Effect.Effect<Thread.Reply, RunError | FileError.FileError>
   readonly steer: (name: Job.SessionName, thread: Thread.Name, text: Thread.Text) => Effect.Effect<Thread.Steered>
@@ -218,13 +218,13 @@ export class Pi extends Context.Service<Pi, {
     name: Job.SessionName,
     session: Settings.Session,
     chat: Environment.Chat,
-    zone: Option.Option<Trigger.Zone>
+    person: Settings.Person
   ) => Effect.Effect<Command.Status, RunError | FileError.FileError>
   readonly compact: (
     name: Job.SessionName,
     session: Settings.Session,
     chat: Environment.Chat,
-    zone: Option.Option<Trigger.Zone>
+    person: Settings.Person
   ) => Effect.Effect<Command.Compaction, RunError | FileError.FileError>
 }>()("eld/Pi") {
   static readonly layer = Layer.effect(
@@ -241,7 +241,7 @@ export class Pi extends Context.Service<Pi, {
         cwd: Directory,
         session: Settings.Session,
         run: Environment.Run,
-        zone: Option.Option<Trigger.Zone>
+        person: Settings.Person
       ) =>
         Effect.flatMap(Skill.index().pipe(Effect.provide(files)), (index) =>
           Effect.tryPromise({
@@ -255,7 +255,7 @@ export class Pi extends Context.Service<Pi, {
                 noSkills: true,
                 additionalExtensionPaths: [...loaded.extensions],
                 additionalSkillPaths: [Skill.directory, ...loaded.skills],
-                extensionFactories: [environment(run, home.root, zone, index), decisions(run, home)]
+                extensionFactories: [environment(run, home.root, person, index), decisions(run, home)]
               })
 
               await resourceLoader.reload()
@@ -299,11 +299,11 @@ export class Pi extends Context.Service<Pi, {
         cwd: Directory,
         session: Settings.Session,
         run: Environment.Run,
-        zone: Option.Option<Trigger.Zone>,
+        person: Settings.Person,
         text: Job.Prompt | Thread.Text
       ) =>
         Effect.acquireUseRelease(
-          open(conversation, cwd, session, run, zone),
+          open(conversation, cwd, session, run, person),
           ({ agent, modelRuntime }) =>
             configure(agent, modelRuntime, session).pipe(Effect.andThen(prompt(text, agent))),
           ({ agent }) => Effect.sync(() => agent.dispose())
@@ -320,13 +320,13 @@ export class Pi extends Context.Service<Pi, {
         })
 
       return Pi.of({
-        run: Effect.fn("Pi.run")(function*(job: Job.Job, session: Settings.Session, zone: Option.Option<Trigger.Zone>) {
+        run: Effect.fn("Pi.run")(function*(job: Job.Job, session: Settings.Session, person: Settings.Person) {
           yield* ask(
             conversationOf(job),
             job.cwd ?? home.cwd,
             session,
             Environment.Run.cases.Job.make({ job: job.name }),
-            zone,
+            person,
             job.prompt
           )
         }),
@@ -334,7 +334,7 @@ export class Pi extends Context.Service<Pi, {
           name: Job.SessionName,
           session: Settings.Session,
           chat: Environment.Chat,
-          zone: Option.Option<Trigger.Zone>,
+          person: Settings.Person,
           text: Thread.Text
         ) {
           const directory = yield* ThreadFiles.directory(name, chat.thread)
@@ -343,7 +343,7 @@ export class Pi extends Context.Service<Pi, {
           const key = runningKey(name, chat.thread)
 
           return yield* Effect.acquireUseRelease(
-            open(conversation, home.cwd, session, chat, zone),
+            open(conversation, home.cwd, session, chat, person),
             ({ agent, modelRuntime }) =>
               configure(agent, modelRuntime, session).pipe(
                 Effect.andThen(Effect.sync(() => running.set(key, agent))),
@@ -376,13 +376,13 @@ export class Pi extends Context.Service<Pi, {
           name: Job.SessionName,
           session: Settings.Session,
           chat: Environment.Chat,
-          zone: Option.Option<Trigger.Zone>
+          person: Settings.Person
         ) {
           const directory = yield* ThreadFiles.directory(name, chat.thread)
           const conversation = Conversation.cases.Continued.make({ directory, sent: [] })
 
           return yield* Effect.acquireUseRelease(
-            open(conversation, home.cwd, session, chat, zone),
+            open(conversation, home.cwd, session, chat, person),
             ({ agent, modelRuntime }) =>
               configure(agent, modelRuntime, session).pipe(Effect.map(() => statusOf(agent))),
             ({ agent }) => Effect.sync(() => agent.dispose())
@@ -392,13 +392,13 @@ export class Pi extends Context.Service<Pi, {
           name: Job.SessionName,
           session: Settings.Session,
           chat: Environment.Chat,
-          zone: Option.Option<Trigger.Zone>
+          person: Settings.Person
         ) {
           const directory = yield* ThreadFiles.directory(name, chat.thread)
           const conversation = Conversation.cases.Continued.make({ directory, sent: [] })
 
           return yield* Effect.acquireUseRelease(
-            open(conversation, home.cwd, session, chat, zone),
+            open(conversation, home.cwd, session, chat, person),
             ({ agent, modelRuntime }) =>
               configure(agent, modelRuntime, session).pipe(
                 Effect.andThen(

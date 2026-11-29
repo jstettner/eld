@@ -1,4 +1,4 @@
-import { Array, Clock, Duration, Effect, FiberMap, type Option, Result, Schedule, type Scope, Semaphore } from "effect"
+import { Array, Clock, Duration, Effect, FiberMap, Result, Schedule, type Scope, Semaphore } from "effect"
 import * as Backup from "./Backup/Backup.ts"
 import * as Decision from "./Decision/Decision.ts"
 import * as DecisionFiles from "./Decision/DecisionFiles.ts"
@@ -23,17 +23,17 @@ import * as Time from "./Time.ts"
 interface Runnable {
   readonly job: Job.Job
   readonly session: Settings.Session
-  readonly zone: Option.Option<Trigger.Zone>
+  readonly person: Settings.Person
 }
 
 const now = Clock.currentTimeMillis.pipe(Effect.map(Time.EpochMillis.make))
 
-const run = Effect.fn("Daemon.run")(function*({ job, session, zone }: Runnable) {
+const run = Effect.fn("Daemon.run")(function*({ job, session, person }: Runnable) {
   const pi = yield* Pi
 
   yield* Effect.logInfo("job started")
 
-  const [took] = yield* Effect.timed(pi.run(job, session, zone))
+  const [took] = yield* Effect.timed(pi.run(job, session, person))
 
   yield* Effect.logInfo("job finished").pipe(Effect.annotateLogs({ took: Duration.format(took) }))
 }, (effect, { job }) =>
@@ -126,12 +126,12 @@ const skip = (job: Job.Job, reason: string) =>
 export const runnable = Effect.fn("Daemon.runnable")(function*() {
   const loaded = yield* JobFiles.load()
   const settings = yield* SettingsFile.read()
-  const zone = Settings.zoneOf(settings)
-  const jobs = loaded.map((job) => ({ ...job, trigger: Trigger.inZone(job.trigger, zone) }))
+  const person = Settings.personOf(settings)
+  const jobs = loaded.map((job) => ({ ...job, trigger: Trigger.inZone(job.trigger, Settings.zoneOf(settings)) }))
 
   const each = yield* Effect.forEach(jobs, (job) =>
     Result.match(Settings.sessionFor(settings, job), {
-      onSuccess: (session) => Effect.succeed([{ job, session, zone }]),
+      onSuccess: (session) => Effect.succeed([{ job, session, person }]),
       onFailure: (reason) => skip(job, reason)
     }))
 

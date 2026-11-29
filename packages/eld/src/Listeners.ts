@@ -115,7 +115,7 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
     return made
   })
 
-  const zone = Settings.zoneOf(settings)
+  const person = Settings.personOf(settings)
 
   const chatWith = (thread: Thread.Name) =>
     Environment.Run.cases.Chat.make({
@@ -126,12 +126,12 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
 
   const answer = (thread: Thread.Name, text: Thread.Text) =>
     Option.match(Command.parse(text), {
-      onNone: () => pi.turn(listener.session, session, chatWith(thread), zone, text),
+      onNone: () => pi.turn(listener.session, session, chatWith(thread), person, text),
       onSome: Command.Command.match({
         New: () => pi.fresh(listener.session, thread).pipe(Effect.as(Command.started)),
-        Status: () => pi.status(listener.session, session, chatWith(thread), zone).pipe(Effect.map(Command.describe)),
+        Status: () => pi.status(listener.session, session, chatWith(thread), person).pipe(Effect.map(Command.describe)),
         Compact: () =>
-          pi.compact(listener.session, session, chatWith(thread), zone).pipe(
+          pi.compact(listener.session, session, chatWith(thread), person).pipe(
             Effect.tap(() => ThreadFiles.markCompacted(listener.session, thread).pipe(Effect.provide(files))),
             Effect.map(Command.compacted)
           )
@@ -173,7 +173,7 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
           const lock = yield* lockFor(thread)
 
           const outcome = yield* lock.withPermits(1)(
-            pi.compact(listener.session, session, chatWith(thread), zone).pipe(
+            pi.compact(listener.session, session, chatWith(thread), person).pipe(
               Effect.tap(() => ThreadFiles.markCompacted(listener.session, thread))
             )
           )

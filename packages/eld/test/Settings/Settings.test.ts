@@ -11,6 +11,17 @@ const job = (session?: string): Job.Job =>
   Result.getOrThrow(Job.fromFile("job.md", session === undefined ? { every: 5 } : { every: 5, session }, "Go."))
 
 describe("Settings", () => {
+  it("reads the person's name from eld.json, beside the zone, and leaves both unset when absent", () => {
+    const decode = Schema.decodeUnknownSync(Settings.Settings)
+
+    expect(Settings.personOf(decode({ zone: "Asia/Tokyo", person: { name: "Rosa Alvarez" } }))).toEqual({
+      name: "Rosa Alvarez",
+      zone: "Asia/Tokyo"
+    })
+    expect(Settings.personOf(decode({}))).toEqual({ name: undefined, zone: undefined })
+    expect(() => decode({ person: { name: "" } })).toThrow()
+  })
+
   it("gives a job its session's extensions and skills", () => {
     expect(Result.getOrThrow(Settings.sessionFor(settings, job("inbox")))).toEqual({
       extensions: ["extensions/memory.ts"],
