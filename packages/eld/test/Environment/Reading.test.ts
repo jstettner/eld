@@ -20,4 +20,23 @@ describe("Reading.skillThroughShell", () => {
   ])("allows other commands: %s", (command) => {
     expect(Reading.skillThroughShell(command)).toEqual(Option.none())
   })
+
+  describe("Reading.missedSkill", () => {
+    const skills: ReadonlyArray<Reading.Known> = [{
+      name: Reading.SkillName.make("google"),
+      file: Reading.SkillFile.make("/opt/eld/packages/google/skills/google/SKILL.md")
+    }]
+
+    it("points a failed read of a skill's file at where that skill is", () => {
+      const hint = Reading.missedSkill("/Users/someone/.eld/skills/google/SKILL.md", skills)
+
+      expect(Option.getOrElse(hint, () => "")).toContain("/opt/eld/packages/google/skills/google/SKILL.md")
+    })
+
+    it("says nothing for the right path, a skill the session doesn't have, or a file that isn't a skill", () => {
+      expect(Reading.missedSkill("/opt/eld/packages/google/skills/google/SKILL.md", skills)).toEqual(Option.none())
+      expect(Reading.missedSkill("/Users/someone/.eld/skills/weather/SKILL.md", skills)).toEqual(Option.none())
+      expect(Reading.missedSkill("/Users/someone/.eld/skills/google/README.md", skills)).toEqual(Option.none())
+    })
+  })
 })

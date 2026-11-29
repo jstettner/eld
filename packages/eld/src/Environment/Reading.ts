@@ -14,3 +14,31 @@ export const skillThroughShell = (command: string): Option.Option<Refusal> =>
       )
     )
     : Option.none()
+
+export const SkillName = Schema.NonEmptyString.pipe(Schema.brand("ReadingSkillName"))
+
+export type SkillName = typeof SkillName.Type
+
+export const SkillFile = Schema.NonEmptyString.pipe(Schema.brand("ReadingSkillFile"))
+
+export type SkillFile = typeof SkillFile.Type
+
+export const Hint = Schema.NonEmptyString.pipe(Schema.brand("ReadingHint"))
+
+export type Hint = typeof Hint.Type
+
+export interface Known {
+  readonly name: SkillName
+  readonly file: SkillFile
+}
+
+export const missedSkill = (path: string, skills: ReadonlyArray<Known>): Option.Option<Hint> => {
+  const parts = path.split("/")
+
+  if (parts.at(-1) !== "SKILL.md") return Option.none()
+
+  return Option.map(
+    Option.fromNullishOr(skills.find((skill) => skill.name === parts.at(-2) && skill.file !== path)),
+    (skill) => Hint.make(`The ${skill.name} skill is at ${skill.file}: read that path.`)
+  )
+}

@@ -1,7 +1,8 @@
 # What eld tells you every turn
 
-eld adds two sections to your system prompt. `eld-clock`, updated each turn, has the date, time and time zone
-(`eld.json`'s `zone`, or the machine's). `eld`, the same all session, has:
+eld adds three sections to your system prompt. `eld-clock`, updated each turn, has the date, time and time zone
+(`eld.json`'s `zone`, or the machine's). `eld-calendar` lists the coming week's dates with their weekdays, so you
+look a weekday up rather than work it out; it changes once a day. `eld`, the same all session, has:
 
 - who you work for, from `eld.json`'s `person.name`, and that "the person" and "the user" in your instructions mean
   them; without a name, the terminal and chats are told to ask for it and record it there;

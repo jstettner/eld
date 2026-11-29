@@ -37,11 +37,24 @@ const situation = (run: Run): ReadonlyArray<string> =>
     ]
   })
 
+const COMING_DAYS = 8
+
 export const clock = (now: DateTime.Zoned): Section =>
   Section.make(
     `It's ${DateTime.format(now, { dateStyle: "full", timeStyle: "short", locale: "en-US" })} (${
       DateTime.zoneToString(now.zone)
     }).`
+  )
+
+export const calendar = (now: DateTime.Zoned): Section =>
+  Section.make(
+    `Coming days: ${
+      Array.from({ length: COMING_DAYS }, (_, index) => DateTime.add(now, { days: index + 1 })).map((day) =>
+        `${DateTime.format(day, { weekday: "short", locale: "en-US" })} ${
+          DateTime.format(day, { year: "numeric", month: "2-digit", day: "2-digit", locale: "en-CA" })
+        }`
+      ).join("; ")
+    }.`
   )
 
 const inlined = (index: Skill.Index) => [

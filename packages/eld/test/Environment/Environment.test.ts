@@ -56,7 +56,7 @@ const sectionFrom = (person: Settings.Person) =>
     const sections: Record<string, string> = {}
 
     yield* Effect.promise(async () => {
-      for (const handler of handlers) await handler({ systemPromptOptions: { sections } })
+      for (const handler of handlers) await handler({ systemPromptOptions: { sections, skills: [] } })
     })
 
     return sections
@@ -69,6 +69,24 @@ describe("Environment", () => {
     expect(section).toContain("November 26, 2026")
     expect(section).toContain("8:41 AM")
     expect(section).toContain("America/New_York")
+  })
+
+  it("lists the coming days with their weekdays, across the end of the month", () => {
+    const section = Environment.calendar(now)
+
+    expect(section).toContain("Fri 2026-11-27")
+    expect(section).toContain("Tue 2026-12-01")
+    expect(section).toContain("Wed 2026-12-02")
+    expect(section).not.toContain("Thu 2026-11-26")
+  })
+
+  it("keeps the coming days the same all day, so they're sent again only when the date changes", () => {
+    const evening = DateTime.makeZonedUnsafe("2026-11-27T04:30:00Z", { timeZone: "America/New_York" })
+    const tomorrow = DateTime.makeZonedUnsafe("2026-11-27T05:30:00Z", { timeZone: "America/New_York" })
+
+    expect(Environment.calendar(evening)).toBe(Environment.calendar(now))
+    expect(Environment.calendar(tomorrow)).not.toBe(Environment.calendar(now))
+    expect(Environment.clock(evening)).not.toBe(Environment.clock(now))
   })
 
   it("names the job, and says no one is watching it", () => {
@@ -114,7 +132,10 @@ describe("Environment", () => {
 
   it.effect("tells the time in the person's zone from eld.json", () =>
     Effect.gen(function*() {
-      expect((yield* sectionFrom({ zone: Trigger.Zone.make("Asia/Tokyo") }))["eld-clock"]).toContain("Asia/Tokyo")
+      const sections = yield* sectionFrom({ zone: Trigger.Zone.make("Asia/Tokyo") })
+
+      expect(sections["eld-clock"]).toContain("Asia/Tokyo")
+      expect(sections["eld-calendar"]).toMatch(/^Coming days: \w{3} \d{4}-\d{2}-\d{2};/)
     }))
 
   it.effect("keeps the time out of the eld section, so the section stays the same from turn to turn", () =>

@@ -11,11 +11,17 @@ import * as Repeats from "./Repeats.ts"
 
 const SECTION = "eld"
 
+const decodePath = Schema.decodeUnknownOption(
+  Schema.Struct({ path: Schema.String.pipe(Schema.brand("ReadPath")) })
+)
+
 const decodeCommand = Schema.decodeUnknownOption(
   Schema.Struct({ command: Schema.String.pipe(Schema.brand("ShellCommand")) })
 )
 
 const CLOCK = "eld-clock"
+
+const CALENDAR = "eld-calendar"
 
 const personal = (zone: Option.Option<Trigger.Zone>) =>
   Option.match(Option.flatMap(zone, DateTime.zoneMakeNamed), {
@@ -23,10 +29,8 @@ const personal = (zone: Option.Option<Trigger.Zone>) =>
     onSome: Effect.succeed
   })
 
-const clock = (zone: Option.Option<Trigger.Zone>) =>
-  Effect.all([DateTime.now, personal(zone)]).pipe(
-    Effect.map(([now, named]) => Environment.clock(DateTime.setZone(now, named)))
-  )
+const local = (zone: Option.Option<Trigger.Zone>) =>
+  Effect.all([DateTime.now, personal(zone)]).pipe(Effect.map(([now, named]) => DateTime.setZone(now, named)))
 
 export const extension = (
   run: Environment.Run,
@@ -41,9 +45,20 @@ export const extension = (
     const zone = Option.fromNullishOr(person.zone)
     const section = Environment.describe(run, home, index, Option.fromNullishOr(person.name))
 
+    let skills: ReadonlyArray<Reading.Known> = []
+
     pi.on("before_agent_start", (event) => {
+      skills = event.systemPromptOptions.skills.flatMap((skill) =>
+        skill.name === "" || skill.filePath === ""
+          ? []
+          : [{ name: Reading.SkillName.make(skill.name), file: Reading.SkillFile.make(skill.filePath) }]
+      )
+
       event.systemPromptOptions.sections[SECTION] = section
-      event.systemPromptOptions.sections[CLOCK] = runtime.runSync(clock(zone))
+      const now = runtime.runSync(local(zone))
+
+      event.systemPromptOptions.sections[CALENDAR] = Environment.calendar(now)
+      event.systemPromptOptions.sections[CLOCK] = Environment.clock(now)
     })
 
     let history: ReadonlyArray<Repeats.Call> = []
@@ -75,18 +90,28 @@ export const extension = (
     pi.on("tool_result", (event) => {
       const key = pending.get(event.toolCallId)
 
-      if (key === undefined) return
-
       pending.delete(event.toolCallId)
-      history = [
-        ...history,
-        {
-          key,
-          result: Repeats.digestOf(
-            event.content.map((part) => (part.type === "text" ? part.text : "")).join("\n")
-          )
-        }
-      ]
+
+      if (key !== undefined) {
+        history = [
+          ...history,
+          {
+            key,
+            result: Repeats.digestOf(
+              event.content.map((part) => (part.type === "text" ? part.text : "")).join("\n")
+            )
+          }
+        ]
+      }
+
+      const hint = event.toolName === "read" && event.isError
+        ? Option.flatMap(decodePath(event.input), ({ path }) => Reading.missedSkill(path, skills))
+        : Option.none()
+
+      return Option.match(hint, {
+        onNone: () => undefined,
+        onSome: (text) => ({ content: [...event.content, { type: "text" as const, text }] })
+      })
     })
   }
 })
