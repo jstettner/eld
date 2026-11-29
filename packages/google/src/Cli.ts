@@ -1,4 +1,4 @@
-import { Console, Effect, Option, Schema, Stdio, Stream } from "effect"
+import { Console, DateTime, Effect, Option, Schema, Stdio, Stream } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
 import * as Calendar from "./Calendar.ts"
 import * as Client from "./Client.ts"
@@ -199,6 +199,9 @@ const moment = (value: string) =>
     ? Effect.succeed(Calendar.at(value))
     : refuse(`${value} needs a time zone offset (2026-11-27T09:00:00-05:00), or is a date (2026-11-27)`)
 
+const optionalMoments = (value: Option.Option<string>) =>
+  Option.match(value, { onNone: () => Effect.succeedNone, onSome: (each) => Effect.asSome(moment(each)) })
+
 const optionalMoment = (value: Option.Option<string>) =>
   Option.match(value, { onNone: () => Effect.undefined, onSome: moment })
 
@@ -206,23 +209,26 @@ const events = Command.make(
   "list",
   {
     calendar: calendarFlag,
-    from: Flag.String("from").pipe(Flag.optional, Flag.withDescription("Start, with an offset; default now")),
-    to: Flag.String("to").pipe(Flag.optional, Flag.withDescription("End, with an offset; default a week after --from"))
+    from: Flag.String("from").pipe(
+      Flag.optional,
+      Flag.withDescription("Start, with an offset, or a date for its midnight here; default now")
+    ),
+    to: Flag.String("to").pipe(
+      Flag.optional,
+      Flag.withDescription("End, with an offset, or a date for its midnight here; default a week after --from")
+    )
   },
   Effect.fn(function*({ calendar, from, to }) {
     const client = yield* Client.make
+    const zone = yield* DateTime.CurrentTimeZone
+    const now = yield* DateTime.now
 
-    const start = yield* Option.match(from, {
-      onNone: () => Effect.succeed(Calendar.at(new Date().toISOString())),
-      onSome: moment
-    })
+    const { start, end } = yield* Option.match(
+      Calendar.range(yield* optionalMoments(from), yield* optionalMoments(to), now, zone),
+      { onNone: () => refuse("--from or --to isn't a date"), onSome: Effect.succeed }
+    )
 
-    const end = yield* Option.match(to, {
-      onNone: () => Effect.succeed(Calendar.at(new Date(Date.parse(start) + 7 * 86_400_000).toISOString())),
-      onSome: moment
-    })
-
-    yield* out((yield* client.events(calendar, start, end)).map(Calendar.summary))
+    yield* out((yield* client.events(calendar, start, end)).map((each) => Calendar.summary(each, zone)))
   })
 ).pipe(Command.withDescription("Events in a range, every page of them, soonest first"))
 
@@ -231,8 +237,9 @@ const event = Command.make(
   { id: eventId, calendar: calendarFlag },
   Effect.fn(function*({ id, calendar }) {
     const client = yield* Client.make
+    const zone = yield* DateTime.CurrentTimeZone
 
-    yield* out(Calendar.summary(yield* client.event(calendar, id)))
+    yield* out(Calendar.summary(yield* client.event(calendar, id), zone))
   })
 ).pipe(Command.withDescription("One event"))
 
@@ -279,8 +286,10 @@ const create = Command.make(
     }
 
     const client = yield* Client.make
+    const zone = yield* DateTime.CurrentTimeZone
+    const created = yield* client.create(flags.calendar, changes, flags.updates)
 
-    yield* out({ action: "created", ...Calendar.summary(yield* client.create(flags.calendar, changes, flags.updates)) })
+    yield* out({ action: "created", ...Calendar.summary(created, zone) })
   })
 ).pipe(Command.withDescription("Create an event; Google emails attendees unless --updates says otherwise"))
 
@@ -297,7 +306,7 @@ const update = Command.make(
       flags.updates
     )
 
-    yield* out({ action: "updated", ...Calendar.summary(changed) })
+    yield* out({ action: "updated", ...Calendar.summary(changed, yield* DateTime.CurrentTimeZone) })
   })
 ).pipe(Command.withDescription("Change only the fields given; --attendees replaces the whole list"))
 
@@ -331,7 +340,7 @@ const rsvp = Command.make(
 
     const changed = yield* client.update(calendar, id, { attendees }, updates)
 
-    yield* out({ action: answer, ...Calendar.summary(changed) })
+    yield* out({ action: answer, ...Calendar.summary(changed, yield* DateTime.CurrentTimeZone) })
   })
 ).pipe(Command.withDescription("Answer an invitation as the given calendar"))
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Option } from "effect"
+import { DateTime, Option } from "effect"
 import * as Calendar from "../src/Calendar.ts"
 import * as Wire from "../src/Wire.ts"
 
@@ -48,5 +48,69 @@ describe("Calendar.answered", () => {
     expect(Calendar.answered(event([{ email: Wire.Attendee.fields.email.make("jack@x.com") }]), "accepted")).toEqual(
       Option.none()
     )
+  })
+})
+
+const newYork = DateTime.zoneMakeNamedUnsafe("America/New_York")
+
+const now = DateTime.makeUnsafe("2026-11-29T17:00:00Z")
+
+const range = (from: Option.Option<string>, to: Option.Option<string>) =>
+  Calendar.range(Option.map(from, Calendar.at), Option.map(to, Calendar.at), now, newYork)
+
+describe("Calendar.range", () => {
+  it("reads dates as their midnight in the zone, on either side of daylight saving", () => {
+    expect(range(Option.some("2026-11-30"), Option.some("2026-12-01"))).toEqual(
+      Option.some({ start: "2026-11-30T00:00:00.000-05:00", end: "2026-12-01T00:00:00.000-05:00" })
+    )
+    expect(range(Option.some("2026-07-04"), Option.some("2026-07-05T09:00:00+01:00"))).toEqual(
+      Option.some({ start: "2026-07-04T00:00:00.000-04:00", end: "2026-07-05T09:00:00+01:00" })
+    )
+  })
+
+  it("runs from now for a week when given nothing", () => {
+    expect(range(Option.none(), Option.none())).toEqual(
+      Option.some({ start: "2026-11-29T17:00:00.000Z", end: "2026-12-06T17:00:00.000Z" })
+    )
+  })
+
+  it("ends a week after a given start", () => {
+    expect(range(Option.some("2026-11-30"), Option.none())).toEqual(
+      Option.some({ start: "2026-11-30T00:00:00.000-05:00", end: "2026-12-07T05:00:00.000Z" })
+    )
+  })
+
+  it("has no range when a date doesn't exist", () => {
+    expect(range(Option.some("2026-11-30"), Option.some("2026-13-45"))).toEqual(Option.none())
+  })
+})
+
+const when = (start: Wire.When, end: Wire.When) =>
+  Calendar.summary({ id: Wire.EventId.make("e"), start, end }, newYork).when
+
+const at = (value: string): Wire.When => ({ dateTime: Wire.Instant.make(value) })
+
+const on = (value: string): Wire.When => ({ date: Wire.Day.make(value) })
+
+describe("Calendar.summary", () => {
+  it("says a timed event's weekday and times in the zone, whatever offset Google sent", () => {
+    expect(when(at("2026-12-06T16:00:00-08:00"), at("2026-12-06T16:45:00-08:00"))).toBe(
+      "Sun, Dec 6, 7:00 PM to 7:45 PM"
+    )
+  })
+
+  it("names both days when an event runs past midnight", () => {
+    expect(when(at("2026-12-04T22:00:00-05:00"), at("2026-12-05T02:00:00-05:00"))).toBe(
+      "Fri, Dec 4, 10:00 PM to Sat, Dec 5, 2:00 AM"
+    )
+  })
+
+  it("says an all-day event's days, without the day after Google ends it on", () => {
+    expect(when(on("2026-12-06"), on("2026-12-07"))).toBe("Sun, Dec 6, all day")
+    expect(when(on("2026-12-04"), on("2026-12-07"))).toBe("Fri, Dec 4 to Sun, Dec 6, all day")
+  })
+
+  it("says nothing when the event has no times", () => {
+    expect(Calendar.summary({ id: Wire.EventId.make("e") }, newYork).when).toBe("")
   })
 })

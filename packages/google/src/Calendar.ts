@@ -1,4 +1,4 @@
-import { Option, Schema } from "effect"
+import { DateTime, Option, Schema } from "effect"
 import * as Wire from "./Wire.ts"
 
 const Text = Schema.String.pipe(Schema.brand("EventText"))
@@ -11,10 +11,13 @@ const Email = Schema.String.pipe(Schema.brand("AttendeeEmail"))
 
 const Response = Schema.String.pipe(Schema.brand("AttendeeResponse"))
 
+const Label = Schema.String.pipe(Schema.brand("EventLabel"))
+
 export const Summary = Schema.Struct({
   id: Wire.EventId,
   status: Text,
   summary: Text,
+  when: Label,
   start: Moment,
   end: Moment,
   location: Text,
@@ -32,22 +35,94 @@ const moment = (when: Option.Option<Wire.When>): Moment =>
     Option.getOrElse(Option.flatMap(when, (each) => Option.fromNullishOr(each.dateTime ?? each.date)), () => "")
   )
 
-export const summary = (event: Wire.Event): Summary => ({
-  id: event.id,
-  status: Text.make(event.status ?? ""),
-  summary: Text.make(event.summary ?? ""),
-  start: moment(Option.fromNullishOr(event.start)),
-  end: moment(Option.fromNullishOr(event.end)),
-  location: Text.make(event.location ?? ""),
-  description: Text.make(event.description ?? ""),
-  organizer: Email.make(event.organizer?.email ?? ""),
-  attendees: (event.attendees ?? []).map((attendee) => ({
-    email: Email.make(attendee.email ?? ""),
-    response: Response.make(attendee.responseStatus ?? "")
-  })),
-  busy: Summary.fields.busy.make(event.transparency !== "transparent"),
-  link: Text.make(event.htmlLink ?? "")
-})
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+const utc = DateTime.zoneMakeOffset(0)
+
+const wall = (value: string, zone: DateTime.TimeZone) =>
+  DateTime.makeZoned(value, { timeZone: zone, adjustForTimeZone: true })
+
+const instant = (value: Moment, zone: DateTime.TimeZone) =>
+  DAY.test(value) ? wall(`${value}T00:00:00`, utc) : DateTime.makeZoned(value, { timeZone: zone })
+
+const dayOf = (value: DateTime.Zoned) =>
+  DateTime.format(value, { weekday: "short", month: "short", day: "numeric", locale: "en-US" })
+
+const timeOf = (value: DateTime.Zoned) =>
+  DateTime.format(value, { hour: "numeric", minute: "2-digit", locale: "en-US" })
+
+const spoken = (start: DateTime.Zoned, end: DateTime.Zoned, allDay: boolean): string => {
+  if (allDay) {
+    const last = DateTime.subtract(end, { days: 1 })
+
+    return dayOf(last) === dayOf(start) ? `${dayOf(start)}, all day` : `${dayOf(start)} to ${dayOf(last)}, all day`
+  }
+
+  return dayOf(end) === dayOf(start)
+    ? `${dayOf(start)}, ${timeOf(start)} to ${timeOf(end)}`
+    : `${dayOf(start)}, ${timeOf(start)} to ${dayOf(end)}, ${timeOf(end)}`
+}
+
+const label = (start: Moment, end: Moment, zone: DateTime.TimeZone) =>
+  Label.make(
+    Option.getOrElse(
+      Option.zipWith(instant(start, zone), instant(end, zone), (from, to) => spoken(from, to, DAY.test(start))),
+      () => ""
+    )
+  )
+
+const bound = (value: Moment, zone: DateTime.TimeZone): Option.Option<Moment> =>
+  DAY.test(value)
+    ? Option.map(wall(`${value}T00:00:00`, zone), (midnight) => Moment.make(DateTime.formatIsoOffset(midnight)))
+    : Option.some(value)
+
+const Range = Schema.Struct({ start: Moment, end: Moment }).annotate({ identifier: "EventRange" })
+
+type Range = typeof Range.Type
+
+const later = (start: Moment) =>
+  Option.map(DateTime.make(start), (from) => Moment.make(DateTime.formatIso(DateTime.add(from, { days: 7 }))))
+
+export const range = (
+  from: Option.Option<Moment>,
+  to: Option.Option<Moment>,
+  now: DateTime.Utc,
+  zone: DateTime.TimeZone
+): Option.Option<Range> =>
+  Option.flatMap(
+    Option.match(from, {
+      onNone: () => Option.some(Moment.make(DateTime.formatIso(now))),
+      onSome: (each) => bound(each, zone)
+    }),
+    (start) =>
+      Option.map(
+        Option.match(to, { onNone: () => later(start), onSome: (each) => bound(each, zone) }),
+        (end) => Range.make({ start, end })
+      )
+  )
+
+export const summary = (event: Wire.Event, zone: DateTime.TimeZone): Summary => {
+  const start = moment(Option.fromNullishOr(event.start))
+  const end = moment(Option.fromNullishOr(event.end))
+
+  return {
+    id: event.id,
+    status: Text.make(event.status ?? ""),
+    summary: Text.make(event.summary ?? ""),
+    when: label(start, end, zone),
+    start,
+    end,
+    location: Text.make(event.location ?? ""),
+    description: Text.make(event.description ?? ""),
+    organizer: Email.make(event.organizer?.email ?? ""),
+    attendees: (event.attendees ?? []).map((attendee) => ({
+      email: Email.make(attendee.email ?? ""),
+      response: Response.make(attendee.responseStatus ?? "")
+    })),
+    busy: Summary.fields.busy.make(event.transparency !== "transparent"),
+    link: Text.make(event.htmlLink ?? "")
+  }
+}
 
 export const Changes = Schema.Struct({
   summary: Schema.optional(Text),
@@ -68,8 +143,6 @@ export const at = (value: string) => Moment.make(value)
 export const email = (value: string) => Email.make(value)
 
 export const busy = (value: boolean) => Summary.fields.busy.make(value)
-
-const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 const when = (value: Moment): Wire.When =>
   DAY.test(value) ? { date: Wire.Day.make(value) } : { dateTime: Wire.Instant.make(value) }
