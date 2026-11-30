@@ -243,7 +243,7 @@ const events = Command.make(
 
     const lists = yield* Effect.forEach(
       ids,
-      (id) => Effect.map(client.events(id, start, end), (events) => ({ calendar: id, events }))
+      (id) => Effect.map(client.events(id, start, end), (found) => ({ calendar: id, events: found }))
     )
 
     yield* out(Calendar.merged(lists, zone))
