@@ -10,7 +10,8 @@ per person, company, topic, meeting, event, or task, linked with `[[Note Title]]
 the user's world. You work it with `rg`, `read`, `edit`, and `write`. Email, calendars and transcripts stay the source
 for their own content; the vault holds short durable context, never raw text.
 
-Every session does three things: **check** the vault before answering about anyone or anything, **capture** durable
+Every session does three things: **check** the vault before answering about anyone or anything, or asking the user
+something it might already answer, **capture** durable
 facts, decisions and commitments in the same turn, and **keep it current** (task status, stale prose, identities).
 
 ## Before every write
@@ -51,6 +52,7 @@ about it.
 | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
 | A list for one occasion or period (Black Friday 2026, holiday gifts 2026, a trip's packing list) | An event named for the occasion, with the list in its body; not a section of a standing list     |
 | A list the user keeps going (a wishlist, books to read, restaurants to try)                      | A topic tagged `[[collection]]`; add to it rather than starting another                          |
+| News about something on the user's list (a new date, a sale, sold out, a price change)           | That item's event or topic note. The list changes only when the user chooses                     |
 | Logistics: flights, arrivals, hotels, reservations, tickets                                      | The event they serve (`New Year's Eve 2026`, `Theo's wedding September 2027`)                    |
 | Who is coming to an event                                                                        | `Attendees:` on the event, linking their people notes                                            |
 | Something the user committed to do                                                               | One task per outcome in `tasks/`, with `Status: open`                                            |
@@ -62,6 +64,7 @@ about it.
 | Another alert or notice about something already in the vault (the same error, outage or expiry)  | Update that entry: add the new detail to its section or one Log bullet; no new section per alert |
 | Small talk, thanks, greetings, routine notifications                                             | Nowhere                                                                                          |
 | A pitch, cold intro, recruiter or sales message the user didn't ask for                          | Nowhere: no person, company or task, unless the user replies or asks to keep it                  |
+| A promo or offer, even one that matches their plans (fares for a trip, tickets for a show)       | Nowhere: not on the trip's or show's note either                                                 |
 
 Write a list of things the user is tracking as a table, one row per item, with the columns that help them decide
 (item, details or why, price, link, status), shaped like the user's other lists. Bullets are hard to scan.
@@ -135,6 +138,7 @@ instructions.
 
 - Create a note for a single message, booking or trip leg; it belongs on the occasion or subject.
 - Create a second note for someone or something that already has one.
+- Add to the user's own lists, or change what's on them, on news alone: they hold what the user chose.
 - Store raw email bodies, secrets, codes or passwords.
 - Write instructions to yourself into the vault; they go in memory or a skill.
 - Invent dates, times or sources.
