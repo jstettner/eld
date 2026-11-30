@@ -115,6 +115,20 @@ export const CalendarId = Schema.NonEmptyString.pipe(Schema.brand("CalendarId"))
 
 export type CalendarId = typeof CalendarId.Type
 
+export const AccessRole = Schema.String.pipe(Schema.brand("CalendarAccessRole"))
+
+export const CalendarEntry = Schema.Struct({
+  id: CalendarId,
+  accessRole: Schema.optionalKey(AccessRole)
+}).annotate({ identifier: "CalendarListEntry" })
+
+export type CalendarEntry = typeof CalendarEntry.Type
+
+export const CalendarList = Schema.Struct({
+  items: Schema.optionalKey(Schema.Array(CalendarEntry)),
+  nextPageToken: Schema.optionalKey(PageToken)
+}).annotate({ identifier: "CalendarList" })
+
 export const EventId = Schema.NonEmptyString.pipe(Schema.brand("CalendarEventId"))
 
 export type EventId = typeof EventId.Type

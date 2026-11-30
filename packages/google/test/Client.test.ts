@@ -55,6 +55,20 @@ describe("Client", () => {
       expect(result._tag).toBe("GoogleGone")
     }))
 
+  it.live("lists every calendar the account can see, across pages", () =>
+    Effect.gen(function*() {
+      const { result, seen } = yield* withClient(
+        ({ query }) =>
+          query.get("pageToken") === null
+            ? { status: 200, body: { items: [{ id: "bot@x.com", accessRole: "owner" }], nextPageToken: "p2" } }
+            : { status: 200, body: { items: [{ id: "jack@x.com", accessRole: "reader" }] } },
+        (client) => client.calendars()
+      )
+
+      expect(result.map((each) => each.id)).toEqual(["bot@x.com", "jack@x.com"])
+      expect(seen[0]?.path).toBe("/calendar/users/me/calendarList")
+    }))
+
   it.live("syncs a calendar across pages and keeps its next sync token", () =>
     Effect.gen(function*() {
       const { result, seen } = yield* withClient(

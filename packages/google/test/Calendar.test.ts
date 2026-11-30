@@ -53,6 +53,10 @@ describe("Calendar.answered", () => {
 
 const newYork = DateTime.zoneMakeNamedUnsafe("America/New_York")
 
+const personal = Wire.CalendarId.make("jack@x.com")
+
+const work = Wire.CalendarId.make("jack@work.com")
+
 const now = DateTime.makeUnsafe("2026-11-29T17:00:00Z")
 
 const range = (from: Option.Option<string>, to: Option.Option<string>) =>
@@ -95,7 +99,7 @@ describe("Calendar.range", () => {
 })
 
 const when = (start: Wire.When, end: Wire.When) =>
-  Calendar.summary({ id: Wire.EventId.make("e"), start, end }, newYork).when
+  Calendar.summary({ id: Wire.EventId.make("e"), start, end }, personal, newYork).when
 
 const at = (value: string): Wire.When => ({ dateTime: Wire.Instant.make(value) })
 
@@ -120,6 +124,36 @@ describe("Calendar.summary", () => {
   })
 
   it("says nothing when the event has no times", () => {
-    expect(Calendar.summary({ id: Wire.EventId.make("e") }, newYork).when).toBe("")
+    expect(Calendar.summary({ id: Wire.EventId.make("e") }, personal, newYork).when).toBe("")
+  })
+})
+
+describe("Calendar.merged", () => {
+  it("lists every calendar's events in time order, each saying its calendar", () => {
+    const event = (id: string, start: Wire.When): Wire.Event => ({ id: Wire.EventId.make(id), start, end: start })
+
+    const listed = Calendar.merged([
+      { calendar: personal, events: [event("show", at("2026-12-05T18:30:00-05:00"))] },
+      {
+        calendar: work,
+        events: [event("standup", at("2026-12-04T09:45:00-05:00")), event("offsite", on("2026-12-05"))]
+      }
+    ], newYork)
+
+    expect(listed.map((each) => [each.id, each.calendar])).toEqual([
+      ["standup", work],
+      ["offsite", work],
+      ["show", personal]
+    ])
+  })
+})
+
+describe("Calendar.readable", () => {
+  it("keeps the calendars whose events it can read, not those it sees only as busy", () => {
+    expect(Calendar.readable([
+      { id: personal, accessRole: Wire.AccessRole.make("reader") },
+      { id: work, accessRole: Wire.AccessRole.make("freeBusyReader") },
+      { id: Wire.CalendarId.make("bot@x.com"), accessRole: Wire.AccessRole.make("owner") }
+    ])).toEqual([personal, "bot@x.com"])
   })
 })

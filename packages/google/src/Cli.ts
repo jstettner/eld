@@ -184,6 +184,14 @@ const calendarFlag = Flag.String("calendar").pipe(
   Flag.withDescription("Which calendar: primary for the account's own, or another calendar's address")
 )
 
+const listCalendarFlag = Flag.String("calendar").pipe(
+  Flag.withSchema(Wire.CalendarId),
+  Flag.optional,
+  Flag.withDescription(
+    "Only this calendar: primary for the account's own, or another's address; default every calendar it can read"
+  )
+)
+
 const updatesFlag = Flag.Literals("updates", ["all", "externalOnly", "none"]).pipe(
   Flag.withDefault("all"),
   Flag.withDescription("Who Google emails about the change")
@@ -208,7 +216,7 @@ const optionalMoment = (value: Option.Option<string>) =>
 const events = Command.make(
   "list",
   {
-    calendar: calendarFlag,
+    calendar: listCalendarFlag,
     from: Flag.String("from").pipe(
       Flag.optional,
       Flag.withDescription("Start, with an offset, or a date for its midnight here; default now")
@@ -228,7 +236,17 @@ const events = Command.make(
       { onNone: () => refuse("--from or --to isn't a date"), onSome: Effect.succeed }
     )
 
-    yield* out((yield* client.events(calendar, start, end)).map((each) => Calendar.summary(each, zone)))
+    const ids = yield* Option.match(calendar, {
+      onNone: () => Effect.map(client.calendars(), Calendar.readable),
+      onSome: (id) => Effect.succeed([id])
+    })
+
+    const lists = yield* Effect.forEach(
+      ids,
+      (id) => Effect.map(client.events(id, start, end), (events) => ({ calendar: id, events }))
+    )
+
+    yield* out(Calendar.merged(lists, zone))
   })
 ).pipe(Command.withDescription("Events in a range, every page of them, soonest first"))
 
@@ -239,7 +257,7 @@ const event = Command.make(
     const client = yield* Client.make
     const zone = yield* DateTime.CurrentTimeZone
 
-    yield* out(Calendar.summary(yield* client.event(calendar, id), zone))
+    yield* out(Calendar.summary(yield* client.event(calendar, id), calendar, zone))
   })
 ).pipe(Command.withDescription("One event"))
 
@@ -289,7 +307,7 @@ const create = Command.make(
     const zone = yield* DateTime.CurrentTimeZone
     const created = yield* client.create(flags.calendar, changes, flags.updates)
 
-    yield* out({ action: "created", ...Calendar.summary(created, zone) })
+    yield* out({ action: "created", ...Calendar.summary(created, flags.calendar, zone) })
   })
 ).pipe(Command.withDescription("Create an event; Google emails attendees unless --updates says otherwise"))
 
@@ -306,7 +324,7 @@ const update = Command.make(
       flags.updates
     )
 
-    yield* out({ action: "updated", ...Calendar.summary(changed, yield* DateTime.CurrentTimeZone) })
+    yield* out({ action: "updated", ...Calendar.summary(changed, flags.calendar, yield* DateTime.CurrentTimeZone) })
   })
 ).pipe(Command.withDescription("Change only the fields given; --attendees replaces the whole list"))
 
@@ -340,7 +358,7 @@ const rsvp = Command.make(
 
     const changed = yield* client.update(calendar, id, { attendees }, updates)
 
-    yield* out({ action: answer, ...Calendar.summary(changed, yield* DateTime.CurrentTimeZone) })
+    yield* out({ action: answer, ...Calendar.summary(changed, calendar, yield* DateTime.CurrentTimeZone) })
   })
 ).pipe(Command.withDescription("Answer an invitation as the given calendar"))
 

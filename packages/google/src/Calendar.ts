@@ -15,6 +15,7 @@ const Label = Schema.String.pipe(Schema.brand("EventLabel"))
 
 export const Summary = Schema.Struct({
   id: Wire.EventId,
+  calendar: Wire.CalendarId,
   status: Text,
   summary: Text,
   when: Label,
@@ -110,12 +111,13 @@ export const range = (
       )
   )
 
-export const summary = (event: Wire.Event, zone: DateTime.TimeZone): Summary => {
+export const summary = (event: Wire.Event, calendar: Wire.CalendarId, zone: DateTime.TimeZone): Summary => {
   const start = moment(Option.fromNullishOr(event.start))
   const end = moment(Option.fromNullishOr(event.end))
 
   return {
     id: event.id,
+    calendar,
     status: Text.make(event.status ?? ""),
     summary: Text.make(event.summary ?? ""),
     when: label(start, end, zone),
@@ -176,3 +178,19 @@ export const answered = (
     Option.filter(Option.fromNullishOr(event.attendees), (all) => all.some((each) => each.self === true)),
     (all) => all.map((each) => each.self === true ? { ...each, responseStatus: Wire.Response.make(response) } : each)
   )
+
+const READABLE = new Set(["reader", "writer", "owner"])
+
+export const readable = (entries: ReadonlyArray<Wire.CalendarEntry>): ReadonlyArray<Wire.CalendarId> =>
+  entries.flatMap((entry) => READABLE.has(entry.accessRole ?? "") ? [entry.id] : [])
+
+const startOf = (each: Summary) =>
+  Option.getOrElse(Option.map(instant(each.start, utc), DateTime.toEpochMillis), () => Number.POSITIVE_INFINITY)
+
+export const merged = (
+  calendars: ReadonlyArray<{ readonly calendar: Wire.CalendarId; readonly events: ReadonlyArray<Wire.Event> }>,
+  zone: DateTime.TimeZone
+): ReadonlyArray<Summary> =>
+  calendars
+    .flatMap(({ calendar, events }) => events.map((event) => summary(event, calendar, zone)))
+    .toSorted((a, b) => startOf(a) - startOf(b))

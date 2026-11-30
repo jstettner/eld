@@ -14,6 +14,7 @@ const calls = {
   label: "change a message's labels",
   profile: "read the Gmail profile",
   history: "read Gmail's history",
+  calendars: "list calendars",
   events: "list calendar events",
   event: "read a calendar event",
   create: "create a calendar event",
@@ -31,6 +32,7 @@ const Call = Schema.Literals([
   "label",
   "profile",
   "history",
+  "calendars",
   "events",
   "event",
   "create",
@@ -198,6 +200,25 @@ export const make = Effect.gen(function*() {
     return { records, latest }
   })
 
+  const calendars = Effect.fn("Client.calendars")(function*() {
+    const all: Array<Wire.CalendarEntry> = []
+    let token = Option.none<Wire.PageToken>()
+
+    do {
+      const answer = yield* reading.execute(
+        paged(HttpClientRequest.get(`${endpoints.calendar}/users/me/calendarList`), token)
+      ).pipe(
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(Wire.CalendarList)),
+        Effect.mapError(failed("calendars"))
+      )
+
+      all.push(...(answer.items ?? []))
+      token = Option.fromNullishOr(answer.nextPageToken)
+    } while (Option.isSome(token))
+
+    return all
+  })
+
   const events = Effect.fn("Client.events")(function*(id: Wire.CalendarId, from: Calendar.Moment, to: Calendar.Moment) {
     const all: Array<Wire.Event> = []
     let token = Option.none<Wire.PageToken>()
@@ -297,7 +318,23 @@ export const make = Effect.gen(function*() {
     return { events: all, next }
   })
 
-  return { message, search, thread, send, labels, label, profile, history, events, event, create, update, remove, sync }
+  return {
+    message,
+    search,
+    thread,
+    send,
+    labels,
+    label,
+    profile,
+    history,
+    calendars,
+    events,
+    event,
+    create,
+    update,
+    remove,
+    sync
+  }
 })
 
 export type Client = Effect.Success<typeof make>
