@@ -28,8 +28,9 @@ facts, decisions and commitments in the same turn, and **keep it current** (task
    person, company and event you mention with `[[...]]`, from the note you're writing only: don't edit the linked
    note to point back, since backlinks already connect them. Tags are the one thing you add to other notes (see
    below).
-   Prefer the `write` and `edit` tools. A shell command that writes a note works too, and eld checks whatever it
-   changed: keep a change that worked rather than undoing it to redo it another way.
+   Use the `write` and `edit` tools to change notes, even when updating several notes at once (make parallel `edit`
+   calls rather than writing a Python or shell script). If a shell command already wrote a valid note, keep it rather
+   than undoing it to redo it another way.
 6. **Read it back**, and check that every `[[link]]` you added points at a note that exists.
 
 ## Naming
