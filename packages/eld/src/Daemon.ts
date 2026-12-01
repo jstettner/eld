@@ -1,4 +1,4 @@
-import { Array, Clock, Duration, Effect, FiberMap, Result, Schedule, type Scope, Semaphore } from "effect"
+import { Array, Clock, Duration, Effect, FiberMap, Latch, Result, Schedule, type Scope, Semaphore } from "effect"
 import * as Backup from "./Backup/Backup.ts"
 import * as Decision from "./Decision/Decision.ts"
 import * as DecisionFiles from "./Decision/DecisionFiles.ts"
@@ -212,6 +212,16 @@ export const tick = Effect.fn("Daemon.tick")(function*({ running, writing }: Run
 })
 
 export const start = Effect.gen(function*() {
+  const shutdown = yield* Latch.make(false)
+
+  yield* Relay.serve(Effect.logInfo("eld restarting").pipe(Effect.andThen(shutdown.open))).pipe(
+    Effect.catchReason(
+      "RelayError",
+      "NotServed",
+      (reason) => Effect.logError("relay didn't start").pipe(Effect.annotateLogs({ reason: reason.message }))
+    )
+  )
+
   const each = yield* runs
 
   yield* Effect.logInfo("eld started")
@@ -220,10 +230,6 @@ export const start = Effect.gen(function*() {
     Effect.catch((error) =>
       Effect.logError("couldn't prune old decisions").pipe(Effect.annotateLogs({ reason: error.message }))
     )
-  )
-
-  yield* Relay.serve().pipe(
-    Effect.catch((error) => Effect.logError("relay didn't start").pipe(Effect.annotateLogs({ reason: error.message })))
   )
 
   yield* SettingsFile.read().pipe(
@@ -235,7 +241,8 @@ export const start = Effect.gen(function*() {
 
   yield* tick(each).pipe(
     Effect.catch((error) => Effect.logError("tick failed").pipe(Effect.annotateLogs({ reason: error.message }))),
-    Effect.repeat(Schedule.spaced("30 seconds"))
+    Effect.repeat(Schedule.spaced("30 seconds")),
+    Effect.raceFirst(shutdown.await)
   )
 }).pipe(Effect.scoped)
 

@@ -34,6 +34,41 @@ const start = Command.make("start", {}, () => Daemon.start).pipe(
   Command.withDescription("Run due jobs until stopped")
 )
 
+const status = Command.make(
+  "status",
+  {},
+  Effect.fn(function*() {
+    const running = yield* Relay.status().pipe(Effect.option)
+
+    yield* Option.match(running, {
+      onNone: () => Console.log("eld is not running."),
+      onSome: ({ pid, startedAt }) =>
+        Console.log(`eld is running (pid ${pid}, since ${new Date(startedAt).toISOString()}).`)
+    })
+  })
+).pipe(Command.withDescription("Show whether eld's daemon is running"))
+
+class NotRespawned extends Schema.TaggedError<NotRespawned>()("NotRespawned", {
+  pid: Relay.ProcessId
+}) {
+  override get message(): string {
+    return `stopped eld (pid ${this.pid}), but nothing restarted it within 15 seconds; run \`eld install\` from the account's macOS login session if it isn't installed as a service`
+  }
+}
+
+const restart = Command.make(
+  "restart",
+  {},
+  Effect.fn(function*() {
+    const outcome = yield* Relay.restart("15 seconds")
+
+    yield* Relay.RestartOutcome.match(outcome, {
+      Restarted: ({ previous, current }) => Console.log(`Restarted eld (pid ${previous.pid} -> ${current.pid}).`),
+      Stopped: ({ previous }) => new NotRespawned({ pid: previous.pid })
+    })
+  })
+).pipe(Command.withDescription("Restart eld's running daemon so it picks up new code or config"))
+
 const run = Command.make(
   "run",
   { name: Argument.String("job").pipe(Argument.withSchema(Job.Name), Argument.withDescription("The job's name")) },
@@ -327,6 +362,8 @@ export const eld = Command.make("eld", {}, () => Interactive.open()).pipe(
   Command.withDescription("Opens your main session; its subcommands keep pi agents running unattended"),
   Command.withSubcommands([
     start,
+    status,
+    restart,
     run,
     jobs,
     check,

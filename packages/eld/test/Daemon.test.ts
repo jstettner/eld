@@ -1,6 +1,7 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Clock, Effect, FiberMap, FileSystem, Latch, Path, Ref } from "effect"
+import { Clock, Effect, Fiber, FiberMap, FileSystem, Latch, Layer, Path, Ref } from "effect"
+import { FetchHttpClient } from "effect/http"
 import { TestClock } from "effect/testing"
 import { Thread, Time, Trigger } from "eld"
 import * as Daemon from "eld/Daemon"
@@ -10,6 +11,7 @@ import * as Environment from "eld/Environment/Environment"
 import { Home } from "eld/Home"
 import { Directory, File } from "eld/Paths"
 import { Pi } from "eld/Pi"
+import * as Relay from "eld/Relay"
 import * as Kind from "eld/Signal/Kind"
 import * as Signal from "eld/Signal/Signal"
 import * as SignalFiles from "eld/Signal/SignalFiles"
@@ -341,4 +343,32 @@ describe("Daemon.tick", () => {
       expect(error.message).toContain(home.settings)
       expect(error.message).toContain("sesions")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+})
+
+describe("Daemon.start", () => {
+  const liveServices = Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer)
+
+  it.live("refuses to start a second daemon when one is already answering on the socket, and stops cleanly on restart", () =>
+    Effect.gen(function*() {
+      const home = yield* homeWith({})
+      const { pi } = yield* recordingPi(yield* Latch.make(true))
+
+      const provide = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(Effect.provideService(Home, home), Effect.provideService(Pi, pi))
+
+      const running = yield* Effect.forkChild(provide(Daemon.start))
+
+      yield* Effect.retry(Relay.status().pipe(Effect.provideService(Home, home)), { times: 20 })
+
+      const duplicate = yield* provide(Daemon.start).pipe(Effect.flip)
+
+      expect(duplicate._tag).toBe("RelayError")
+      expect(duplicate.reason._tag).toBe("AlreadyRunning")
+
+      const outcome = yield* Relay.restart("300 millis").pipe(Effect.provideService(Home, home))
+
+      yield* Fiber.await(running)
+
+      expect(outcome._tag).toBe("Stopped")
+    }).pipe(Effect.scoped, Effect.provide(liveServices)))
 })

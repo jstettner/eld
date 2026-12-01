@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, FileSystem, Layer, Option, Path } from "effect"
+import { Effect, Fiber, FileSystem, Latch, Layer, Option, Path } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { Extension, Job, Settings, Thread, Time } from "eld"
 import * as Decision from "eld/Decision/Decision"
@@ -55,7 +55,7 @@ describe("Relay", () => {
       const home = yield* homeIn(withListener)
       const text = Thread.Text.make("Your 3pm moved to 4.")
 
-      yield* Relay.serve().pipe(Effect.provideService(Home, home))
+      yield* Relay.serve(Effect.void).pipe(Effect.provideService(Home, home))
       yield* Relay.send(Option.some(recipient), text, []).pipe(Effect.provideService(Home, home))
 
       expect(seen).toEqual(["sent Your 3pm moved to 4. to +15551234567"])
@@ -73,7 +73,7 @@ describe("Relay", () => {
 
       const home = yield* homeIn(withListener)
 
-      yield* Relay.serve().pipe(Effect.provideService(Home, home))
+      yield* Relay.serve(Effect.void).pipe(Effect.provideService(Home, home))
       yield* Relay.send(Option.none(), Thread.Text.make("hi"), []).pipe(Effect.provideService(Home, home))
 
       expect(seen).toEqual(["sent hi to home"])
@@ -96,7 +96,7 @@ describe("Relay", () => {
     Effect.gen(function*() {
       const home = yield* homeIn({ sessions: {} })
 
-      yield* Relay.serve().pipe(Effect.provideService(Home, home))
+      yield* Relay.serve(Effect.void).pipe(Effect.provideService(Home, home))
 
       const error = yield* Relay.send(Option.none(), Thread.Text.make("hi"), []).pipe(
         Effect.provideService(Home, home),
@@ -114,7 +114,7 @@ describe("Relay", () => {
       const home = yield* homeIn(withListener)
 
       yield* fs.writeFileString(home.socket, "")
-      yield* Relay.serve().pipe(Effect.provideService(Home, home))
+      yield* Relay.serve(Effect.void).pipe(Effect.provideService(Home, home))
       yield* Relay.send(Option.none(), Thread.Text.make("hi"), []).pipe(Effect.provideService(Home, home))
 
       expect(seen).toEqual(["sent hi to home"])
@@ -129,7 +129,7 @@ describe("Relay", () => {
       const send = (text: string) => Relay.send(Option.none(), Thread.Text.make(text), [subject])
 
       const outcome = yield* Effect.gen(function*() {
-        yield* Relay.serve()
+        yield* Relay.serve(Effect.void)
         yield* send("first")
 
         const refused = yield* Effect.flip(send("again"))
@@ -153,5 +153,100 @@ describe("Relay", () => {
         [subject, "Told"],
         [subject, "Told"]
       ])
+    }).pipe(Effect.scoped, Effect.provide(services)))
+
+  it.live("reports the serving process's pid and start time, and refuses a second daemon without stomping the socket", () =>
+    Effect.gen(function*() {
+      seen.length = 0
+
+      const home = yield* homeIn(withListener)
+
+      const missing = yield* Relay.status().pipe(Effect.provideService(Home, home), Effect.flip)
+
+      expect(missing._tag).toBe("RelayError")
+
+      yield* Relay.serve(Effect.void).pipe(Effect.provideService(Home, home))
+
+      const running = yield* Relay.status().pipe(Effect.provideService(Home, home))
+
+      expect(running.pid).toBe(process.pid)
+      expect(running.startedAt).toBeGreaterThan(0)
+
+      const conflict = yield* Relay.serve(Effect.void).pipe(Effect.provideService(Home, home), Effect.flip)
+
+      expect(conflict._tag).toBe("RelayError")
+      expect(conflict.reason._tag).toBe("AlreadyRunning")
+      expect(conflict.message).toContain("eld restart")
+
+      yield* Relay.send(Option.none(), Thread.Text.make("still alive"), []).pipe(Effect.provideService(Home, home))
+
+      expect(seen).toEqual(["sent still alive to home"])
+    }).pipe(Effect.scoped, Effect.provide(services)))
+
+  it.live("restarts through the socket and waits until a fresh instance answers", () =>
+    Effect.gen(function*() {
+      const home = yield* homeIn(withListener)
+      const firstReady = yield* Latch.make(false)
+      const stopFirst = yield* Latch.make(false)
+      const firstStopped = yield* Latch.make(false)
+
+      const first = yield* Effect.forkChild(
+        Effect.gen(function*() {
+          yield* Relay.serve(stopFirst.open)
+          yield* firstReady.open
+          yield* stopFirst.await
+        }).pipe(
+          Effect.scoped,
+          Effect.ensuring(firstStopped.open),
+          Effect.provideService(Home, home)
+        )
+      )
+
+      yield* firstReady.await
+
+      const respawner = yield* Effect.forkChild(
+        Effect.gen(function*() {
+          yield* firstStopped.await
+          yield* Effect.sleep("5 millis")
+          yield* Relay.serve(Effect.void)
+
+          return yield* Effect.never
+        }).pipe(Effect.scoped, Effect.provideService(Home, home))
+      )
+
+      const outcome = yield* Relay.restart("5 seconds").pipe(Effect.provideService(Home, home))
+
+      yield* Fiber.await(first)
+      yield* Fiber.interrupt(respawner)
+
+      expect(Relay.RestartOutcome.guards.Restarted(outcome)).toBe(true)
+
+      if (Relay.RestartOutcome.guards.Restarted(outcome)) {
+        expect(outcome.current.startedAt).toBeGreaterThan(outcome.previous.startedAt)
+      }
+    }).pipe(Effect.scoped, Effect.provide(services)))
+
+  it.live("reports Stopped when the daemon exits on restart and nothing respawns it", () =>
+    Effect.gen(function*() {
+      const home = yield* homeIn(withListener)
+      const ready = yield* Latch.make(false)
+      const stop = yield* Latch.make(false)
+
+      const daemon = yield* Effect.forkChild(
+        Effect.gen(function*() {
+          yield* Relay.serve(stop.open)
+          yield* ready.open
+          yield* stop.await
+        }).pipe(Effect.scoped, Effect.provideService(Home, home))
+      )
+
+      yield* ready.await
+
+      const outcome = yield* Relay.restart("300 millis").pipe(Effect.provideService(Home, home))
+
+      yield* Fiber.await(daemon)
+
+      expect(outcome._tag).toBe("Stopped")
+      expect(outcome.previous.pid).toBe(process.pid)
     }).pipe(Effect.scoped, Effect.provide(services)))
 })

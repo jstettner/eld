@@ -7,5 +7,5 @@ cd "$checkout"
 bun install --frozen-lockfile --production --ignore-scripts
 git log --oneline -1
 if [ -n "$account" ]; then
-  sudo -n -u "$account" launchctl kickstart -k "gui/$(id -u "$account")/eld"
+  sudo -n -iu "$account" node "$checkout/packages/eld/src/bin.ts" restart
 fi

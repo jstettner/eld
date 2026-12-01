@@ -47,13 +47,17 @@ pasting secrets. Tell them the exact steps instead of trying.
 | `eld inspect [session]`                     | Shows what comes from eld's runtime and packages vs. the person's local config (overall or per session). |
 | `eld run <job>`                             | Runs a job now, whatever its schedule.                                                                   |
 | `eld send [--to <who>] <text>`              | Sends a message through the first listener, with no model involved.                                      |
-| `eld start`                                 | Runs the service in the foreground (launchd normally does this).                                         |
-| `eld install` / `eld uninstall`             | Installs or removes the launchd service in this account.                                                 |
+| `eld start`                                 | Runs the service in the foreground (launchd normally does this; never run it in the background).         |
+| `eld status`                                | Shows whether eld's daemon is running, with its PID and start time.                                      |
+| `eld restart`                               | Restarts the running daemon through `eld.sock` so launchd respawns it with new code or config.           |
+| `eld install` / `eld uninstall`             | Installs or removes the launchd service (run from the account's own macOS login session).                |
 | `eld export` / `eld import`                 | Writes a backup of this eld to stdout, or restores one from stdin. See [backup](references/backup.md).   |
 | `eld backup run` / `eld backup status`      | Backs up now, or shows the last backup and the next. See [backup](references/backup.md).                 |
 | `eld secret set <name>` / `list` / `remove` | Saves secrets outside `eld.json`; the person sets them. See [secrets](references/secrets.md).            |
 
-Restart the service, so it rereads which sessions listeners use: `launchctl kickstart -k gui/$(id -u)/eld`.
+Restart the service, so it rereads which sessions listeners use: `eld restart`. Never fall back to running `eld start`
+in the background; if the service isn't running, the person installs it with `eld install` from the account's macOS
+login session.
 
 ## Where things go
 
