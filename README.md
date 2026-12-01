@@ -1,19 +1,24 @@
-```text
-                                      ██        ██
-  ████████████████████        ████    ██    ██████
-                            ██    ██  ██  ██    ██
-  ████████    ████████      ████████  ██  ██    ██
-                            ██        ██  ██    ██
-  ████████████████████        ██████  ██    ██████
+<div align="center">
 
-  your sovereign personal agent without a paywall.
-```
+<pre>
+                                     ██        ██
+████████████████████      ▄██████▄   ██   ▄██████
+                         ██▀    ▀██  ██  ██▀   ██
+████████    ████████     ██████████  ██  ██    ██
+                         ██▄         ██  ██▄   ██
+████████████████████      ▀██████▀   ██   ▀██████</pre>
+
+<p><em>a sovereign personal agent on your metal</em></p>
+<p><em>plays nice with local models</em></p>
+<p><em>enjoys long walks on the beach</em></p>
+
+</div>
 
 **eld** is to personal agents what [pi](https://github.com/earendil-works/pi-coding-agent) is to coding agents: a small core that does very little on its own, extended by packages.
 
-The eld runtime spawns pi sessions wake on a schedule, on signals from the outside world, or when someone texts you.
+The eld runtime spawns pi sessions that wake on a schedule, on signals from the outside world, or when someone texts you.
 
-State is plain files in `~/.eld`. Every session loads _only_ what `eld.json` lists. Logs never record message content. Secrets stay out of your config and out of your backups.
+State is plain files in `~/.eld`. Every session loads _only_ what `eld.json` lists—model, thinking level, tools, skills, and extensions—keeping prompts lean enough for small local models alongside frontier ones. Logs never record message content. Secrets stay out of your config and out of your backups.
 
 <p align="center">
   <img src="docs/terminal.png" alt="eld interactive terminal" width="840" />
@@ -113,7 +118,7 @@ eld backup run | status         push a snapshot to your backup remote, or check 
 eld export | import             stream a redacted tar backup to stdout / restore from stdin
 ```
 
-## Operational hygiene
+## Hygiene
 
 - **Secrets.** Passwords and OAuth tokens live in `~/.eld/secrets.json` (`0600`) and are referenced in `eld.json` as `{ "secret": "name" }`. The agent is told never to read `secrets.json`, and backups never include it.
 - **Logs.** `~/.eld/eld.log` records lifecycle events (jobs started/finished, texts received, errors), never prompts, replies, or tool output. Transcripts stay in pi's session files.
