@@ -1,5 +1,6 @@
-import { Effect, Path, Schema, Stream } from "effect"
+import { Effect, FileSystem, Path, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
+import * as FileError from "eld/FileError"
 import { Home } from "eld/Home"
 import { Directory } from "eld/Paths"
 
@@ -60,4 +61,29 @@ export const vaultOf = Effect.gen(function*() {
   const home = yield* Home
 
   return Directory.make(path.join(home.cwd, "ontology"))
+})
+
+const CommitMessage = Schema.NonEmptyString.pipe(Schema.brand("VaultCommitMessage"))
+
+export const message = (text: string) => CommitMessage.make(text)
+
+export const isRepo = Effect.fn("Vault.isRepo")(function*(vault: Directory) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+
+  return yield* fs.exists(path.join(vault, ".git")).pipe(Effect.mapError(FileError.unreadable(vault)))
+})
+
+export const checkpoint = Effect.fn("Vault.checkpoint")(function*(vault: Directory, text: typeof CommitMessage.Type) {
+  yield* git(vault, ["add", "-A"])
+
+  const dirty = (yield* git(vault, ["status", "--porcelain"])) !== ""
+
+  if (dirty) yield* git(vault, ["commit", "-q", "-m", text])
+})
+
+export const beforeRun = Effect.fn("Vault.beforeRun")(function*() {
+  const vault = yield* vaultOf
+
+  if (yield* isRepo(vault)) yield* checkpoint(vault, message("vault: live tree before a run"))
 })

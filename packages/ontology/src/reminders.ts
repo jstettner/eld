@@ -6,7 +6,7 @@ import { Home } from "eld/Home"
 import * as NoteStamps from "./NoteStamps.ts"
 import * as ReminderFiles from "./ReminderFiles.ts"
 import * as Upkeep from "./Upkeep.ts"
-import { vaultOf } from "./Vault.ts"
+import * as Vault from "./Vault.ts"
 
 const services = Home.layer.pipe(Layer.provideMerge(NodeServices.layer))
 
@@ -14,9 +14,16 @@ export default function(pi: ExtensionAPI) {
   const runtime = Extension.runtime(pi, services)
   let started = Option.none<NoteStamps.Before>()
 
-  Upkeep.watch(pi, vaultOf.pipe(Effect.provide(services), Effect.orDie))
+  Upkeep.watch(pi, Vault.vaultOf.pipe(Effect.provide(services), Effect.orDie))
 
   pi.on("agent_start", async () => {
+    await runtime.runPromise(
+      Vault.beforeRun().pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("the vault wasn't checkpointed").pipe(Effect.annotateLogs({ reason: error.message }))
+        )
+      )
+    )
     started = await runtime.runPromise(NoteStamps.before().pipe(Effect.option))
   })
 

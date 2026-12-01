@@ -3,7 +3,7 @@ import * as FileError from "eld/FileError"
 import { Home } from "eld/Home"
 import { Directory, File } from "eld/Paths"
 import * as Overview from "./Overview.ts"
-import { Commit, git, NotAVault, VaultError, vaultOf } from "./Vault.ts"
+import { checkpoint, Commit, git, isRepo, message, NotAVault, VaultError, vaultOf } from "./Vault.ts"
 
 const RunId = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}-\d{6}$/)).pipe(Schema.brand("DreamRunId"))
 
@@ -43,15 +43,9 @@ export const start = Effect.fn("Dream.start")(function*() {
   const vault = yield* vaultOf
   const id = yield* runId
 
-  const isRepo = yield* fs.exists(path.join(vault, ".git")).pipe(Effect.mapError(FileError.unreadable(vault)))
+  if (!(yield* isRepo(vault))) return yield* new VaultError({ reason: new NotAVault({ vault }) })
 
-  if (!isRepo) return yield* new VaultError({ reason: new NotAVault({ vault }) })
-
-  yield* git(vault, ["add", "-A"])
-
-  const dirty = (yield* git(vault, ["status", "--porcelain"])) !== ""
-
-  if (dirty) yield* git(vault, ["commit", "-q", "-m", `vault: live tree before dream ${id}`])
+  yield* checkpoint(vault, message(`vault: live tree before dream ${id}`))
 
   const baseline = Commit.make(yield* git(vault, ["rev-parse", "HEAD"]))
   const directory = Directory.make(path.join(home.root, "dream", id))
