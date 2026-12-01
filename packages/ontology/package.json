@@ -1,6 +1,7 @@
 {
   "name": "@eld/ontology",
   "version": "0.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "type": "module",
   "description": "An eld extension: skills for keeping a vault of plain Markdown notes as the agent's context and task store, and a nightly dream that consolidates it.",

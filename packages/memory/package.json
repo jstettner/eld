@@ -1,6 +1,7 @@
 {
   "name": "@eld/memory",
   "version": "0.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "type": "module",
   "description": "An eld extension: a small memory of who the user is and what the agent has learned, in every session's prompt.",

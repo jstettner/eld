@@ -1,6 +1,7 @@
 {
   "name": "@eld/bluebubbles",
   "version": "0.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "type": "module",
   "description": "An eld extension: iMessage through BlueBubbles Server. eld answers texts and can send them.",

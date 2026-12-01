@@ -152,3 +152,7 @@ bun run test:affected  # only what your working tree touches
 ```
 
 Nothing personal lives in this repo. Keep it that way.
+
+## License
+
+[Apache-2.0](LICENSE)
