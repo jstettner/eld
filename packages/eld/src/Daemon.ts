@@ -87,10 +87,22 @@ const closeUnrecorded = Effect.fn("Daemon.closeUnrecorded")(function*(
     )
   ))
 
+const record = (writing: Semaphore.Semaphore, job: Job.Job, finished: State.Outcome) =>
+  writing.withPermits(1)(
+    StateFile.read().pipe(Effect.flatMap((state) => StateFile.write(State.settle(state, [finished]))))
+  ).pipe(
+    Effect.catch((error) =>
+      Effect.logError("couldn't record a finished run").pipe(
+        Effect.annotateLogs({ job: job.name, reason: error.message })
+      )
+    )
+  )
+
 const settled = Effect.fn("Daemon.settled")(function*(
   writing: Semaphore.Semaphore,
   each: Runnable,
-  taken: ReadonlyArray<Signal.Signal>
+  taken: ReadonlyArray<Signal.Signal>,
+  given: ReadonlyArray<Signal.Signal>
 ) {
   const since = yield* now
 
@@ -102,18 +114,16 @@ const settled = Effect.fn("Daemon.settled")(function*(
     )
   )
 
-  yield* writing.withPermits(1)(
-    StateFile.read().pipe(Effect.flatMap((state) => StateFile.write(State.settle(state, [finished]))))
-  ).pipe(
-    Effect.catch((error) =>
-      Effect.logError("couldn't record a finished run").pipe(
-        Effect.annotateLogs({ job: each.job.name, reason: error.message })
-      )
-    )
-  )
+  yield* record(writing, each.job, finished)
 
-  if (State.Outcome.guards.Succeeded(finished)) yield* closeUnrecorded(each.job, taken, since)
+  if (State.Outcome.guards.Succeeded(finished)) yield* closeUnrecorded(each.job, given, since)
 })
+
+const alreadyDecided = (writing: Semaphore.Semaphore, job: Job.Job, taken: ReadonlyArray<Signal.Signal>) =>
+  Effect.logInfo("signals already decided").pipe(
+    Effect.annotateLogs({ job: job.name, count: taken.length }),
+    Effect.andThen(record(writing, job, State.Outcome.cases.Succeeded.make({ job: job.name, taken })))
+  )
 
 const logDropped = (dropped: ReadonlyArray<Signal.Signal>) =>
   dropped.length === 0 ? Effect.void : Effect.logInfo("signals no job wanted").pipe(
@@ -202,10 +212,16 @@ export const tick = Effect.fn("Daemon.tick")(function*({ running, writing }: Run
     (each) => {
       const taken = State.waiting(delivery.state, each.job)
 
-      return Effect.flatMap(
-        woken(settings, each, taken),
-        (prompted) => FiberMap.run(running, Job.sessionKey(each.job), settled(writing, prompted, taken))
-      )
+      return Effect.flatMap(DecisionFiles.all(), (entries) => {
+        const given = Decision.undecided(taken, entries)
+
+        return taken.length > 0 && given.length === 0
+          ? alreadyDecided(writing, each.job, taken)
+          : Effect.flatMap(
+            woken(settings, each, given),
+            (prompted) => FiberMap.run(running, Job.sessionKey(each.job), settled(writing, prompted, taken, given))
+          )
+      })
     }
   )
   yield* backUpIfDue(running, at)

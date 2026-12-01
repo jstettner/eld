@@ -52,6 +52,14 @@ export const held = (entries: ReadonlyArray<Entry>): ReadonlyArray<Decided> =>
     Option.toArray(Option.filter(latest(entries, subject), (decided) => Disposition.guards.Held(decided.disposition)))
   )
 
+export const undecided = (
+  taken: ReadonlyArray<Signal.Signal>,
+  entries: ReadonlyArray<Entry>
+): ReadonlyArray<Signal.Signal> =>
+  taken.filter((signal) =>
+    signal.subject === undefined || !decisions(entries, signal.subject).some((decided) => decided.at >= signal.at)
+  )
+
 export const unrecorded = (
   taken: ReadonlyArray<Signal.Signal>,
   entries: ReadonlyArray<Entry>,

@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Clock, Effect, Fiber, FiberMap, FileSystem, Latch, Layer, Path, Ref } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { TestClock } from "effect/testing"
-import { Thread, Time, Trigger } from "eld"
+import { Job, Thread, Time, Trigger } from "eld"
 import * as Daemon from "eld/Daemon"
 import * as Decision from "eld/Decision/Decision"
 import * as DecisionFiles from "eld/Decision/DecisionFiles"
@@ -79,6 +79,19 @@ const recordingPi = Effect.fn(function*(gate: Latch.Latch) {
 
 const tickWith = (home: Home["Service"], pi: Pi["Service"], runs: Daemon.Runs) =>
   Daemon.tick(runs).pipe(Effect.provideService(Home, home), Effect.provideService(Pi, pi))
+
+const held = (home: Home["Service"], subject: Signal.Subject) =>
+  Effect.gen(function*() {
+    yield* TestClock.adjust("1 second")
+    yield* DecisionFiles.append([
+      Decision.Entry.cases.Decided.make({
+        subject,
+        at: Time.EpochMillis.make(yield* Clock.currentTimeMillis),
+        disposition: Decision.Disposition.cases.Held.make({}),
+        by: Environment.Run.cases.Job.make({ job: Job.Name.make("triage") })
+      })
+    ]).pipe(Effect.provideService(Home, home), Effect.provide(NodeServices.layer), Effect.orDie)
+  })
 
 describe("Daemon.tick", () => {
   it.effect("runs a job once its interval has passed since it was first seen", () =>
@@ -174,6 +187,60 @@ describe("Daemon.tick", () => {
       ]])
       expect(entries.filter(Decision.Entry.guards.Decided).map((entry) => entry.disposition._tag)).toEqual(["Silent"])
       expect((yield* Ref.get(prompts))[0]).toContain("about vault:tasks/a.md (no decision yet)")
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("doesn't wake a job for a signal whose subject was decided after it arrived, and leaves that decision", () =>
+    Effect.gen(function*() {
+      const home = yield* homeWith({ "tidy.md": "---\non: [tasks/due]\n---\nTidy.\n" })
+      const { started, pi } = yield* recordingPi(yield* Latch.make(true))
+      const runs = yield* Daemon.runs
+      const subject = Signal.Subject.make("vault:tasks/a.md")
+
+      yield* tickWith(home, pi, runs)
+      yield* SignalFiles.emit({ kind: Kind.Kind.make("tasks/due"), at: Time.EpochMillis.make(0), subject }).pipe(
+        Effect.provideService(Home, home)
+      )
+      yield* held(home, subject)
+      yield* tickWith(home, pi, runs)
+      yield* FiberMap.awaitEmpty(runs.running)
+      yield* tickWith(home, pi, runs)
+      yield* FiberMap.awaitEmpty(runs.running)
+
+      const entries = yield* DecisionFiles.all().pipe(Effect.provideService(Home, home))
+
+      expect(yield* Ref.get(started)).toEqual([])
+      expect(entries.filter(Decision.Entry.guards.Decided).map((entry) => entry.disposition._tag)).toEqual(["Held"])
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("gives a run only the subjects still undecided, and says nothing only for those", () =>
+    Effect.gen(function*() {
+      const home = yield* homeWith({ "tidy.md": "---\non: [tasks/due]\n---\nTidy.\n" })
+      const { prompts, pi } = yield* recordingPi(yield* Latch.make(true))
+      const runs = yield* Daemon.runs
+      const decided = Signal.Subject.make("vault:tasks/a.md")
+      const open = Signal.Subject.make("vault:tasks/b.md")
+
+      yield* tickWith(home, pi, runs)
+      yield* Effect.forEach(
+        [decided, open],
+        (subject) =>
+          SignalFiles.emit({ kind: Kind.Kind.make("tasks/due"), at: Time.EpochMillis.make(0), subject }).pipe(
+            Effect.provideService(Home, home)
+          )
+      )
+      yield* held(home, decided)
+      yield* tickWith(home, pi, runs)
+      yield* FiberMap.awaitEmpty(runs.running)
+
+      const entries = yield* DecisionFiles.all().pipe(Effect.provideService(Home, home))
+
+      const last = (subject: Signal.Subject) =>
+        entries.filter(Decision.Entry.guards.Decided).filter((entry) => entry.subject === subject).at(-1)?.disposition
+          ._tag
+
+      expect((yield* Ref.get(prompts))[0]).toContain("about vault:tasks/b.md")
+      expect((yield* Ref.get(prompts))[0]).not.toContain("vault:tasks/a.md")
+      expect([last(decided), last(open)]).toEqual(["Held", "Silent"])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
   it.effect("leaves a subject the run decided about as it decided", () =>
