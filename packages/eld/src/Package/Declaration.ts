@@ -12,7 +12,13 @@ const Backup = Schema.Struct({ name: Name, path: Within }).annotate({ identifier
 
 const SignalDeclaration = Schema.Struct({ guide: Within }).annotate({ identifier: "SignalDeclaration" })
 
-const PackageName = Schema.String.pipe(Schema.brand("PackageName"))
+const PackageName = Schema.NonEmptyString.pipe(Schema.brand("PackageName"))
+
+export const Package = Schema.Struct({ name: PackageName, directory: Directory }).annotate({
+  identifier: "DeclarationPackage"
+})
+
+export type Package = typeof Package.Type
 
 const PackageFile = Schema.Struct({
   name: Schema.optional(PackageName),
@@ -73,6 +79,32 @@ const declaredIn = Effect.fn("Declaration.declaredIn")(function*(file: string) {
     Option.map(
       Option.flatMap(Option.fromNullishOr(each.name), shortName),
       (name): Declared => ({ name, directory: Directory.make(path.dirname(file)), file: each })
+    ))
+})
+
+const startDirectory = Effect.fn("Declaration.startDirectory")(function*(target: string) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const resolved = path.resolve(target)
+  const info = yield* fs.stat(resolved).pipe(Effect.option)
+
+  return Option.exists(info, (each) => each.type === "Directory") ? resolved : path.dirname(resolved)
+})
+
+export const owner = Effect.fn("Declaration.owner")(function*(target: string) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const file = yield* packageFileOf(yield* startDirectory(target))
+
+  if (Option.isNone(file)) return Option.none<Package>()
+
+  const text = yield* fs.readFileString(file.value).pipe(Effect.option)
+  const parsed = Option.flatMap(text, decodePackage)
+
+  return Option.flatMap(parsed, (each) =>
+    Option.map(
+      Option.fromNullishOr(each.name),
+      (name): Package => ({ name, directory: Directory.make(path.dirname(file.value)) })
     ))
 })
 

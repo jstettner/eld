@@ -11,6 +11,8 @@ import * as Daemon from "./Daemon.ts"
 import * as Extension from "./Extension.ts"
 import * as FileError from "./FileError.ts"
 import { Home } from "./Home.ts"
+import * as Inspect from "./Inspect/Inspect.ts"
+import * as InspectFiles from "./Inspect/InspectFiles.ts"
 import * as Interactive from "./Interactive.ts"
 import * as Job from "./Job/Job.ts"
 import * as JobFiles from "./Job/JobFiles.ts"
@@ -127,6 +129,25 @@ const check = Command.make(
     yield* Console.log("eld.json and every job file check out.")
   })
 ).pipe(Command.withDescription("Check eld.json and the job files the way the service reads them"))
+
+const inspect = Command.make(
+  "inspect",
+  {
+    session: Argument.String("session").pipe(
+      Argument.withSchema(Job.SessionName),
+      Argument.withDescription("A session from eld.json (or `main`) to inspect in detail"),
+      Argument.optional
+    )
+  },
+  Effect.fn(function*({ session }) {
+    const output = yield* Option.match(session, {
+      onNone: () => Effect.map(InspectFiles.overview(agentDir()), Inspect.formatOverview),
+      onSome: (name) => Effect.map(InspectFiles.session(name, agentDir()), Inspect.formatSession)
+    })
+
+    yield* Console.log(output)
+  })
+).pipe(Command.withDescription("Show what comes from eld's runtime vs. your local config"))
 
 const install = Command.make(
   "install",
@@ -309,6 +330,7 @@ export const eld = Command.make("eld", {}, () => Interactive.open()).pipe(
     run,
     jobs,
     check,
+    inspect,
     install,
     uninstall,
     send,

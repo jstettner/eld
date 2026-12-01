@@ -1,0 +1,155 @@
+import { Effect, FileSystem, Option, Path, Record, Result } from "effect"
+import { Home } from "../Home.ts"
+import * as Job from "../Job/Job.ts"
+import * as JobFiles from "../Job/JobFiles.ts"
+import * as Declaration from "../Package/Declaration.ts"
+import { type Directory, File } from "../Paths.ts"
+import * as Settings from "../Settings/Settings.ts"
+import * as SettingsFile from "../Settings/SettingsFile.ts"
+import * as CalibrationFiles from "../Signal/CalibrationFiles.ts"
+import * as Skill from "../Skill.ts"
+import * as Inspect from "./Inspect.ts"
+
+const localFile = Effect.fn("InspectFiles.localFile")(function*(file: File) {
+  const fs = yield* FileSystem.FileSystem
+  const present = yield* fs.exists(file).pipe(Effect.orElseSucceed(() => false))
+
+  return { file, present: Inspect.Present.make(present) }
+})
+
+const classifyPath = Effect.fn("InspectFiles.classifyPath")(function*(raw: string) {
+  const path = yield* Path.Path
+  const home = yield* Home
+  const resolved = Inspect.Location.make(path.resolve(home.root, raw))
+
+  const owner = Inspect.within(home.root, resolved)
+    ? Option.none<Declaration.Package>()
+    : yield* Declaration.owner(resolved)
+
+  return Inspect.classify(home.root, resolved, owner)
+})
+
+const loadedJobs = Effect.fn("InspectFiles.loadedJobs")(function*() {
+  const results = yield* JobFiles.readAll()
+
+  return results.flatMap((result) => Result.isSuccess(result) ? [result.success] : [])
+})
+
+const sessionSummaries = (settings: Settings.Settings): ReadonlyArray<Inspect.SessionSummary> => {
+  const configured = Record.toEntries(settings.sessions).map(([name, each]): Inspect.SessionSummary => ({
+    name,
+    configured: Inspect.Configured.make(true),
+    settings: each
+  }))
+
+  const hasMain = Record.has(settings.sessions, Job.main)
+
+  return [
+    ...(hasMain
+      ? []
+      : [{
+        name: Job.main,
+        configured: Inspect.Configured.make(false),
+        settings: Settings.mainSession(settings)
+      }]),
+    ...configured
+  ]
+}
+
+export const overview = Effect.fn("InspectFiles.overview")(function*(agentDir: Directory) {
+  const path = yield* Path.Path
+  const home = yield* Home
+  const settings = yield* SettingsFile.read()
+  const jobs = yield* loadedJobs()
+
+  const listeners = yield* Effect.forEach(
+    settings.listeners,
+    (listener) =>
+      Effect.map(classifyPath(listener.module), (resource): Inspect.Listener => ({
+        resource,
+        session: listener.session
+      }))
+  )
+
+  const sensors = yield* Effect.forEach(settings.sensors, (sensor) => classifyPath(sensor.module))
+
+  const sessionResources = yield* Effect.forEach(
+    Object.values(settings.sessions).flatMap((each) => [...each.extensions, ...each.skills]),
+    classifyPath
+  )
+
+  const allResources = [
+    ...listeners.map(({ resource }) => resource),
+    ...sensors,
+    ...sessionResources
+  ]
+
+  const guides = yield* Declaration.guides([Skill.directory, ...Settings.paths(settings, home.root)])
+  const calibration = yield* CalibrationFiles.list()
+  const config = yield* localFile(home.settings)
+  const soul = yield* localFile(File.make(path.join(agentDir, "APPEND_SYSTEM.md")))
+  const models = yield* localFile(File.make(path.join(agentDir, "models.json")))
+
+  const report: Inspect.Overview = {
+    home: home.root,
+    agentDir,
+    config,
+    person: Settings.personOf(settings),
+    soul,
+    models,
+    skill: Skill.directory,
+    listeners,
+    sensors,
+    packages: Inspect.packagesOf(allResources),
+    guides,
+    sessions: sessionSummaries(settings),
+    jobs,
+    calibration
+  }
+
+  return report
+})
+
+export const session = Effect.fn("InspectFiles.session")(function*(name: Job.SessionName, agentDir: Directory) {
+  const path = yield* Path.Path
+  const home = yield* Home
+  const settings = yield* SettingsFile.read()
+  const found = Settings.named(settings, name)
+
+  if (Option.isNone(found) && name !== Job.main) {
+    return yield* new Inspect.UnknownSession({ session: name, available: Record.keys(settings.sessions) })
+  }
+
+  const configured = Inspect.Configured.make(Option.isSome(found))
+  const chosen = Option.getOrElse(found, () => Settings.mainSession(settings))
+  const extensions = yield* Effect.forEach(chosen.extensions, classifyPath)
+  const skills = yield* Effect.forEach(chosen.skills, classifyPath)
+
+  const listeners = yield* Effect.forEach(
+    settings.listeners.filter((listener) => listener.session === name),
+    (listener) => classifyPath(listener.module)
+  )
+
+  const jobs = (yield* loadedJobs()).filter((job) => job.session === name)
+  const kinds = Inspect.signalKinds(jobs)
+  const calibration = kinds.length === 0 ? undefined : yield* CalibrationFiles.forKinds(settings, kinds)
+  const config = yield* localFile(home.settings)
+  const soul = yield* localFile(File.make(path.join(agentDir, "APPEND_SYSTEM.md")))
+
+  const report: Inspect.Session = {
+    name,
+    configured,
+    home: home.root,
+    config,
+    soul,
+    skill: Skill.directory,
+    settings: chosen,
+    extensions,
+    skills,
+    listeners,
+    jobs,
+    calibration
+  }
+
+  return report
+})

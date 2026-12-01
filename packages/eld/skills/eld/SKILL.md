@@ -39,18 +39,19 @@ pasting secrets. Tell them the exact steps instead of trying.
 
 ## Commands
 
-| Command                                     | Does                                                                                                   |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `eld`                                       | Opens the main session in the terminal.                                                                |
-| `eld jobs`                                  | Lists jobs and when each runs next.                                                                    |
-| `eld check`                                 | Checks `eld.json`, every job file, and each session's skills and extensions the way a run loads them.  |
-| `eld run <job>`                             | Runs a job now, whatever its schedule.                                                                 |
-| `eld send [--to <who>] <text>`              | Sends a message through the first listener, with no model involved.                                    |
-| `eld start`                                 | Runs the service in the foreground (launchd normally does this).                                       |
-| `eld install` / `eld uninstall`             | Installs or removes the launchd service in this account.                                               |
-| `eld export` / `eld import`                 | Writes a backup of this eld to stdout, or restores one from stdin. See [backup](references/backup.md). |
-| `eld backup run` / `eld backup status`      | Backs up now, or shows the last backup and the next. See [backup](references/backup.md).               |
-| `eld secret set <name>` / `list` / `remove` | Saves secrets outside `eld.json`; the person sets them. See [secrets](references/secrets.md).          |
+| Command                                     | Does                                                                                                     |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `eld`                                       | Opens the main session in the terminal.                                                                  |
+| `eld jobs`                                  | Lists jobs and when each runs next.                                                                      |
+| `eld check`                                 | Checks `eld.json`, every job file, and each session's skills and extensions the way a run loads them.    |
+| `eld inspect [session]`                     | Shows what comes from eld's runtime and packages vs. the person's local config (overall or per session). |
+| `eld run <job>`                             | Runs a job now, whatever its schedule.                                                                   |
+| `eld send [--to <who>] <text>`              | Sends a message through the first listener, with no model involved.                                      |
+| `eld start`                                 | Runs the service in the foreground (launchd normally does this).                                         |
+| `eld install` / `eld uninstall`             | Installs or removes the launchd service in this account.                                                 |
+| `eld export` / `eld import`                 | Writes a backup of this eld to stdout, or restores one from stdin. See [backup](references/backup.md).   |
+| `eld backup run` / `eld backup status`      | Backs up now, or shows the last backup and the next. See [backup](references/backup.md).                 |
+| `eld secret set <name>` / `list` / `remove` | Saves secrets outside `eld.json`; the person sets them. See [secrets](references/secrets.md).            |
 
 Restart the service, so it rereads which sessions listeners use: `launchctl kickstart -k gui/$(id -u)/eld`.
 
@@ -73,7 +74,7 @@ or remove something the person or another run wrote.
 ## Runtime vs. local config
 
 Behavior comes from one of two layers. Keep them distinct, and name which layer and file you mean whenever the person
-asks why eld did something or asks to change how it behaves:
+asks why eld did something or asks to change how it behaves (run `eld inspect` or `eld inspect <session>` to check):
 
 - **The runtime (shipped, read-only):** eld's own prompt sections, tools (`decide`, `held`), this skill and its
   references (such as [proactive](references/proactive.md)), and any installed packages listed in `eld.json` from

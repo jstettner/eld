@@ -1,10 +1,12 @@
-import { Effect, FileSystem, Option } from "effect"
+import { Effect, FileSystem, Option, Path } from "effect"
+import * as FileError from "../FileError.ts"
 import { Home } from "../Home.ts"
 import * as Declaration from "../Package/Declaration.ts"
-import type { File } from "../Paths.ts"
+import { File } from "../Paths.ts"
 import * as Settings from "../Settings/Settings.ts"
 import * as Skill from "../Skill.ts"
 import * as Calibration from "./Calibration.ts"
+import type * as Kind from "./Kind.ts"
 import type * as Signal from "./Signal.ts"
 
 const noteAt = Effect.fn("CalibrationFiles.noteAt")(function*(file: File) {
@@ -14,15 +16,15 @@ const noteAt = Effect.fn("CalibrationFiles.noteAt")(function*(file: File) {
   return { file, written: Calibration.Written.make(written) }
 })
 
-export const find = Effect.fn("CalibrationFiles.find")(function*(
+export const forKinds = Effect.fn("CalibrationFiles.forKinds")(function*(
   settings: Settings.Settings,
-  signals: ReadonlyArray<Signal.Signal>
+  kinds: ReadonlyArray<Kind.Kind>
 ) {
   const home = yield* Home
   const guides = yield* Declaration.guides([Skill.directory, ...Settings.paths(settings, home.root)])
 
-  const kinds = yield* Effect.forEach(
-    Calibration.kinds(signals),
+  const entries = yield* Effect.forEach(
+    kinds,
     (kind) =>
       Effect.map(noteAt(Calibration.notesOf(home.calibration, kind)), (notes): Calibration.Entry => ({
         kind,
@@ -31,7 +33,34 @@ export const find = Effect.fn("CalibrationFiles.find")(function*(
       }))
   )
 
-  const calibration: Calibration.Calibration = { general: yield* noteAt(Calibration.general(home.calibration)), kinds }
+  const calibration: Calibration.Calibration = {
+    general: yield* noteAt(Calibration.general(home.calibration)),
+    kinds: entries
+  }
 
   return calibration
+})
+
+export const find = Effect.fn("CalibrationFiles.find")(function*(
+  settings: Settings.Settings,
+  signals: ReadonlyArray<Signal.Signal>
+) {
+  return yield* forKinds(settings, Calibration.kinds(signals))
+})
+
+export const list = Effect.fn("CalibrationFiles.list")(function*() {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const home = yield* Home
+
+  if (!(yield* fs.exists(home.calibration).pipe(Effect.orElseSucceed(() => false)))) return []
+
+  const entries = yield* fs.readDirectory(home.calibration, { recursive: true }).pipe(
+    Effect.mapError(FileError.unreadable(home.calibration))
+  )
+
+  return entries
+    .filter((entry) => entry.endsWith(".md"))
+    .toSorted()
+    .map((entry) => File.make(path.join(home.calibration, entry)))
 })
