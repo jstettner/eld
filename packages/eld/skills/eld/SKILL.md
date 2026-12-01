@@ -27,6 +27,7 @@ pasting secrets. Tell them the exact steps instead of trying.
 | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `eld.json`                                                         | Sessions, listeners, time zone. See [configuration](references/configuration.md).                                                      |
 | `jobs/<name>.md`                                                   | One job each. See [jobs](references/jobs.md).                                                                                          |
+| `skills/<name>/`                                                   | Local skills the person added, listed in `eld.json`.                                                                                   |
 | `secrets.json`                                                     | Passwords and tokens, which `eld.json` refers to by name. Never read it. See [secrets](references/secrets.md).                         |
 | `state.json`                                                       | When each job last ran, and the signals waiting for it. eld's own; don't edit.                                                         |
 | `signals/`                                                         | Signals not yet due or delivered. See [signals](references/signals.md). eld's own; don't edit.                                         |
@@ -69,12 +70,30 @@ or remove something the person or another run wrote.
 | Facts about their world: people, companies, plans, tasks                            | Their notes, such as an ontology vault, if the session has one.                                            |
 | Your voice and identity                                                             | Their soul, `~/.pi/agent/APPEND_SYSTEM.md`, only when they ask.                                            |
 
+## Runtime vs. local config
+
+Behavior comes from one of two layers. Keep them distinct, and name which layer and file you mean whenever the person
+asks why eld did something or asks to change how it behaves:
+
+- **The runtime (shipped, read-only):** eld's own prompt sections, tools (`decide`, `held`), this skill and its
+  references (such as [proactive](references/proactive.md)), and any installed packages listed in `eld.json` from
+  outside eld's home (their code, extensions, listeners, sensors, skills and signal guides). Never edit runtime files,
+  even if they're writable, and don't hide a runtime bug or wrong shipped default behind a memory note or job-prompt
+  workaround—name the package and file as a change for the eld repo instead.
+- **Local config (this person's setup):** `eld.json`, `jobs/`, local `skills/` and extensions inside eld's home,
+  `calibration/`, memory, and the soul (`~/.pi/agent/APPEND_SYSTEM.md`). State files (`state.json`, `signals/`,
+  `decisions.jsonl`, `listeners/`) belong to the runtime; don't edit them.
+
 ## Changing eld
 
-When the person asks for a change (a job, a session, a model, a schedule), edit `eld.json` or `jobs/` yourself, then
-run `eld check` and fix what it reports before you tell them it's done. A bad `eld.json` stops every job until it's
-fixed. Say what you changed, and whether it needs a restart (see [configuration](references/configuration.md)).
-Change them only when the person asks.
+Before changing anything, say where the current behavior comes from (runtime default or local file, with its path) and
+which layer the change belongs in: a local config edit or override (such as `calibration/` over `proactive.md`, a local
+skill, a job, or `eld.json`), or an upstream change in the eld repo.
+
+When the person asks for a local change (a job, a session, a model, a schedule), edit `eld.json` or `jobs/` yourself,
+then run `eld check` and fix what it reports before you tell them it's done. A bad `eld.json` stops every job until
+it's fixed. Say which files you changed and whether it needs a restart (see [configuration](references/configuration.md)).
+Change local config only when the person asks.
 
 ## References
 

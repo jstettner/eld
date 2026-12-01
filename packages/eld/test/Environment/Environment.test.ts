@@ -125,6 +125,16 @@ describe("Environment", () => {
     expect(Environment.describe(job, elsewhere, index, Option.none())).toContain("/srv/eld-home/eld.json")
   })
 
+  it("draws the line between the person's local configuration and the eld runtime", () => {
+    const elsewhere = Directory.make("/srv/eld-home")
+    const section = Environment.describe(chat(), elsewhere, index, Option.none())
+
+    expect(section).toContain("/srv/eld-home/skills/")
+    expect(section).toContain("/srv/eld-home/calibration/")
+    expect(section).toMatch(/never edit.*runtime/i)
+    expect(section).toMatch(/which layer/i)
+  })
+
   it.effect("puts the section into the system prompt of every run", () =>
     Effect.gen(function*() {
       expect((yield* sectionFrom({}))["eld"]).toContain("morning-brief")
