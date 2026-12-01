@@ -1,6 +1,5 @@
 import type { InlineExtension } from "@earendil-works/pi-coding-agent"
-import { DateTime, Effect, Layer, Option, Schema } from "effect"
-import * as Extension from "../Extension.ts"
+import { DateTime, Option, Schema } from "effect"
 import type * as Trigger from "../Job/Trigger.ts"
 import type { Directory } from "../Paths.ts"
 import type * as Settings from "../Settings/Settings.ts"
@@ -19,18 +18,8 @@ const decodeCommand = Schema.decodeUnknownOption(
   Schema.Struct({ command: Schema.String.pipe(Schema.brand("ShellCommand")) })
 )
 
-const CLOCK = "eld-clock"
-
-const CALENDAR = "eld-calendar"
-
-const personal = (zone: Option.Option<Trigger.Zone>) =>
-  Option.match(Option.flatMap(zone, DateTime.zoneMakeNamed), {
-    onNone: () => Effect.sync(DateTime.zoneMakeLocal),
-    onSome: Effect.succeed
-  })
-
-const local = (zone: Option.Option<Trigger.Zone>) =>
-  Effect.all([DateTime.now, personal(zone)]).pipe(Effect.map(([now, named]) => DateTime.setZone(now, named)))
+const resolveZone = (zone: Option.Option<Trigger.Zone>): DateTime.TimeZone =>
+  Option.getOrElse(Option.flatMap(zone, DateTime.zoneMakeNamed), () => DateTime.zoneMakeLocal())
 
 export const extension = (
   run: Environment.Run,
@@ -41,8 +30,7 @@ export const extension = (
   name: "eld-environment",
   hidden: true,
   factory: (pi) => {
-    const runtime = Extension.runtime(pi, Layer.empty)
-    const zone = Option.fromNullishOr(person.zone)
+    const zone = resolveZone(Option.fromNullishOr(person.zone))
     const section = Environment.describe(run, home, index, Option.fromNullishOr(person.name))
 
     let skills: ReadonlyArray<Reading.Known> = []
@@ -55,11 +43,11 @@ export const extension = (
       )
 
       event.systemPromptOptions.sections[SECTION] = section
-      const now = runtime.runSync(local(zone))
-
-      event.systemPromptOptions.sections[CALENDAR] = Environment.calendar(now)
-      event.systemPromptOptions.sections[CLOCK] = Environment.clock(now)
     })
+
+    pi.on("context_with_system", (event) => ({
+      messages: Environment.stamp(event.messages, zone)
+    }))
 
     let history: ReadonlyArray<Repeats.Call> = []
     const pending = new Map<string, Repeats.CallKey>()

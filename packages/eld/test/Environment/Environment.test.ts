@@ -1,23 +1,54 @@
 import {
   type AgentStartEvent,
   type BashToolCallEvent,
+  type ContextWithSystemEvent,
   DefaultResourceLoader,
   type ToolResultEvent
 } from "@earendil-works/pi-coding-agent"
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { DateTime, Effect, FileSystem, Option } from "effect"
+import { DateTime, Effect, FileSystem, Option, Predicate, Schema } from "effect"
 import { Extension, Job, Settings, Thread, Trigger } from "eld"
 import * as Environment from "eld/Environment/Environment"
 import { extension } from "eld/Environment/extension"
 import { Directory } from "eld/Paths"
 import * as Skill from "eld/Skill"
 
+type Message = ContextWithSystemEvent["messages"][number]
+
+type User = Extract<Message, { readonly role: "user" }>
+
+type System = Extract<Message, { readonly role: "system" }>
+
 const home = Directory.make("/Users/someone/.eld")
 
 const index = Skill.Index.make("Where eld keeps things, and which reference to read when.")
 
-const now = DateTime.makeZonedUnsafe("2026-11-26T13:41:00Z", { timeZone: "America/New_York" })
+const newYork = DateTime.zoneMakeNamedUnsafe("America/New_York")
+
+const instant = (iso: string): number => DateTime.toEpochMillis(DateTime.makeUnsafe(iso))
+
+const user = (content: User["content"], iso: string): User => ({
+  role: "user",
+  content,
+  timestamp: instant(iso)
+})
+
+const system = (content: string): System => ({
+  role: "system",
+  content,
+  timestamp: 0
+})
+
+const firstText = (message: Message | undefined): string => {
+  if (message === undefined || message.role !== "user") return ""
+
+  if (!Array.isArray(message.content)) return message.content
+
+  const first = message.content[0]
+
+  return first !== undefined && first.type === "text" ? first.text : ""
+}
 
 const job = Environment.Run.cases.Job.make({ job: Job.Name.make("morning-brief") })
 
@@ -32,12 +63,12 @@ const interactive = Environment.Run.cases.Interactive.make({})
 
 const unattended = /no one can interrupt it/
 
-const sectionFrom = (person: Settings.Person) =>
+const handlersFrom = (person: Settings.Person) =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
     const directory = yield* fs.makeTempDirectoryScoped()
 
-    const handlers = yield* Effect.promise(async () => {
+    return yield* Effect.promise(async () => {
       const loader = new DefaultResourceLoader({
         cwd: directory,
         agentDir: directory,
@@ -50,43 +81,100 @@ const sectionFrom = (person: Settings.Person) =>
 
       await loader.reload()
 
-      return loader.getExtensions().extensions[0]?.handlers.get("before_agent_start") ?? []
+      return loader.getExtensions().extensions[0]?.handlers ?? new Map()
     })
+  })
 
+const sectionFrom = (person: Settings.Person) =>
+  Effect.gen(function*() {
+    const handlers = yield* handlersFrom(person)
     const sections: Record<string, string> = {}
 
     yield* Effect.promise(async () => {
-      for (const handler of handlers) await handler({ systemPromptOptions: { sections, skills: [] } })
+      for (const handler of handlers.get("before_agent_start") ?? []) {
+        await handler({ systemPromptOptions: { sections, skills: [] } })
+      }
     })
 
     return sections
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 
+const isMessage = (value: unknown): value is Message => Predicate.isObject(value) && "role" in value
+
+const decodeProjected = Schema.decodeUnknownOption(
+  Schema.Struct({ messages: Schema.Array(Schema.declare(isMessage)) })
+)
+
+const projectedFrom = (person: Settings.Person, messages: ReadonlyArray<Message>) =>
+  Effect.gen(function*() {
+    const handlers = yield* handlersFrom(person)
+
+    return yield* Effect.promise(async () => {
+      let current = messages
+
+      for (const handler of handlers.get("context_with_system") ?? []) {
+        const result = decodeProjected(await handler({ type: "context_with_system", messages: current }))
+
+        if (Option.isSome(result)) current = result.value.messages
+      }
+
+      return current
+    })
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+
 describe("Environment", () => {
-  it("tells the model the time in the person's zone", () => {
-    const section = Environment.clock(now)
+  it("stamps each user message in the person's zone, with coming days across month boundaries on the first message of the day", () => {
+    const stamped = Environment.stamp([user("what's next?", "2026-11-26T13:41:00Z")], newYork)
+    const text = firstText(stamped[0])
 
-    expect(section).toContain("November 26, 2026")
-    expect(section).toContain("8:41 AM")
-    expect(section).toContain("America/New_York")
+    expect(text).toContain("November 26, 2026")
+    expect(text).toContain("8:41 AM")
+    expect(text).toContain("America/New_York")
+    expect(text).toContain("Fri 2026-11-27")
+    expect(text).toContain("Tue 2026-12-01")
+    expect(text).toContain("Wed 2026-12-02")
+    expect(text).not.toContain("Thu 2026-11-26")
+    expect(text).toContain("what's next?")
   })
 
-  it("lists the coming days with their weekdays, across the end of the month", () => {
-    const section = Environment.calendar(now)
+  it("omits coming days on later messages the same local day, and sends them again when the date rolls over", () => {
+    const stamped = Environment.stamp(
+      [
+        user("morning", "2026-11-26T13:41:00Z"),
+        user("late night", "2026-11-27T04:30:00Z"),
+        user("next day", "2026-11-27T05:30:00Z"),
+        user("later next day", "2026-11-27T14:00:00Z")
+      ],
+      newYork
+    )
 
-    expect(section).toContain("Fri 2026-11-27")
-    expect(section).toContain("Tue 2026-12-01")
-    expect(section).toContain("Wed 2026-12-02")
-    expect(section).not.toContain("Thu 2026-11-26")
+    expect(firstText(stamped[0])).toContain("Coming days: Fri 2026-11-27")
+    expect(firstText(stamped[1])).not.toContain("Coming days:")
+    expect(firstText(stamped[1])).toContain("11:30 PM")
+    expect(firstText(stamped[2])).toContain("Coming days: Sat 2026-11-28")
+    expect(firstText(stamped[3])).not.toContain("Coming days:")
   })
 
-  it("keeps the coming days the same all day, so they're sent again only when the date changes", () => {
-    const evening = DateTime.makeZonedUnsafe("2026-11-27T04:30:00Z", { timeZone: "America/New_York" })
-    const tomorrow = DateTime.makeZonedUnsafe("2026-11-27T05:30:00Z", { timeZone: "America/New_York" })
+  it("keeps earlier stamped messages identical as new turns arrive, and leaves system and zero-timestamp messages alone", () => {
+    const lead = system("static prompt")
+    const first = user([{ type: "text", text: "hi" }], "2026-11-26T13:41:00Z")
+    const unstamped: User = { role: "user", content: "synthetic", timestamp: 0 }
+    const turnOne = Environment.stamp([lead, first, unstamped], newYork)
+    const turnTwo = Environment.stamp([lead, first, unstamped, user("follow up", "2026-11-26T13:45:00Z")], newYork)
 
-    expect(Environment.calendar(evening)).toBe(Environment.calendar(now))
-    expect(Environment.calendar(tomorrow)).not.toBe(Environment.calendar(now))
-    expect(Environment.clock(evening)).not.toBe(Environment.clock(now))
+    expect(turnTwo.slice(0, 3)).toEqual(turnOne)
+    expect(turnOne[0]).toBe(lead)
+    expect(turnOne[2]).toBe(unstamped)
+  })
+
+  it("prepends the timestamp onto image-only user messages without losing the image", () => {
+    const image = { type: "image" as const, data: "abc", mimeType: "image/png" }
+    const stamped = Environment.stamp([user([image], "2026-11-26T13:41:00Z")], newYork)
+    const content = stamped[0]?.role === "user" && Array.isArray(stamped[0].content) ? stamped[0].content : []
+
+    expect(content).toHaveLength(2)
+    expect(firstText(stamped[0])).toContain("8:41 AM")
+    expect(content[1]).toEqual(image)
   })
 
   it("names the job, and says no one is watching it", () => {
@@ -135,24 +223,28 @@ describe("Environment", () => {
     expect(section).toMatch(/which layer/i)
   })
 
-  it.effect("puts the section into the system prompt of every run", () =>
-    Effect.gen(function*() {
-      expect((yield* sectionFrom({}))["eld"]).toContain("morning-brief")
-    }))
-
-  it.effect("tells the time in the person's zone from eld.json", () =>
+  it.effect("puts only the static eld section into the system prompt", () =>
     Effect.gen(function*() {
       const sections = yield* sectionFrom({ zone: Trigger.Zone.make("Asia/Tokyo") })
 
-      expect(sections["eld-clock"]).toContain("Asia/Tokyo")
-      expect(sections["eld-calendar"]).toMatch(/^Coming days: \w{3} \d{4}-\d{2}-\d{2};/)
-    }))
-
-  it.effect("keeps the time out of the eld section, so the section stays the same from turn to turn", () =>
-    Effect.gen(function*() {
-      const sections = yield* sectionFrom({ zone: Trigger.Zone.make("Asia/Tokyo") })
-
+      expect(Object.keys(sections)).toEqual(["eld"])
+      expect(sections["eld"]).toContain("morning-brief")
       expect(sections["eld"]).not.toContain("Asia/Tokyo")
+    }))
+
+  it.effect("projects user message timestamps in the person's zone from eld.json without touching system messages", () =>
+    Effect.gen(function*() {
+      const lead = system("static prompt")
+
+      const projected = yield* projectedFrom(
+        { zone: Trigger.Zone.make("Asia/Tokyo") },
+        [lead, user("hello", "2026-11-26T13:41:00Z")]
+      )
+
+      expect(projected[0]).toBe(lead)
+      expect(firstText(projected[1])).toContain("Asia/Tokyo")
+      expect(firstText(projected[1])).toContain("10:41 PM")
+      expect(firstText(projected[1])).toMatch(/Coming days: \w{3} \d{4}-\d{2}-\d{2};/)
     }))
 
   it("carries the eld skill in a chat and the terminal, and says where its references are", () => {

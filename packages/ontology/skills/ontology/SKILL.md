@@ -91,8 +91,8 @@ The user's accountant, at [[Hollis & Grant]].
 - 2026-11-23 advised filing an extension in March (chat)
 ```
 
-- Frontmatter is exactly `created` and `aliases`. `created` is the date and time now, from the clock in your
-  prompt, as `YYYY-MM-DD HH:mm`; never guess it. Templates are in `templates/`.
+- Frontmatter is exactly `created` and `aliases`. `created` is the date and time now, from the timestamp on the
+  latest message, as `YYYY-MM-DD HH:mm`; never guess it. Templates are in `templates/`.
 - Tags go only on the `Tags:` line, never in the body. They link stubs in `tags/` (create a missing one from
   `templates/Tag.md`). Reuse existing tags; don't make synonyms.
 - **Tags are how related notes find each other.** When a note you create or change belongs with notes that already

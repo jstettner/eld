@@ -1,3 +1,4 @@
+import type { ContextWithSystemEvent } from "@earendil-works/pi-coding-agent"
 import { DateTime, Option, Schema } from "effect"
 import * as Extension from "../Extension.ts"
 import * as Job from "../Job/Job.ts"
@@ -37,25 +38,71 @@ const situation = (run: Run): ReadonlyArray<string> =>
     ]
   })
 
+type Message = ContextWithSystemEvent["messages"][number]
+
+type User = Extract<Message, { readonly role: "user" }>
+
+const Day = Schema.String.pipe(Schema.brand("LocalDay"))
+
+type Day = typeof Day.Type
+
+const Header = Schema.String.pipe(Schema.brand("MessageHeader"))
+
+type Header = typeof Header.Type
+
 const COMING_DAYS = 8
 
-export const clock = (now: DateTime.Zoned): Section =>
-  Section.make(
-    `It's ${DateTime.format(now, { dateStyle: "full", timeStyle: "short", locale: "en-US" })} (${
-      DateTime.zoneToString(now.zone)
-    }).`
-  )
+const dayOf = (at: DateTime.Zoned): Day =>
+  Day.make(DateTime.format(at, { year: "numeric", month: "2-digit", day: "2-digit", locale: "en-CA" }))
 
-export const calendar = (now: DateTime.Zoned): Section =>
-  Section.make(
-    `Coming days: ${
-      Array.from({ length: COMING_DAYS }, (_, index) => DateTime.add(now, { days: index + 1 })).map((day) =>
-        `${DateTime.format(day, { weekday: "short", locale: "en-US" })} ${
-          DateTime.format(day, { year: "numeric", month: "2-digit", day: "2-digit", locale: "en-CA" })
-        }`
-      ).join("; ")
-    }.`
-  )
+const clock = (at: DateTime.Zoned): string =>
+  `${DateTime.format(at, { dateStyle: "full", timeStyle: "short", locale: "en-US" })} (${
+    DateTime.zoneToString(at.zone)
+  })`
+
+const calendar = (at: DateTime.Zoned): string =>
+  `Coming days: ${
+    Array.from({ length: COMING_DAYS }, (_, index) => DateTime.add(at, { days: index + 1 })).map((day) =>
+      `${DateTime.format(day, { weekday: "short", locale: "en-US" })} ${dayOf(day)}`
+    ).join("; ")
+  }`
+
+const header = (at: DateTime.Zoned, includeCalendar: boolean): Header =>
+  Header.make(includeCalendar ? `[${clock(at)}\n${calendar(at)}]` : `[${clock(at)}]`)
+
+const prepend = (content: User["content"], prefix: Header): User["content"] => {
+  if (!Array.isArray(content)) return content === "" ? prefix : `${prefix}\n\n${content}`
+
+  const [first, ...rest] = content
+
+  return first !== undefined && first.type === "text"
+    ? [{ ...first, text: first.text === "" ? prefix : `${prefix}\n\n${first.text}` }, ...rest]
+    : [{ type: "text", text: prefix }, ...content]
+}
+
+const zonedAt = (message: User, zone: DateTime.TimeZone): Option.Option<DateTime.Zoned> =>
+  message.timestamp > 0
+    ? Option.map(DateTime.make(message.timestamp), (utc) => DateTime.setZone(utc, zone))
+    : Option.none()
+
+export const stamp = (messages: ReadonlyArray<Message>, zone: DateTime.TimeZone): Array<Message> => {
+  let current = Option.none<Day>()
+
+  return messages.map((message) => {
+    if (message.role !== "user") return message
+
+    const zoned = zonedAt(message, zone)
+
+    if (Option.isNone(zoned)) return message
+
+    const day = dayOf(zoned.value)
+    const changed = !Option.contains(current, day)
+
+    current = Option.some(day)
+
+    return { ...message, content: prepend(message.content, header(zoned.value, changed)) }
+  })
+}
 
 const inlined = (index: Skill.Index) => [
   `The eld skill is always loaded; here it is. Its links are relative to ${Skill.directory}: read a reference when it applies.`,
