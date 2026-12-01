@@ -67,6 +67,18 @@ export const decide = Effect.fn("Tools.decide")(function*(run: Environment.Run, 
 
   if (Option.isSome(until) && call.decision !== "held") return yield* refuse("`until` goes only with `held`")
 
+  if (call.decision === "held" && Option.isNone(until)) {
+    const entries = yield* DecisionFiles.all()
+
+    const told = call.subjects.flatMap((subject) =>
+      Option.toArray(Option.map(Decision.repeat(entries, subject), (decided) => ({ subject, at: decided.at })))
+    )
+
+    if (told.length > 0) {
+      return yield* refuse(new Decision.Repeated({ subject: told[0].subject, told: told[0].at }).message)
+    }
+  }
+
   const disposition = choices[call.decision].disposition(yield* untilOf(until))
   const at = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
 
