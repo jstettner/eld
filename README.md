@@ -18,7 +18,7 @@
 
 The eld runtime spawns pi sessions that wake on a schedule, on signals from the outside world, or when someone texts you.
 
-State is plain files in `~/.eld`. Every session loads _only_ what `eld.json` lists—model, thinking level, tools, skills, and extensions—keeping prompts lean enough for small local models alongside frontier ones. Logs never record message content. Secrets stay out of your config and out of your backups.
+State is plain files in `~/.eld`. Every session loads _only_ what `eld.json` lists (model, thinking level, tools, skills, and extensions), keeping prompts lean enough for small local models alongside frontier ones. Logs never record message content. Secrets stay out of your config and out of your backups.
 
 <p align="center">
   <img src="docs/terminal.png" alt="eld interactive terminal" width="840" />
@@ -41,7 +41,7 @@ The core imports none of these. `eld.json` decides what loads. Drop any of them,
 | [`eld`](packages/eld)                      | The CLI, `launchd` daemon, job/signal runner, `decide`/`held` tools, secrets, git backups, `eld` skill, and terminal style.                                                                                                      |
 | [`@eld/bluebubbles`](packages/bluebubbles) | iMessage listener via BlueBubbles Server, allowlisted threads, `send_message` tool, and an Apple Shortcuts send fallback.                                                                                                        |
 | [`@eld/google`](packages/google)           | `eld-google` CLI, skill, and sensor for Gmail + Calendar (`google/mail`, `google/calendar`, `google/upcoming`, `google/ended`).                                                                                                  |
-| [`@eld/memory`](packages/memory)           | Compact, character-capped `user` and `memory` files in every prompt—if it fills up, the agent has to prune before adding.                                                                                                        |
+| [`@eld/memory`](packages/memory)           | Compact, character-capped `user` and `memory` files in every prompt; if it fills up, the agent has to prune before adding.                                                                                                       |
 | [`@eld/ontology`](packages/ontology)       | A batteries-included memory system backed by a plain markdown vault in git (`~/ontology`), task reminders (`ontology/remind`), evals, and a nightly `dream` that proposes fixes on a branch instead of silently touching `main`. |
 
 ## Running it
@@ -122,11 +122,11 @@ eld export | import             stream a redacted tar backup to stdout / restore
 
 - **Secrets.** Passwords and OAuth tokens live in `~/.eld/secrets.json` (`0600`) and are referenced in `eld.json` as `{ "secret": "name" }`. The agent is told never to read `secrets.json`, and backups never include it.
 - **Logs.** `~/.eld/eld.log` records lifecycle events (jobs started/finished, texts received, errors), never prompts, replies, or tool output. Transcripts stay in pi's session files.
-- **Backups.** Point `eld.json`'s `backup` block at a private git repo with a fine-grained token and a branch ruleset that blocks force-pushes and deletions. `eld` backs up `~/.eld`, your pi soul/config, and package-declared folders (like `~/ontology` with its git history) on a schedule—so a bad run can only append history, never erase it.
+- **Backups.** Point `eld.json`'s `backup` block at a private git repo with a fine-grained token and a branch ruleset that blocks force-pushes and deletions. `eld` backs up `~/.eld`, your pi soul/config, and package-declared folders (like `~/ontology` with its git history) on a schedule, so a bad run can only append history, never erase it.
 
 ## Extending it
 
-Any pi extension or skill works as-is. When you need something that runs inside the daemon—like a webhook server or a background poller, write an eld extension (`Extension.make` for listeners, `Extension.sensor` for sensors):
+Any pi extension or skill works as-is. When you need something that runs inside the daemon (like a webhook server or a background poller), write an eld extension (`Extension.make` for listeners, `Extension.sensor` for sensors):
 
 ```ts
 import { Extension } from "eld"

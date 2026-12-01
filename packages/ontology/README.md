@@ -49,6 +49,7 @@ And a job, `~/.eld/jobs/ontology-dream.md`:
 ---
 cron: "0 3 * * *"
 session: dream
+fresh: true
 ---
 
 Run tonight's ontology dream, following the ontology-dream skill.
