@@ -118,6 +118,9 @@ const hostOf = (raw: string): Option.Option<Item> => {
 
 const firstLine = (raw: string): string => raw.split("\n").map((line) => line.trim()).find((line) => line !== "") ?? ""
 
+const nonEmpty = (value: Option.Option<string>): Option.Option<string> =>
+  Option.filter(value, (each) => each.trim() !== "")
+
 const firstNonEmpty = (values: ReadonlyArray<string>): Option.Option<string> =>
   Array.findFirst(values, (each) => each.trim() !== "")
 
@@ -131,9 +134,10 @@ const extractItem = (input: Thread.ToolInput, cwd: Directory): Option.Option<Ite
     }),
     Option.flatMap(decodeQuery(input), ({ queries, query, claim }) =>
       Option.flatMap(
-        firstNonEmpty([
-          ...(queries ?? []),
-          ...Array.getSomes([Option.fromNullishOr(query), Option.fromNullishOr(claim)])
+        Option.firstSomeOf([
+          firstNonEmpty(queries ?? []),
+          nonEmpty(Option.fromNullishOr(query)),
+          nonEmpty(Option.fromNullishOr(claim))
         ]),
         (raw) => {
           const shown = truncate(raw, MAX_TEXT)
@@ -144,7 +148,10 @@ const extractItem = (input: Thread.ToolInput, cwd: Directory): Option.Option<Ite
     Option.flatMap(
       decodeUrl(input),
       ({ urls, url }) =>
-        Option.flatMap(firstNonEmpty([...(urls ?? []), ...Option.toArray(Option.fromNullishOr(url))]), hostOf)
+        Option.flatMap(
+          Option.firstSomeOf([firstNonEmpty(urls ?? []), nonEmpty(Option.fromNullishOr(url))]),
+          hostOf
+        )
     ),
     Option.flatMap(decodeTarget(input), ({ target }) => {
       const shown = truncate(target, MAX_TEXT)
