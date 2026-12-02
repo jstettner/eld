@@ -310,6 +310,12 @@ describe("Environment", () => {
     expect(section).toContain(`${home}/eld.log`)
   })
 
+  it("tells the model to re-read skills it still needs after compaction", () => {
+    const section = Environment.describe(interactive, home, index, Option.none(), configured)
+
+    expect(section).toMatch(/compaction.*re-read any skill/is)
+  })
+
   it.effect("turns a shell read of a skill back to the read tool", () =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
