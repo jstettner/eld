@@ -1,4 +1,5 @@
 import { Array, Option, Schema } from "effect"
+import { Time } from "eld"
 import * as Wire from "./Wire.ts"
 
 const Address = Schema.String.pipe(Schema.brand("MailAddressLine"))
@@ -147,3 +148,23 @@ export const added = (records: ReadonlyArray<Wire.HistoryRecord>, label: Wire.La
     ),
     (a, b) => a.id === b.id
   )
+
+export const labelChanges = (add: ReadonlyArray<Wire.LabelId>, remove: ReadonlyArray<Wire.LabelId>) => {
+  const adding = Array.dedupe(add)
+  const keep = new Set(adding)
+
+  return { add: adding, remove: Array.dedupe(remove).filter((id) => !keep.has(id)) }
+}
+
+export const receivedAt = (message: Wire.Message): Option.Option<Time.EpochMillis> =>
+  Option.fromNullishOr(message.internalDate).pipe(
+    Option.map(Number),
+    Option.filter((value) => Number.isSafeInteger(value)),
+    Option.map(Time.EpochMillis.make)
+  )
+
+export const clampedAt = (received: Option.Option<Time.EpochMillis>, now: Time.EpochMillis): Time.EpochMillis =>
+  Option.match(received, {
+    onNone: () => now,
+    onSome: (at) => Time.EpochMillis.make(Math.min(at, now))
+  })

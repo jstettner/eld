@@ -45,6 +45,10 @@ describe("Watch.run", () => {
           }
         }
 
+        if (seen.path === "/gmail/messages/m1") {
+          return { status: 200, body: { id: "m1", threadId: "t1", internalDate: String(Date.now() - 1000) } }
+        }
+
         if (seen.query.get("singleEvents") === "true") {
           return {
             status: 200,
@@ -117,5 +121,104 @@ describe("Watch.run", () => {
         },
         { kind: "google/mail", key: "m1", data: { id: "m1", threadId: "t1" } }
       ])
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.live("stamps mail signals with Gmail's internalDate, clamping future times and falling back to now", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const past = Date.now() - 60_000
+      const future = Date.now() + 60_000
+
+      const answer = (seen: Seen) => {
+        if (seen.path === "/token") return token
+
+        if (seen.path === "/gmail/profile") return { status: 200, body: { historyId: "100" } }
+
+        if (seen.path === "/gmail/history") {
+          return {
+            status: 200,
+            body: {
+              historyId: "120",
+              history: [{
+                messagesAdded: [
+                  { message: { id: "m-past", threadId: "t1", labelIds: ["INBOX"] } },
+                  { message: { id: "m-future", threadId: "t2", labelIds: ["INBOX"] } },
+                  { message: { id: "m-missing", threadId: "t3", labelIds: ["INBOX"] } },
+                  { message: { id: "m-fail", threadId: "t4", labelIds: ["INBOX"] } }
+                ]
+              }]
+            }
+          }
+        }
+
+        if (seen.path === "/gmail/messages/m-past") {
+          return { status: 200, body: { id: "m-past", threadId: "t1", internalDate: String(past) } }
+        }
+
+        if (seen.path === "/gmail/messages/m-future") {
+          return { status: 200, body: { id: "m-future", threadId: "t2", internalDate: String(future) } }
+        }
+
+        if (seen.path === "/gmail/messages/m-missing") {
+          return { status: 200, body: { id: "m-missing", threadId: "t3" } }
+        }
+
+        if (seen.path === "/gmail/messages/m-fail") {
+          return { status: 404, body: {} }
+        }
+
+        return { status: 200, body: { items: [], nextSyncToken: "s1" } }
+      }
+
+      const fake = yield* fakeGoogle(answer)
+      const home = yield* account(signedIn)
+      const storage = Directory.make(yield* fs.makeTempDirectoryScoped())
+
+      yield* fs.writeFileString(
+        path.join(storage, "watch.json"),
+        JSON.stringify({ mail: "100", calendars: {} })
+      )
+
+      const emitted = yield* Ref.make<ReadonlyArray<SignalFiles.Draft>>([])
+
+      const sensing: Extension.Sensing = {
+        storage,
+        emit: (draft) =>
+          Ref.update(emitted, (all) => [...all, draft]).pipe(
+            Effect.as({ ...draft, id: Signal.Id.make(`${draft.at}-a`) })
+          ),
+        cancel: () => Effect.void
+      }
+
+      const state = fs.readFileString(path.join(storage, "watch.json")).pipe(
+        Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(Watch.State)))
+      )
+
+      const before = Date.now()
+
+      const fiber = yield* Effect.forkChild(
+        Watch.run({ ...config, calendars: [] }, sensing).pipe(Effect.provide(google(fake.url, home)))
+      )
+
+      yield* state.pipe(
+        Effect.flatMap((value) => (value.mail === "120" ? Effect.void : Effect.fail("not yet"))),
+        Effect.retry({ schedule: Schedule.spaced("10 millis"), times: 300 }),
+        Effect.orDie
+      )
+
+      yield* Fiber.interrupt(fiber)
+
+      const after = Date.now()
+      const byKey = new Map((yield* Ref.get(emitted)).map((each) => [each.key, each]))
+
+      expect(byKey.get(Signal.Key.make("m-past"))?.at).toBe(past)
+
+      for (const key of ["m-future", "m-missing", "m-fail"]) {
+        const at = byKey.get(Signal.Key.make(key))?.at
+
+        expect(at).toBeGreaterThanOrEqual(before)
+        expect(at).toBeLessThanOrEqual(after)
+      }
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })

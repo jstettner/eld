@@ -1,4 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
+import { Option, Schema } from "effect"
+import { Time } from "eld"
 import * as Mail from "../src/Mail.ts"
 import * as Wire from "../src/Wire.ts"
 
@@ -110,5 +112,52 @@ describe("Mail.added", () => {
     )
 
     expect(found.map((each) => each.id)).toEqual(["a"])
+  })
+})
+
+const labelId = (value: string) => Wire.LabelId.make(value)
+
+const ms = (value: number) => Time.EpochMillis.make(value)
+
+describe("Mail.labelChanges", () => {
+  it("deduplicates both lists and lets add win over remove", () => {
+    const result = Mail.labelChanges([labelId("A"), labelId("B"), labelId("A")], [
+      labelId("B"),
+      labelId("C"),
+      labelId("C")
+    ])
+
+    expect(result).toEqual({ add: [labelId("A"), labelId("B")], remove: [labelId("C")] })
+  })
+
+  it("keeps disjoint lists intact", () => {
+    const result = Mail.labelChanges([labelId("A")], [labelId("B")])
+
+    expect(result).toEqual({ add: [labelId("A")], remove: [labelId("B")] })
+  })
+})
+
+describe("Mail.receivedAt", () => {
+  const decode = Schema.decodeUnknownSync(Wire.Message)
+
+  it("parses Gmail's internalDate into epoch millis", () => {
+    const found = Mail.receivedAt(decode({ id: "m1", threadId: "t1", internalDate: "1735689600123" }))
+
+    expect(found).toEqual(Option.some(Time.EpochMillis.make(1_735_689_600_123)))
+  })
+
+  it("returns none when internalDate is absent or overflows safe integers", () => {
+    expect(Mail.receivedAt(decode({ id: "m1", threadId: "t1" }))).toEqual(Option.none())
+    expect(Mail.receivedAt(decode({ id: "m1", threadId: "t1", internalDate: "99999999999999999999999" }))).toEqual(
+      Option.none()
+    )
+  })
+})
+
+describe("Mail.clampedAt", () => {
+  it("keeps received when it is at or before now, clamps future times to now, and falls back to now", () => {
+    expect(Mail.clampedAt(Option.some(ms(900)), ms(1000))).toBe(900)
+    expect(Mail.clampedAt(Option.some(ms(1500)), ms(1000))).toBe(1000)
+    expect(Mail.clampedAt(Option.none(), ms(1000))).toBe(1000)
   })
 })

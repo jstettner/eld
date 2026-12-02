@@ -33,14 +33,16 @@ const calendar = Kind.Kind.make("google/calendar")
 
 const INBOX = Wire.LabelId.make("INBOX")
 
-const mailSignals = (records: ReadonlyArray<Wire.HistoryRecord>, at: Time.EpochMillis) =>
-  Mail.added(records, INBOX).map((each) => ({
-    kind: mail,
-    key: Signal.Key.make(each.id),
-    subject: Subjects.mail(each.id),
-    at,
-    data: { id: each.id, threadId: each.threadId }
-  }))
+const mailSignal = (
+  each: { readonly id: Wire.MessageId; readonly threadId: Wire.ThreadId },
+  at: Time.EpochMillis
+) => ({
+  kind: mail,
+  key: Signal.Key.make(each.id),
+  subject: Subjects.mail(each.id),
+  at,
+  data: { id: each.id, threadId: each.threadId }
+})
 
 const calendarSignals = (id: Wire.CalendarId, events: ReadonlyArray<Wire.Event>, at: Time.EpochMillis) =>
   events.map((event) => ({
@@ -129,7 +131,26 @@ const watchMail = Effect.fn("Watch.mail")(function*(client: Client.Client, sensi
     return yield* Effect.logWarning("mail history was too old; watching mail from now")
   }
 
-  const signals = mailSignals(outcome.value.records, yield* now)
+  const found = Mail.added(outcome.value.records, INBOX)
+
+  const received = yield* Effect.forEach(
+    found,
+    (each) =>
+      client.message(each.id, "metadata").pipe(
+        Effect.map(Mail.receivedAt),
+        Effect.catch((error) =>
+          Effect.logWarning("couldn't read message time; using now").pipe(
+            Effect.annotateLogs({ reason: error.message }),
+            Effect.as(Option.none<Time.EpochMillis>())
+          )
+        ),
+        Effect.map((at) => ({ each, at }))
+      ),
+    { concurrency: 5 }
+  )
+
+  const stamped = yield* now
+  const signals = received.map(({ each, at }) => mailSignal(each, Mail.clampedAt(at, stamped)))
 
   yield* Effect.forEach(signals, sensing.emit, { discard: true })
   yield* files.change((latest) => ({ ...latest, mail: outcome.value.latest }))

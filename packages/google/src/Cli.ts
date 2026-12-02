@@ -21,6 +21,18 @@ class Refused
   }
 }
 
+class EventNotFound extends Schema.TaggedError<EventNotFound>()("EventNotFound", {
+  calendar: Wire.CalendarId,
+  event: Wire.EventId,
+  cause: Schema.Defect()
+}) {
+  override get message(): string {
+    return `event ${this.event} wasn't found on the ${this.calendar} calendar (HTTP 404); if it's on a shared calendar, pass --calendar <address>`
+  }
+}
+
+const PRIMARY = Wire.CalendarId.make("primary")
+
 const refuse = (issue: string) => Effect.fail(new Refused({ issue: Refused.fields.issue.make(issue) }))
 
 const stdinText = Effect.gen(function*() {
@@ -167,7 +179,8 @@ const label = Command.make(
         ))
     })
 
-    const changed = yield* client.label(id, yield* resolve(list(add)), yield* resolve(list(remove)))
+    const changes = Mail.labelChanges(yield* resolve(list(add)), yield* resolve(list(remove)))
+    const changed = yield* client.label(id, changes.add, changes.remove)
 
     yield* out({ id: changed.id, labels: changed.labelIds ?? [] })
   })
@@ -257,7 +270,13 @@ const event = Command.make(
     const client = yield* Client.make
     const zone = yield* DateTime.CurrentTimeZone
 
-    yield* out(Calendar.summary(yield* client.event(calendar, id), calendar, zone))
+    const found = yield* client.event(calendar, id).pipe(
+      Effect.mapError((error) =>
+        error.status === 404 && calendar === PRIMARY ? new EventNotFound({ calendar, event: id, cause: error }) : error
+      )
+    )
+
+    yield* out(Calendar.summary(found, calendar, zone))
   })
 ).pipe(Command.withDescription("One event"))
 
