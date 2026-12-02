@@ -3,6 +3,8 @@ import { Extension, Thread } from "eld"
 
 export const seen: Array<string> = []
 
+export const observed: Array<string> = []
+
 export const attempts = { count: 0 }
 
 const Config = Schema.Struct({ failFirst: Schema.Boolean, threads: Schema.Array(Schema.String) })
@@ -18,7 +20,14 @@ export default Extension.make({
 
     yield* Effect.forEach(
       config.threads,
-      (thread) => eld.turn(Thread.nameOf(thread), Thread.Text.make(`hi from ${thread}`)),
+      (thread) =>
+        eld.turn(
+          Thread.nameOf(thread),
+          Thread.Text.make(`hi from ${thread}`),
+          Option.some((event) => {
+            observed.push(`${thread}:${event._tag}:${event.tool}`)
+          })
+        ),
       { concurrency: "unbounded" }
     )
     seen.push("done")

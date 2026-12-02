@@ -124,9 +124,9 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
       channel: Option.getOrUndefined(extension.channel)
     })
 
-  const answer = (thread: Thread.Name, text: Thread.Text) =>
+  const answer = (thread: Thread.Name, text: Thread.Text, onEvent: Option.Option<Thread.TurnObserver>) =>
     Option.match(Command.parse(text), {
-      onNone: () => pi.turn(listener.session, session, chatWith(thread), person, text),
+      onNone: () => pi.turn(listener.session, session, chatWith(thread), person, text, onEvent),
       onSome: Command.Command.match({
         New: () => pi.fresh(listener.session, thread).pipe(Effect.as(Command.started)),
         Status: () => pi.status(listener.session, session, chatWith(thread), person).pipe(Effect.map(Command.describe)),
@@ -156,7 +156,8 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
             sentSince ? Effect.succeed(Thread.Steered.make(false)) : pi.steer(listener.session, thread, text)
           )
         ),
-    turn: (thread, text) => Effect.flatMap(lockFor(thread), (lock) => lock.withPermits(1)(answer(thread, text)))
+    turn: (thread, text, onEvent) =>
+      Effect.flatMap(lockFor(thread), (lock) => lock.withPermits(1)(answer(thread, text, onEvent)))
   }
 
   const compactIdle = (idle: Time.Minutes) =>

@@ -1,11 +1,12 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Fiber, FileSystem, Latch, Layer, Path, Ref, Schedule, Schema, type Scope } from "effect"
+import { Effect, Fiber, FileSystem, Latch, Layer, Option, Path, Ref, Schedule, Schema, type Scope } from "effect"
 import { FetchHttpClient, type HttpClient } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
-import { type Extension, Thread } from "eld"
+import { type Extension, Settings, Thread } from "eld"
 import * as FileError from "eld/FileError"
-import { Directory } from "eld/Paths"
+import { Home } from "eld/Home"
+import { Directory, File } from "eld/Paths"
 import { createServer, type IncomingMessage, type Server } from "node:http"
 import * as Config from "../src/Config.ts"
 import * as Listener from "../src/Listener.ts"
@@ -145,7 +146,7 @@ const fakeBlueBubbles = Effect.acquireRelease(
   ({ server }) => Effect.promise(() => new Promise<void>((resolve) => server.close(() => resolve())))
 ).pipe(Effect.map(({ fake }): FakeBlueBubbles => fake))
 
-const configFor = (fake: FakeBlueBubbles, port: number, extra: Readonly<Record<string, string>>) =>
+const configFor = (fake: FakeBlueBubbles, port: number, extra: Readonly<Record<string, string | boolean>>) =>
   Schema.decodeSync(Config.Config)({
     server: fake.url,
     password: "s3cret",
@@ -165,7 +166,11 @@ const deliverHook = (hook: string, data: Sent) =>
 const text = (hook: string, from: string, body: string) => deliverHook(hook, message(from, body, 0))
 
 const scriptedEld = (
-  reply: (thread: Thread.Name, text: Thread.Text) => Effect.Effect<Thread.Reply>,
+  reply: (
+    thread: Thread.Name,
+    text: Thread.Text,
+    onEvent: Option.Option<Thread.TurnObserver>
+  ) => Effect.Effect<Thread.Reply>,
   steers: (text: Thread.Text) => boolean = () => false
 ) =>
   Effect.gen(function*() {
@@ -180,17 +185,21 @@ const scriptedEld = (
       emit: () => Effect.die("no signals in these tests"),
       steer: (_, said) => Effect.succeed(Thread.Steered.make(steers(said))),
       cancel: () => Effect.die("no signals in these tests"),
-      turn: Effect.fn("turn")(function*(thread, said) {
+      turn: Effect.fn("turn")(function*(thread, said, onEvent) {
         yield* Ref.update(turns, (all) => [...all, { thread, text: said }])
 
-        return yield* reply(thread, said)
+        return yield* reply(thread, said, onEvent)
       })
     }
 
     return { eld, turns }
   })
 
-const listening = (fake: FakeBlueBubbles, eld: Extension.Eld, extra: Readonly<Record<string, string>> = {}) =>
+const listening = (
+  fake: FakeBlueBubbles,
+  eld: Extension.Eld,
+  extra: Readonly<Record<string, string | boolean>> = {}
+) =>
   Effect.gen(function*() {
     const port = yield* Effect.promise(freePort)
     const fiber = yield* Listener.listen(configFor(fake, port, extra), eld).pipe(Effect.scoped, Effect.forkScoped)
@@ -199,8 +208,26 @@ const listening = (fake: FakeBlueBubbles, eld: Extension.Eld, extra: Readonly<Re
     return { fiber, hook }
   })
 
-const services = <E>(effect: Effect.Effect<void, E, NodeServices.NodeServices | HttpClient.HttpClient | Scope.Scope>) =>
-  effect.pipe(Effect.scoped, Effect.provide(Layer.mergeAll(FetchHttpClient.layer, NodeServices.layer)))
+const testHome = Layer.succeed(
+  Home,
+  Home.of({
+    root: Directory.make("/home/test/.eld"),
+    settings: File.make("/home/test/.eld/eld.json"),
+    secrets: File.make("/home/test/.eld/secrets.json"),
+    jobs: Directory.make("/home/test/.eld/jobs"),
+    state: File.make("/home/test/.eld/state.json"),
+    signals: Directory.make("/home/test/.eld/signals"),
+    calibration: Directory.make("/home/test/.eld/calibration"),
+    sessions: Directory.make("/home/test/.eld/sessions"),
+    runs: Directory.make("/home/test/.eld/runs"),
+    socket: File.make("/home/test/.eld/eld.sock"),
+    cwd: Directory.make("/home/test")
+  })
+)
+
+const services = <E>(
+  effect: Effect.Effect<void, E, NodeServices.NodeServices | HttpClient.HttpClient | Home | Scope.Scope>
+) => effect.pipe(Effect.scoped, Effect.provide(Layer.mergeAll(FetchHttpClient.layer, NodeServices.layer, testHome)))
 
 const remember = Effect.fn(function*(eld: Extension.Eld, minutesAgo: number) {
   const fs = yield* FileSystem.FileSystem
@@ -427,6 +454,73 @@ describe("Listener", () => {
         "and this?"
       ])
       expect(fake.sent).toEqual([])
+    })))
+
+  it.live("sends a separate trace bubble right before the reply when trace is enabled", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+
+      const { eld } = yield* scriptedEld((_thread, _said, onEvent) =>
+        Effect.sync(() => {
+          Option.map(onEvent, (notify) => {
+            notify(Thread.TurnEvent.cases.ToolStarted.make({
+              id: Thread.CallId.make("c1"),
+              tool: Settings.ToolName.make("read"),
+              input: Thread.ToolInput.make({ path: "/home/test/ontology/tasks/groceries.md" })
+            }))
+            notify(Thread.TurnEvent.cases.ToolStarted.make({
+              id: Thread.CallId.make("c2"),
+              tool: Settings.ToolName.make("edit"),
+              input: Thread.ToolInput.make({ path: "ontology/tasks/groceries.md" })
+            }))
+          })
+
+          return Thread.Reply.make("Added oat milk.")
+        })
+      )
+
+      const { hook } = yield* listening(fake, eld, { trace: true })
+
+      yield* Effect.promise(() => text(hook, "+15551234567", "add oat milk"))
+      yield* Effect.promise(() => fake.delivered(2))
+
+      expect(fake.sent).toEqual([
+        {
+          chatGuid: "iMessage;-;+15551234567",
+          message: "> read ontology/tasks/groceries.md\n> edit ontology/tasks/groceries.md"
+        },
+        {
+          chatGuid: "iMessage;-;+15551234567",
+          message: "Added oat milk."
+        }
+      ])
+    })))
+
+  it.live("keeps tool calls quiet when trace is off", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+
+      const { eld } = yield* scriptedEld((_thread, _said, onEvent) =>
+        Effect.sync(() => {
+          Option.map(onEvent, (notify) => {
+            notify(Thread.TurnEvent.cases.ToolStarted.make({
+              id: Thread.CallId.make("c1"),
+              tool: Settings.ToolName.make("edit"),
+              input: Thread.ToolInput.make({ path: "ontology/tasks/groceries.md" })
+            }))
+          })
+
+          return Thread.Reply.make("Added oat milk.")
+        })
+      )
+
+      const { hook } = yield* listening(fake, eld)
+
+      yield* Effect.promise(() => text(hook, "+15551234567", "add oat milk"))
+      yield* Effect.promise(() => fake.delivered(1))
+      yield* settle
+
+      expect(fake.sent).toEqual([{ chatGuid: "iMessage;-;+15551234567", message: "Added oat milk." }])
     })))
 
   it.live("removes its webhook when it stops", () =>

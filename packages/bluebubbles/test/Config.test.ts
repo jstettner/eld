@@ -13,6 +13,13 @@ describe("Config", () => {
     expect(Redacted.value(config.password)).toBe("s3cret")
     expect(String(config.password)).not.toContain("s3cret")
     expect(config.shortcut).toBeUndefined()
+    expect(config.trace).toBe(false)
+  })
+
+  it("enables tool traces when asked", () => {
+    const config = decode({ password: "s3cret", allow: ["+15551234567"], home: "+15551234567", trace: true })
+
+    expect(config.trace).toBe(true)
   })
 
   it("takes the shortcut that sends texts, and refuses an empty one", () => {

@@ -1,5 +1,6 @@
 import {
   type AgentSession,
+  type AgentSessionEvent,
   createAgentSession,
   type CreateAgentSessionOptions,
   DefaultResourceLoader,
@@ -109,6 +110,44 @@ const replyOf = (session: AgentSession): Thread.Reply => {
   return Thread.Reply.make(content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("").trim())
 }
 
+const decodeCallId = Schema.decodeUnknownOption(Thread.CallId)
+
+const decodeToolName = Schema.decodeUnknownOption(Settings.ToolName)
+
+const turnEventOf = (event: AgentSessionEvent): Option.Option<Thread.TurnEvent> => {
+  if (event.type === "tool_execution_start") {
+    return Option.map(
+      Option.all({ id: decodeCallId(event.toolCallId), tool: decodeToolName(event.toolName) }),
+      ({ id, tool }) => Thread.TurnEvent.cases.ToolStarted.make({ id, tool, input: Thread.ToolInput.make(event.args) })
+    )
+  }
+
+  if (event.type === "tool_execution_end") {
+    return Option.map(
+      Option.all({ id: decodeCallId(event.toolCallId), tool: decodeToolName(event.toolName) }),
+      ({ id, tool }) => Thread.TurnEvent.cases.ToolEnded.make({ id, tool, ok: Thread.ToolOk.make(!event.isError) })
+    )
+  }
+
+  return Option.none()
+}
+
+const observe = (session: AgentSession, onEvent: Option.Option<Thread.TurnObserver>) =>
+  Option.match(onEvent, {
+    onNone: () => Effect.void,
+    onSome: (notify) =>
+      Effect.acquireRelease(
+        Effect.sync(() =>
+          session.subscribe((event) => {
+            const parsed = turnEventOf(event)
+
+            if (Option.isSome(parsed)) notify(parsed.value)
+          })
+        ),
+        (unsubscribe) => Effect.sync(unsubscribe)
+      ).pipe(Effect.asVoid)
+  })
+
 const prompt = (text: Job.Prompt | Thread.Text, session: AgentSession) =>
   Effect.tryPromise({
     try: () => session.prompt(text),
@@ -210,7 +249,8 @@ export class Pi extends Context.Service<Pi, {
     session: Settings.Session,
     chat: Environment.Chat,
     person: Settings.Person,
-    text: Thread.Text
+    text: Thread.Text,
+    onEvent: Option.Option<Thread.TurnObserver>
   ) => Effect.Effect<Thread.Reply, RunError | FileError.FileError>
   readonly steer: (name: Job.SessionName, thread: Thread.Name, text: Thread.Text) => Effect.Effect<Thread.Steered>
   readonly fresh: (name: Job.SessionName, thread: Thread.Name) => Effect.Effect<void, FileError.FileError>
@@ -335,7 +375,8 @@ export class Pi extends Context.Service<Pi, {
           session: Settings.Session,
           chat: Environment.Chat,
           person: Settings.Person,
-          text: Thread.Text
+          text: Thread.Text,
+          onEvent: Option.Option<Thread.TurnObserver>
         ) {
           const directory = yield* ThreadFiles.directory(name, chat.thread)
           const sent = yield* ThreadFiles.take(name, chat.thread)
@@ -347,7 +388,7 @@ export class Pi extends Context.Service<Pi, {
             ({ agent, modelRuntime }) =>
               configure(agent, modelRuntime, session).pipe(
                 Effect.andThen(Effect.sync(() => running.set(key, agent))),
-                Effect.andThen(prompt(text, agent))
+                Effect.andThen(Effect.scoped(observe(agent, onEvent).pipe(Effect.andThen(prompt(text, agent)))))
               ),
             ({ agent }) =>
               Effect.sync(() => {

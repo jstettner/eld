@@ -1,10 +1,14 @@
 import { Option, Schema } from "effect"
+import type { Thread } from "eld"
 import * as Config from "./Config.ts"
+import type * as Trace from "./Trace.ts"
 import * as Wire from "./Wire.ts"
 
 export const Notice = Schema.NonEmptyString.pipe(Schema.brand("Notice"))
 
 export type Notice = typeof Notice.Type
+
+export type Message = Thread.Reply | Thread.Text | Notice | Trace.Text
 
 export const Part = Schema.NonEmptyString.pipe(Schema.brand("OutboundPart"))
 

@@ -1,6 +1,5 @@
 import { Effect, FileSystem, Schema } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import type { Thread } from "eld"
 import * as Config from "./Config.ts"
 import * as Outbound from "./Outbound.ts"
 import * as Wire from "./Wire.ts"
@@ -71,7 +70,7 @@ export const make = Effect.fn("Shortcut.make")(function*(shortcut: Config.Shortc
   )
 
   const send = Effect.fn("Shortcut.send")(
-    function*(chat: Wire.ChatGuid, text: Thread.Reply | Thread.Text | Outbound.Notice) {
+    function*(chat: Wire.ChatGuid, text: Outbound.Message) {
       const to = yield* Effect.fromOption(Outbound.handleOf(chat)).pipe(
         Effect.mapError(() => failed(new NotDirect({ chat })))
       )

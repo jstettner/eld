@@ -2,6 +2,7 @@ import { NodeHttpServer } from "@effect/platform-node"
 import { Clock, Effect, FiberMap, Layer, Option, Queue, Ref, Result, Schema, Semaphore } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { type Extension, Thread, Time } from "eld"
+import { Home } from "eld/Home"
 import { randomBytes } from "node:crypto"
 import { createServer } from "node:http"
 import * as Client from "./Client.ts"
@@ -10,6 +11,7 @@ import * as Inbound from "./Inbound.ts"
 import * as Outbound from "./Outbound.ts"
 import * as Seen from "./Seen.ts"
 import * as Sender from "./Sender.ts"
+import * as Trace from "./Trace.ts"
 import * as Wire from "./Wire.ts"
 
 type Answer = typeof Inbound.Decision.cases.Answer.Type
@@ -23,6 +25,7 @@ interface Arrived {
 const decodeMessage = Schema.decodeUnknownOption(Wire.Message)
 
 export const listen = Effect.fn("Listener.listen")(function*(config: Config.Config, eld: Extension.Eld) {
+  const home = yield* Home
   const client = yield* Client.make(config)
   const send = yield* Sender.make(config, client.send)
 
@@ -33,13 +36,36 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
   const mailboxes = new Map<Thread.Name, Queue.Queue<Arrived>>()
   const workers = yield* FiberMap.make<Thread.Name>()
 
+  const sendTrace = (thread: Thread.Name, chat: Wire.ChatGuid) => (bubble: Trace.Text) =>
+    send(chat, bubble).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("couldn't send a trace update").pipe(
+          Effect.annotateLogs({ thread, reason: error.message })
+        )
+      )
+    )
+
+  const runTurn = (thread: Thread.Name, chat: Wire.ChatGuid, text: Thread.Text) =>
+    config.trace
+      ? Effect.scoped(
+        Effect.gen(function*() {
+          const trace = yield* Trace.watch(home.cwd, sendTrace(thread, chat))
+          const reply = yield* Effect.result(eld.turn(thread, text, Option.some(trace.observe)))
+
+          yield* Result.isSuccess(reply) ? trace.finish : trace.discard
+
+          return reply
+        })
+      )
+      : Effect.result(eld.turn(thread, text, Option.none()))
+
   const answer = Effect.fn("Listener.answer")(function*(thread: Thread.Name, batch: ReadonlyArray<Arrived>) {
     const last = batch.at(-1)
 
     if (last === undefined) return
 
     const text = Thread.Text.make(batch.map((each) => each.text).join("\n"))
-    const reply = yield* Effect.result(eld.turn(thread, text))
+    const reply = yield* runTurn(thread, last.chat, text)
 
     yield* Result.match(reply, {
       onSuccess: (said) => (said === "" ? Effect.void : send(last.chat, said)),

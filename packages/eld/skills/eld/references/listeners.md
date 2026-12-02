@@ -23,7 +23,7 @@ A listener is a channel eld answers on, such as iMessage through BlueBubbles. Ea
   next turn. Commands (`/new`, `/status`, `/compact`) are never steered, and neither is a message that arrives after
   something else (a job, `eld send`) texted them during your turn: it's probably about that text, so it waits for a
   turn of its own, after that text appears in the thread.
-- Your final message is what the person receives. They don't see your tool calls or their output.
+- Your final message is what the person receives. By default they don't see your tool calls or their output; a listener may optionally send brief summaries of tool calls as a turn runs.
 - When the person writes again, the thread continues where it left off.
 - A message sent to them from somewhere else, such as a job or `eld send`, appears in their thread as yours,
   marked as sent from another session, so you know they've seen it.

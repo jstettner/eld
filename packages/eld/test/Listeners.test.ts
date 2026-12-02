@@ -11,7 +11,7 @@ import * as Command from "eld/Thread/Command"
 import * as ThreadFiles from "eld/Thread/ThreadFiles"
 import { fileURLToPath } from "node:url"
 import { replies } from "./fixtures/CommandExtension.ts"
-import { attempts, seen } from "./fixtures/RecordingExtension.ts"
+import { attempts, observed, seen } from "./fixtures/RecordingExtension.ts"
 import { steered as steeredTexts } from "./fixtures/SteerExtension.ts"
 
 const fixture = fileURLToPath(new URL("./fixtures/RecordingExtension.ts", import.meta.url))
@@ -84,7 +84,7 @@ const countingPi = Effect.gen(function*() {
         messages: Command.Messages.make(34)
       })
     ),
-    turn: Effect.fn("Pi.turn")(function*(name, session, { listener, thread, channel }, _zone, text) {
+    turn: Effect.fn("Pi.turn")(function*(name, session, { listener, thread, channel }, _zone, text, onEvent) {
       yield* Ref.update(turned, (all) => [...all, text])
       yield* Ref.update(sessions, (all) => [...all, `${name}:${session.model}`])
       yield* Ref.update(chats, (all) => [...all, `${listener}|${thread}|${channel}`])
@@ -93,6 +93,18 @@ const countingPi = Effect.gen(function*() {
 
       yield* Ref.update(running, (map) => new Map(map).set(thread, now + 1))
       yield* Ref.update(peaks, (map) => new Map(map).set(thread, Math.max(map.get(thread) ?? 0, now + 1)))
+      Option.map(onEvent, (notify) => {
+        notify(Thread.TurnEvent.cases.ToolStarted.make({
+          id: Thread.CallId.make("c1"),
+          tool: Settings.ToolName.make("read"),
+          input: Thread.ToolInput.make({ path: "notes.md" })
+        }))
+        notify(Thread.TurnEvent.cases.ToolEnded.make({
+          id: Thread.CallId.make("c1"),
+          tool: Settings.ToolName.make("read"),
+          ok: Thread.ToolOk.make(true)
+        }))
+      })
       yield* Effect.sleep("30 millis")
       yield* Ref.update(running, (map) => new Map(map).set(thread, (map.get(thread) ?? 1) - 1))
 
@@ -116,6 +128,7 @@ describe("Listeners", () => {
   it.live("runs one turn at a time per thread, and different threads side by side", () =>
     Effect.gen(function*() {
       seen.length = 0
+      observed.length = 0
       attempts.count = 0
 
       const settings = settingsWith({ failFirst: false, threads: ["a", "a", "b"] })
@@ -137,6 +150,14 @@ describe("Listeners", () => {
         "recording|a|Replies arrive as test messages.",
         "recording|a|Replies arrive as test messages.",
         "recording|b|Replies arrive as test messages."
+      ])
+      expect(observed.toSorted()).toEqual([
+        "a:ToolEnded:read",
+        "a:ToolEnded:read",
+        "a:ToolStarted:read",
+        "a:ToolStarted:read",
+        "b:ToolEnded:read",
+        "b:ToolStarted:read"
       ])
     }).pipe(Effect.scoped, Effect.provide(services)))
 

@@ -1,6 +1,6 @@
 import { Effect, flow, Record, Redacted, Schedule, Schema } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
-import { type Thread, Time } from "eld"
+import { Time } from "eld"
 import { randomUUID } from "node:crypto"
 import type * as Config from "./Config.ts"
 import * as Outbound from "./Outbound.ts"
@@ -87,7 +87,7 @@ export const make = Effect.fn("Client.make")(function*(config: Config.Config) {
   })
 
   const send = Effect.fn("Client.send")(
-    function*(chat: Wire.ChatGuid, text: Thread.Reply | Thread.Text | Outbound.Notice) {
+    function*(chat: Wire.ChatGuid, text: Outbound.Message) {
       yield* Effect.forEach(Outbound.parts(text), (part) =>
         HttpClientRequest.post("/api/v1/message/text").pipe(
           HttpClientRequest.schemaBodyJson(SendText)({
