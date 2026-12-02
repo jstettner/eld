@@ -2,6 +2,7 @@ import { Array, Option, Record, Schema } from "effect"
 import { Time } from "eld"
 import * as Conventions from "./Conventions.ts"
 import * as Overview from "./Overview.ts"
+import * as Stamp from "./Stamp.ts"
 
 export const Pattern = Schema.String.pipe(Schema.brand("EvalPattern"))
 
@@ -65,18 +66,6 @@ export const Window = Schema.Struct({ from: Time.EpochMillis, to: Time.EpochMill
 
 export type Window = typeof Window.Type
 
-const createdAt = (text: string): Option.Option<number> => {
-  const match = /^---\n[\s\S]*?^created:[ \t]*(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?[ \t]*$/m.exec(text)
-
-  if (match === null) return Option.none()
-
-  const [, year, month, day, hour, minute] = match
-
-  return Option.some(
-    new Date(Number(year), Number(month) - 1, Number(day), Number(hour ?? 0), Number(minute ?? 0)).getTime()
-  )
-}
-
 const tagsOf = (text: string): ReadonlyArray<string> =>
   [...(/^Tags:(.*)$/m.exec(text)?.[1] ?? "").matchAll(/\[\[([^\]|#]+)/g)].map((match) =>
     (match[1] ?? "").trim().toLowerCase()
@@ -114,7 +103,7 @@ export const judge = (before: Snapshot, after: Snapshot, window: Window, check: 
       verdict(
         Record.keys(after).filter((path) => !Record.has(before, path) && !path.startsWith("tags/")).every((path) =>
           Option.exists(
-            Option.flatMap(Record.get(after, path), createdAt),
+            Option.flatMap(Record.get(after, path), Stamp.createdAt),
             (at) => at >= window.from - 3 * 60_000 && at <= window.to + 2 * 60_000
           )
         ),
