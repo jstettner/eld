@@ -82,6 +82,12 @@ const Updates = Schema.Literals(["all", "externalOnly", "none"])
 
 export type Updates = typeof Updates.Type
 
+const paged = (request: HttpClientRequest.HttpClientRequest, token: Option.Option<Wire.PageToken>) =>
+  Option.match(token, {
+    onNone: () => request,
+    onSome: (each) => HttpClientRequest.setUrlParam(request, "pageToken", each)
+  })
+
 export const make = Effect.gen(function*() {
   const auth = yield* Auth
   const endpoints = yield* Endpoints
@@ -102,12 +108,6 @@ export const make = Effect.gen(function*() {
   const writing = signed.pipe(HttpClient.timeout("60 seconds"))
 
   const gmail = (path: string) => `${endpoints.gmail}${path}`
-
-  const paged = (request: HttpClientRequest.HttpClientRequest, token: Option.Option<Wire.PageToken>) =>
-    Option.match(token, {
-      onNone: () => request,
-      onSome: (each) => HttpClientRequest.setUrlParam(request, "pageToken", each)
-    })
 
   const gone = (call: typeof Call.Type, status: number) => ({
     HttpClientError: (error: HttpClientError.HttpClientError) =>

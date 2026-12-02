@@ -27,12 +27,15 @@ describe("Calendar.timed", () => {
   })
 })
 
-describe("Calendar.answered", () => {
-  const event = (attendees: ReadonlyArray<Wire.Attendee>): Wire.Event => ({ id: Wire.EventId.make("e"), attendees })
+const invitedEvent = (attendees: ReadonlyArray<Wire.Attendee>): Wire.Event => ({
+  id: Wire.EventId.make("e"),
+  attendees
+})
 
+describe("Calendar.answered", () => {
   it("changes only the calendar's own answer", () => {
     const answered = Calendar.answered(
-      event([
+      invitedEvent([
         { email: Wire.Attendee.fields.email.make("bot@x.com"), self: Wire.Attendee.fields.self.make(true) },
         { email: Wire.Attendee.fields.email.make("jack@x.com"), responseStatus: Wire.Response.make("accepted") }
       ]),
@@ -45,9 +48,8 @@ describe("Calendar.answered", () => {
   })
 
   it("has nothing to answer when the calendar isn't invited", () => {
-    expect(Calendar.answered(event([{ email: Wire.Attendee.fields.email.make("jack@x.com") }]), "accepted")).toEqual(
-      Option.none()
-    )
+    expect(Calendar.answered(invitedEvent([{ email: Wire.Attendee.fields.email.make("jack@x.com") }]), "accepted"))
+      .toEqual(Option.none())
   })
 })
 
@@ -128,15 +130,15 @@ describe("Calendar.summary", () => {
   })
 })
 
+const timedEvent = (id: string, start: Wire.When): Wire.Event => ({ id: Wire.EventId.make(id), start, end: start })
+
 describe("Calendar.merged", () => {
   it("lists every calendar's events in time order, each saying its calendar", () => {
-    const event = (id: string, start: Wire.When): Wire.Event => ({ id: Wire.EventId.make(id), start, end: start })
-
     const listed = Calendar.merged([
-      { calendar: personal, events: [event("show", at("2026-12-05T18:30:00-05:00"))] },
+      { calendar: personal, events: [timedEvent("show", at("2026-12-05T18:30:00-05:00"))] },
       {
         calendar: work,
-        events: [event("standup", at("2026-12-04T09:45:00-05:00")), event("offsite", on("2026-12-05"))]
+        events: [timedEvent("standup", at("2026-12-04T09:45:00-05:00")), timedEvent("offsite", on("2026-12-05"))]
       }
     ], newYork)
 

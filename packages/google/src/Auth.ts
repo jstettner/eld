@@ -66,6 +66,12 @@ const MARGIN = 60_000
 export const fresh = (held: Option.Option<Held>, now: Time.EpochMillis): Option.Option<Redacted.Redacted<string>> =>
   Option.map(Option.filter(held, ({ until }) => until - MARGIN > now), ({ token }) => token)
 
+const secret = (all: Secrets.Secrets, name: Secrets.Name) =>
+  Option.match(Record.get(all, name), {
+    onNone: () => Effect.fail(new AuthError({ reason: new MissingSecret({ secret: name }) })),
+    onSome: (value) => Effect.succeed(Redacted.value(value))
+  })
+
 export class Auth extends Context.Service<Auth, {
   readonly token: Effect.Effect<Redacted.Redacted<string>, AuthError>
 }>()("google/Auth") {
@@ -80,12 +86,6 @@ export class Auth extends Context.Service<Auth, {
       const endpoints = yield* Endpoints
       const files = yield* Effect.context<FileSystem.FileSystem | Home>()
       const held = yield* Ref.make(Option.none<Held>())
-
-      const secret = (all: Secrets.Secrets, name: Secrets.Name) =>
-        Option.match(Record.get(all, name), {
-          onNone: () => Effect.fail(new AuthError({ reason: new MissingSecret({ secret: name }) })),
-          onSome: (value) => Effect.succeed(Redacted.value(value))
-        })
 
       const refresh = Effect.gen(function*() {
         const all = yield* SecretsFile.read().pipe(

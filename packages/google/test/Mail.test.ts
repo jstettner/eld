@@ -94,17 +94,17 @@ describe("Mail.compose", () => {
   })
 })
 
+const added = (id: string, labels: ReadonlyArray<string>) => ({
+  message: {
+    id: Wire.MessageId.make(id),
+    threadId: Wire.ThreadId.make("t"),
+    labelIds: labels.map((label) => Wire.LabelId.make(label))
+  }
+})
+
 describe("Mail.added", () => {
   it("keeps each message added to the label once", () => {
     const inbox = Wire.LabelId.make("INBOX")
-
-    const added = (id: string, labels: ReadonlyArray<string>) => ({
-      message: {
-        id: Wire.MessageId.make(id),
-        threadId: Wire.ThreadId.make("t"),
-        labelIds: labels.map((label) => Wire.LabelId.make(label))
-      }
-    })
 
     const found = Mail.added(
       [{ messagesAdded: [added("a", ["INBOX"]), added("b", ["SENT"])] }, { messagesAdded: [added("a", ["INBOX"])] }],
