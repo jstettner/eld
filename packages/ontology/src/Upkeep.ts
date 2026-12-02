@@ -12,7 +12,7 @@ import * as Overview from "./Overview.ts"
 
 const ToolPath = Schema.String.pipe(Schema.brand("ToolPath"))
 
-export const decodePath = Schema.decodeUnknownOption(Schema.Struct({ path: ToolPath }))
+const decodePath = Schema.decodeUnknownOption(Schema.Struct({ path: ToolPath }))
 
 const catalogOf = Effect.fn("Upkeep.catalogOf")(function*(vault: Directory) {
   const fs = yield* FileSystem.FileSystem

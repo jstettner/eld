@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { NodeServices } from "@effect/platform-node"
-import { Layer, Option } from "effect"
+import { Layer, Option, Schema } from "effect"
 import { Extension, Settings } from "eld"
 import { Home } from "eld/Home"
 import { Directory } from "eld/Paths"
@@ -9,7 +9,6 @@ import { dirname, resolve } from "node:path"
 import { Type } from "typebox"
 import * as Dream from "./Dream.ts"
 import * as Guard from "./Guard.ts"
-import { decodePath } from "./Upkeep.ts"
 
 const services = Home.layer.pipe(Layer.provideMerge(NodeServices.layer))
 
@@ -22,6 +21,10 @@ const real = (path: string): string => {
     return parent === path ? path : resolve(real(parent), path.slice(parent.length + 1))
   }
 }
+
+const ToolPath = Schema.String.pipe(Schema.brand("ToolPath"))
+
+const decodePath = Schema.decodeUnknownOption(Schema.Struct({ path: ToolPath }))
 
 export default function(pi: ExtensionAPI) {
   const runtime = Extension.runtime(pi, services)
