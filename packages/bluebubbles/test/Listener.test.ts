@@ -65,9 +65,11 @@ const message = (from: string, body: string, minutesAgo: number, guid: string = 
   chats: [{ guid: `iMessage;-;${from}` }]
 })
 
+const noop = () => undefined
+
 const fakeBlueBubbles = Effect.acquireRelease(
   Effect.gen(function*() {
-    let resolveRegistered: (hook: string) => void = () => undefined
+    let resolveRegistered: (hook: string) => void = noop
     const registered = new Promise<string>((resolve) => (resolveRegistered = resolve))
     const webhooks = new Map<number, string>()
     const sent: Array<{ chatGuid: string; message: string }> = []
