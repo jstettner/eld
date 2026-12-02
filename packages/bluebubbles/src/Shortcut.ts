@@ -1,12 +1,11 @@
 import { Effect, FileSystem, Schema } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
+import { ExitCode } from "eld/Process"
 import * as Config from "./Config.ts"
 import * as Outbound from "./Outbound.ts"
 import * as Wire from "./Wire.ts"
 
 const PROGRAM = "/usr/bin/shortcuts"
-
-const ExitCode = Schema.Int.pipe(Schema.brand("ExitCode"))
 
 class NotRun extends Schema.TaggedError<NotRun>()("NotRun", { cause: Schema.Defect() }) {
   override get message(): string {
