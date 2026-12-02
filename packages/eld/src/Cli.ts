@@ -222,7 +222,9 @@ const agentDir = () => Directory.make(getAgentDir())
 const temporary = Effect.gen(function*() {
   const fs = yield* FileSystem.FileSystem
 
-  return Directory.make(yield* fs.makeTempDirectoryScoped({ prefix: "eld-" }).pipe(Effect.orDie))
+  return Directory.make(
+    yield* fs.makeTempDirectoryScoped({ prefix: "eld-" }).pipe(Effect.mapError(FileError.unwritable("eld-")))
+  )
 })
 
 const tar = (args: ReadonlyArray<string>, options: ChildProcess.CommandOptions) =>

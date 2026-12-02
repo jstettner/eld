@@ -59,9 +59,9 @@ describe("Tools.decide", () => {
     }).pipe(Effect.provideServiceEffect(Home, account()), Effect.scoped, Effect.provide(NodeServices.layer)))
 })
 
-describe("Tools.decide, after they were told", () => {
-  const told = (subject: string) => Tools.decide(chat, { subjects: [subject], decision: "told" })
+const told = (subject: string) => Tools.decide(chat, { subjects: [subject], decision: "told" })
 
+describe("Tools.decide, after they were told", () => {
   it.effect("won't hold a subject they were told about when nothing new has arrived on it", () =>
     Effect.gen(function*() {
       yield* told("vault:tasks/rent.md")
