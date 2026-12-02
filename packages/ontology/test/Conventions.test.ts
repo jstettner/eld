@@ -2,12 +2,21 @@ import { describe, expect, it } from "@effect/vitest"
 import * as Conventions from "../src/Conventions.ts"
 import * as Overview from "../src/Overview.ts"
 
-const stubs: ReadonlySet<Conventions.Tag> = new Set([Conventions.Tag.make("shopping"), Conventions.Tag.make("family")])
+const known = Conventions.catalog([
+  Conventions.VaultPath.make("tags/shopping.md"),
+  Conventions.VaultPath.make("tags/family.md"),
+  Conventions.VaultPath.make("people/Rosa Alvarez.md"),
+  Conventions.VaultPath.make("topics/Garden.md")
+])
 
 const tags = (path: string, text: string) =>
-  Conventions.problems(Conventions.VaultPath.make(path), Overview.NoteText.make(text), stubs).map((problem) =>
+  Conventions.problems(Conventions.VaultPath.make(path), Overview.NoteText.make(text), known).map((problem) =>
     problem._tag
   )
+
+const fixes = (text: string) =>
+  Conventions.problems(Conventions.VaultPath.make("tasks/Water the plants.md"), Overview.NoteText.make(text), known)
+    .map(Conventions.describe)
 
 const task = (header: string, body = "## Log\n") =>
   `---\ncreated: 2026-10-12 15:40\naliases: []\n---\n${header}\n\n# Water the plants\n\n${body}`
@@ -46,12 +55,33 @@ describe("Conventions.problems", () => {
     expect(tags("topics/Review.md", "# Review\n")).toEqual(["NoFrontmatter"])
   })
 
-  it("names the fix: where a field goes, or the tag stub to create", () => {
-    const fixes = (text: string) =>
-      Conventions.problems(Conventions.VaultPath.make("tasks/Water the plants.md"), Overview.NoteText.make(text), stubs)
-        .map(Conventions.describe)
+  it("finds broken wikilinks in attendees and the body, while ignoring code and allowing headings and aliases", () => {
+    expect(
+      tags(
+        "tasks/Water the plants.md",
+        task(
+          "Tags: [[family]]\nAttendees: [[Rosa Alvarez]]",
+          "See [[Garden#Ferns|the fern shelf]], | [[Rosa Alvarez\\|Rosa]] |, and [[Water the plants]].\n\n`[[Not a note]]`\n\n```md\n[[Also ignored]]\n```\n"
+        )
+      )
+    ).toEqual([])
 
+    expect(
+      tags(
+        "tasks/Water the plants.md",
+        task("Tags:\nAttendees: [[Nobody]]", "Follow up with [[Missing Person]] and [[Rosa Alvarez\\]].\n")
+      )
+    ).toEqual(["BrokenLink", "BrokenLink", "BrokenLink"])
+  })
+
+  it("names the fix: where a field goes, existing tags for an unstubbed tag, or the missing note title", () => {
     expect(fixes(task("Tags:", "Tags: [[family]]\n")).some((fix) => fix.includes("above the # title"))).toBe(true)
-    expect(fixes(task("Tags: [[wish-list]]")).some((fix) => fix.includes("tags/wish-list.md"))).toBe(true)
+
+    const unstubbed = fixes(task("Tags: [[wish-list]]")).find((fix) => fix.includes("tags/wish-list.md"))
+
+    expect(unstubbed).toContain("[[family]]")
+    expect(unstubbed).toContain("[[shopping]]")
+
+    expect(fixes(task("Tags:", "Check [[No Such Note]].\n")).some((fix) => fix.includes("[[No Such Note]]"))).toBe(true)
   })
 })

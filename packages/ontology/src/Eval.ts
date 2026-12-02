@@ -137,17 +137,13 @@ export const judge = (before: Snapshot, after: Snapshot, window: Window, check: 
         why
       ),
     Valid: ({ why }) => {
-      const stubs = new Set(
-        Record.keys(after).filter((path) => path.startsWith("tags/")).map((path) =>
-          Conventions.Tag.make(path.slice(5).replace(/\.md$/, "").toLowerCase())
-        )
-      )
+      const known = Conventions.catalog(Record.keys(after))
 
       return verdict(
         Record.keys(after).filter((path) =>
           Option.getOrUndefined(Record.get(before, path)) !== Option.getOrUndefined(Record.get(after, path))
         ).every((path) =>
-          Conventions.problems(path, Overview.NoteText.make(Option.getOrElse(Record.get(after, path), () => "")), stubs)
+          Conventions.problems(path, Overview.NoteText.make(Option.getOrElse(Record.get(after, path), () => "")), known)
             .length === 0
         ),
         why

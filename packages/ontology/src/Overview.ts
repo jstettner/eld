@@ -36,7 +36,7 @@ export type Row = typeof Row.Type
 const titleOf = (path: NotePath): string => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "")
 
 const linksIn = (text: string): ReadonlyArray<string> =>
-  Array.dedupe([...text.matchAll(/\[\[([^\]|#]+)(?:[#|][^\]]*)?\]\]/g)].flatMap((match) => {
+  Array.dedupe([...text.matchAll(/\[\[([^\]|#\n]+?)(?:\\?\|[^\]\n]*|#[^\]\n]*)?\]\]/g)].flatMap((match) => {
     const target = match[1]?.trim()
 
     return target === undefined || target === "" ? [] : [target]

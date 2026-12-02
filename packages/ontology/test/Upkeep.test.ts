@@ -103,6 +103,38 @@ describe("Upkeep.watch", () => {
       const fine = yield* Effect.promise(async () => onResult?.(event, { cwd: root }))
 
       expect(JSON.stringify(broken)).toContain("tags/outings.md")
+      expect(JSON.stringify(broken)).toContain("[[family]]")
       expect(fine).toBeUndefined()
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("flags broken wikilinks in a note and stays quiet once the linked note exists", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const { root, vault, handlers } = yield* vaultIn
+      const [onResult] = handlers.get("tool_result") ?? []
+      const note = path.join(vault, "events", "Picnic.md")
+
+      const event = {
+        toolName: "write",
+        input: { path: "ontology/events/Picnic.md" },
+        content: [{ type: "text", text: "Wrote it." }],
+        isError: false
+      }
+
+      yield* fs.writeFileString(note, `${picnic}\nWith [[Rosa Alvarez]].\n`)
+
+      const missing = yield* Effect.promise(async () => onResult?.(event, { cwd: root }))
+
+      yield* fs.makeDirectory(path.join(vault, "people"), { recursive: true })
+      yield* fs.writeFileString(
+        path.join(vault, "people", "Rosa Alvarez.md"),
+        "---\ncreated: 2026-11-23 18:01\naliases: []\n---\nTags: [[family]]\n\n# Rosa Alvarez\n"
+      )
+
+      const linked = yield* Effect.promise(async () => onResult?.(event, { cwd: root }))
+
+      expect(JSON.stringify(missing)).toContain("[[Rosa Alvarez]]")
+      expect(linked).toBeUndefined()
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })

@@ -14,27 +14,35 @@ const ToolPath = Schema.String.pipe(Schema.brand("ToolPath"))
 
 const decodePath = Schema.decodeUnknownOption(Schema.Struct({ path: ToolPath }))
 
-const stubsIn = Effect.fn("Upkeep.stubsIn")(function*(vault: Directory) {
+const catalogOf = Effect.fn("Upkeep.catalogOf")(function*(vault: Directory) {
   const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const tags = path.join(vault, "tags")
 
-  if (!(yield* fs.exists(tags).pipe(Effect.orElseSucceed(() => false)))) return new Set<Conventions.Tag>()
+  if (!(yield* fs.exists(vault).pipe(Effect.orElseSucceed(() => false)))) return Conventions.catalog([])
 
-  const files = yield* fs.readDirectory(tags).pipe(Effect.mapError(FileError.unreadable(tags)))
+  const files = yield* fs.readDirectory(vault, { recursive: true }).pipe(Effect.mapError(FileError.unreadable(vault)))
 
-  return new Set(
-    files.filter((file) => file.endsWith(".md")).map((file) => Conventions.Tag.make(file.slice(0, -3).toLowerCase()))
-  )
+  return Conventions.catalog(files.map((file) => Conventions.VaultPath.make(file)))
 })
 
-export const problemsOf = Effect.fn("Upkeep.problemsOf")(function*(vault: Directory, note: Conventions.VaultPath) {
+export const check = Effect.fn("Upkeep.check")(function*(
+  vault: Directory,
+  notes: ReadonlyArray<Conventions.VaultPath>
+) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const file = path.join(vault, note)
-  const text = yield* fs.readFileString(file).pipe(Effect.mapError(FileError.unreadable(file)))
+  const known = yield* catalogOf(vault)
 
-  return Conventions.problems(note, Overview.NoteText.make(text), yield* stubsIn(vault))
+  return yield* Effect.forEach(notes, (note) => {
+    const file = path.join(vault, note)
+
+    return fs.readFileString(file).pipe(
+      Effect.mapError(FileError.unreadable(file)),
+      Effect.map((text): Conventions.Found => ({
+        note,
+        problems: Conventions.problems(note, Overview.NoteText.make(text), known)
+      }))
+    )
+  })
 })
 
 const fingerprints = Effect.fn("Upkeep.fingerprints")(function*(vault: Directory) {
@@ -72,8 +80,13 @@ const fingerprints = Effect.fn("Upkeep.fingerprints")(function*(vault: Directory
 })
 
 const found = Effect.fn("Upkeep.found")(function*(vault: Directory, notes: ReadonlyArray<Conventions.VaultPath>) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const known = yield* catalogOf(vault).pipe(Effect.orElseSucceed(() => Conventions.catalog([])))
+
   const each = yield* Effect.forEach(notes, (note) =>
-    problemsOf(vault, note).pipe(
+    fs.readFileString(path.join(vault, note)).pipe(
+      Effect.map((text) => Conventions.problems(note, Overview.NoteText.make(text), known)),
       Effect.orElseSucceed((): ReadonlyArray<Conventions.Problem> => []),
       Effect.map((problems): Conventions.Found => ({ note, problems }))
     ))

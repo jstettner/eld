@@ -10,7 +10,7 @@ Status: waiting on Ben
 
 # Hire a designer
 
-Talking to [[Ben Hollis]] and [[Acme|Acme Inc]].
+Talking to [[Ben Hollis]] and [[Acme|Acme Inc]], plus | [[Ben Hollis\\|Ben]] |.
 
 ## Log
 - 2026-09-02 first call

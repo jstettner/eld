@@ -114,10 +114,7 @@ const check = Command.make(
       (file) => Effect.map(fs.stat(path.join(root, file)), (info) => info.type === "File")
     )
 
-    const found = yield* Effect.forEach(
-      notes,
-      (note) => Effect.map(Upkeep.problemsOf(root, note), (problems) => ({ note, problems }))
-    )
+    const found = yield* Upkeep.check(root, notes)
 
     const bad = found.filter(({ problems }) => problems.length > 0)
 

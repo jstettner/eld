@@ -19,11 +19,39 @@ const Key = Schema.String.pipe(Schema.brand("FrontmatterKey"))
 
 const Value = Schema.String.pipe(Schema.brand("FieldValue"))
 
-export const Tag = Schema.String.pipe(Schema.brand("TagName"))
+const Tag = Schema.String.pipe(Schema.brand("TagName"))
 
-export type Tag = typeof Tag.Type
+type Tag = typeof Tag.Type
 
 const Title = Schema.String.pipe(Schema.brand("NoteTitle"))
+
+type Title = typeof Title.Type
+
+export interface Catalog {
+  readonly tags: ReadonlySet<Tag>
+  readonly titles: ReadonlySet<Title>
+}
+
+const hidden = (path: string): boolean => path.split("/").some((part) => part.startsWith("."))
+
+const titleOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "")
+
+export const catalog = (paths: ReadonlyArray<VaultPath>): Catalog => {
+  const tags = new Set<Tag>()
+  const titles = new Set<Title>()
+
+  for (const path of paths) {
+    if (hidden(path) || path.startsWith("templates/") || !Schema.is(Overview.NotePath)(path)) continue
+
+    const title = titleOf(path).toLowerCase()
+
+    titles.add(Title.make(title))
+
+    if (path.startsWith("tags/") && !path.slice(5).includes("/")) tags.add(Tag.make(title))
+  }
+
+  return { tags, titles }
+}
 
 const LINKS = /^(?:\s*\[\[[^\]\n]+\]\]\s*,?)*\s*$/
 
@@ -53,7 +81,8 @@ export const Problem = Schema.TaggedUnion({
   Misplaced: { field: Field, where: Schema.Literals(["frontmatter", "body"]) },
   Malformed: { field: Field, value: Value },
   Untitled: { title: Title },
-  Unstubbed: { tag: Tag }
+  Unstubbed: { tag: Tag, existing: Schema.Array(Tag) },
+  BrokenLink: { target: Title }
 }).annotate({ identifier: "ConventionProblem" })
 
 export type Problem = typeof Problem.Type
@@ -84,14 +113,39 @@ export const describe = (problem: Problem): string =>
         }[field]
       }`,
     Untitled: ({ title }) => `After the field lines, the note needs the heading "# ${title}", matching its file name.`,
-    Unstubbed: ({ tag }) =>
-      `[[${tag}]] has no tag note. Reuse an existing tag from tags/ if one means the same, or create tags/${tag}.md from templates/Tag.md.`
+    Unstubbed: ({ tag, existing }) =>
+      existing.length > 0
+        ? `[[${tag}]] has no tag note. Reuse an existing tag (${
+          existing.map((each) => `[[${each}]]`).join(", ")
+        }) if one means the same, or create tags/${tag}.md from templates/Tag.md.`
+        : `[[${tag}]] has no tag note. Reuse an existing tag from tags/ if one means the same, or create tags/${tag}.md from templates/Tag.md.`,
+    BrokenLink: ({ target }) =>
+      `[[${target}]] doesn't match any note in the vault. Fix the title, or create the note if it's worth one.`
   })
 
-const titleOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "")
-
 const linksIn = (value: string): ReadonlyArray<string> =>
-  [...value.matchAll(/\[\[([^\]|#\n]+)/g)].flatMap((match) => Option.toArray(Option.fromNullishOr(match[1]?.trim())))
+  [...value.matchAll(/\[\[([^\]|#\n]+?)(?:\\?\|[^\]\n]*|#[^\]\n]*)?\]\]/g)].flatMap((match) => {
+    const target = match[1]?.trim()
+
+    return target === undefined || target === "" ? [] : [target]
+  })
+
+const stripCode = (value: string): string => value.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]+`/g, "")
+
+const dedupeTargets = (targets: ReadonlyArray<string>): ReadonlyArray<string> => {
+  const seen = new Set<string>()
+  const unique: Array<string> = []
+
+  for (const target of targets) {
+    const key = target.toLowerCase()
+
+    if (seen.has(key)) continue
+    seen.add(key)
+    unique.push(target)
+  }
+
+  return unique
+}
 
 const fieldOf = (line: string): Option.Option<{ readonly field: Field; readonly value: string }> =>
   Option.fromNullishOr(/^(\w+):[ \t]*(.*?)[ \t]*$/.exec(line)).pipe(
@@ -142,9 +196,9 @@ export const report = (found: ReadonlyArray<Found>): string =>
 export const problems = (
   path: VaultPath,
   text: typeof Overview.NoteText.Type,
-  stubs: ReadonlySet<Tag>
+  known: Catalog
 ): ReadonlyArray<Problem> => {
-  if (path.startsWith("templates/") || path.split("/").some((part) => part.startsWith("."))) return []
+  if (path.startsWith("templates/") || hidden(path)) return []
 
   if (!Schema.is(Overview.NotePath)(path)) return [Problem.cases.NotNote.make({})]
 
@@ -158,8 +212,12 @@ export const problems = (
   const body = heading === -1 ? [] : rest.slice(heading + 1)
   const fields = header.flatMap((line) => Option.toArray(fieldOf(line)))
   const title = titleOf(path)
+  const own = Title.make(title.toLowerCase())
 
   const tags = fields.filter(({ field }) => field === "Tags").flatMap(({ value }) => linksIn(value))
+  const existing = [...known.tags].toSorted()
+  const attendeeLinks = fields.filter(({ field }) => field === "Attendees").flatMap(({ value }) => linksIn(value))
+  const bodyLinks = linksIn(stripCode(body.join("\n")))
 
   return [
     ...frontmatterProblems((frontmatter[1] ?? "").split("\n")),
@@ -172,8 +230,15 @@ export const problems = (
     ...Array.dedupe(
       body.flatMap((line) => Option.toArray(fieldOf(line))).map(({ field }) => field)
     ).map((field) => Problem.cases.Misplaced.make({ field, where: "body" })),
-    ...Array.dedupe(tags).filter((tag) => !stubs.has(Tag.make(tag.toLowerCase()))).map((tag) =>
-      Problem.cases.Unstubbed.make({ tag: Tag.make(tag) })
-    )
+    ...Array.dedupe(tags).filter((tag) => !known.tags.has(Tag.make(tag.toLowerCase()))).map((tag) =>
+      Problem.cases.Unstubbed.make({ tag: Tag.make(tag), existing })
+    ),
+    ...dedupeTargets([...attendeeLinks, ...bodyLinks])
+      .filter((target) => {
+        const key = Title.make(target.toLowerCase())
+
+        return key !== own && !known.titles.has(key)
+      })
+      .map((target) => Problem.cases.BrokenLink.make({ target: Title.make(target) }))
   ]
 }

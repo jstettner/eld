@@ -17,6 +17,8 @@ facts, decisions and commitments in the same turn, and **keep it current** (task
 ## Before every write
 
 1. **Search.** `rg -i` the vault for every name, nickname, place and occasion in what you learned. Read the matches.
+   When you'll be tagging a note, check `tags/` (and `rg -F "[[tag]]"` when unsure what a tag groups) rather than
+   copying a tag from a nearby note.
 2. **Find the real subject.** Ask what this is _about_: the occasion, outcome, person or company that other things
    hang off. Someone's travel, a booking, a reservation, a ticket or an email is a detail of something bigger, such as
    a holiday, a wedding, a trip, a deal or a hire. Test: what would the user search for in a year, and what will
@@ -93,8 +95,11 @@ The user's accountant, at [[Hollis & Grant]].
 
 - Frontmatter is exactly `created` and `aliases`. `created` is the date and time now, from the timestamp on the
   latest message, as `YYYY-MM-DD HH:mm`; never guess it. Templates are in `templates/`.
-- Tags go only on the `Tags:` line, never in the body. They link stubs in `tags/` (create a missing one from
-  `templates/Tag.md`). Reuse existing tags; don't make synonyms.
+- Tags go only on the `Tags:` line, never in the body. They link empty stubs in `tags/` (create a missing one from
+  `templates/Tag.md`). Check `tags/` before tagging, reuse existing tags, and don't make synonyms. Subject tags
+  (`[[software]]`, `[[shopping]]`, `[[hiring]]`) group related notes across folders; person-relationship tags
+  (`[[friend]]`, `[[colleague]]`, `[[business-contact]]`, `[[candidate]]`) belong on people notes, not tasks or
+  topics.
 - **Tags are how related notes find each other.** When a note you create or change belongs with notes that already
   exist (a Black Friday list and the standing wishlist; a new hire and the other candidates), give them the same
   subject tag, what they're about (`[[shopping]]`, `[[hiring]]`), not only a kind like `[[collection]]`: add it to
