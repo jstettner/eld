@@ -102,6 +102,7 @@ Change local config only when the person asks.
 
 ## References
 
+- [onboarding](references/onboarding.md): setting up a new eld by chatting, discovering packages, and first-run order.
 - [configuration](references/configuration.md): `eld.json`, sessions, the time zone, what takes effect when.
 - [jobs](references/jobs.md): job files, schedules, where runs go, debugging a job.
 - [signals](references/signals.md): jobs that wake when something happens, timers, and calibration notes.

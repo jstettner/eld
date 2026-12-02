@@ -61,6 +61,10 @@ const chat = (channel?: string) =>
 
 const interactive = Environment.Run.cases.Interactive.make({})
 
+const configured = Environment.Fresh.make(false)
+
+const fresh = Environment.Fresh.make(true)
+
 const unattended = /no one can interrupt it/
 
 const handlersFrom = (person: Settings.Person) =>
@@ -72,7 +76,7 @@ const handlersFrom = (person: Settings.Person) =>
       const loader = new DefaultResourceLoader({
         cwd: directory,
         agentDir: directory,
-        extensionFactories: [extension(job, home, person, index)],
+        extensionFactories: [extension(job, home, person, index, configured)],
         noSkills: true,
         noPromptTemplates: true,
         noThemes: true,
@@ -178,14 +182,14 @@ describe("Environment", () => {
   })
 
   it("names the job, and says no one is watching it", () => {
-    const section = Environment.describe(job, home, index, Option.none())
+    const section = Environment.describe(job, home, index, Option.none(), configured)
 
     expect(section).toContain("morning-brief")
     expect(section).toMatch(unattended)
   })
 
   it("names who a chat is with and where its reply goes, with the listener's channel line", () => {
-    const section = Environment.describe(chat("Replies are texts."), home, index, Option.none())
+    const section = Environment.describe(chat("Replies are texts."), home, index, Option.none(), configured)
 
     expect(section).toContain("+15551234567")
     expect(section).toContain("bluebubbles")
@@ -194,15 +198,15 @@ describe("Environment", () => {
   })
 
   it("leaves out a channel line the listener doesn't give", () => {
-    expect(Environment.describe(chat(), home, index, Option.none())).not.toContain("undefined")
+    expect(Environment.describe(chat(), home, index, Option.none(), configured)).not.toContain("undefined")
   })
 
   it("doesn't call the interactive terminal unattended", () => {
-    expect(Environment.describe(interactive, home, index, Option.none())).not.toMatch(unattended)
+    expect(Environment.describe(interactive, home, index, Option.none(), configured)).not.toMatch(unattended)
   })
 
   it("keeps the model away from the secrets file, wherever eld's home is", () => {
-    expect(Environment.describe(job, Directory.make("/srv/eld-home"), index, Option.none())).toContain(
+    expect(Environment.describe(job, Directory.make("/srv/eld-home"), index, Option.none(), configured)).toContain(
       "Never read /srv/eld-home/secrets.json"
     )
   })
@@ -210,12 +214,12 @@ describe("Environment", () => {
   it("points the model at eld's home, whichever it is", () => {
     const elsewhere = Directory.make("/srv/eld-home")
 
-    expect(Environment.describe(job, elsewhere, index, Option.none())).toContain("/srv/eld-home/eld.json")
+    expect(Environment.describe(job, elsewhere, index, Option.none(), configured)).toContain("/srv/eld-home/eld.json")
   })
 
   it("draws the line between the person's local configuration and the eld runtime", () => {
     const elsewhere = Directory.make("/srv/eld-home")
-    const section = Environment.describe(chat(), elsewhere, index, Option.none())
+    const section = Environment.describe(chat(), elsewhere, index, Option.none(), configured)
 
     expect(section).toContain("/srv/eld-home/skills/")
     expect(section).toContain("/srv/eld-home/calibration/")
@@ -247,17 +251,29 @@ describe("Environment", () => {
       expect(firstText(projected[1])).toMatch(/Coming days: \w{3} \d{4}-\d{2}-\d{2};/)
     }))
 
-  it("carries the eld skill in a chat and the terminal, and says where its references are", () => {
+  it("carries the eld skill in a chat and the terminal, and points at references and shipped packages", () => {
     for (const run of [interactive, chat()]) {
-      const section = Environment.describe(run, home, index, Option.none())
+      const section = Environment.describe(run, home, index, Option.none(), configured)
 
       expect(section).toContain(index)
       expect(section).toContain(Skill.directory)
+      expect(section).toContain(Skill.packages)
     }
   })
 
+  it("offers guided onboarding on a fresh interactive run, and never once configured or outside the terminal", () => {
+    const section = Environment.describe(interactive, home, index, Option.none(), fresh)
+
+    expect(section).toContain(Skill.onboarding)
+    expect(section).toContain("offer to walk through setting up eld")
+
+    expect(Environment.describe(interactive, home, index, Option.none(), configured)).not.toContain(Skill.onboarding)
+    expect(Environment.describe(chat(), home, index, Option.none(), fresh)).not.toContain(Skill.onboarding)
+    expect(Environment.describe(job, home, index, Option.none(), fresh)).not.toContain(Skill.onboarding)
+  })
+
   it("leaves the eld skill out of a job, pointing at where to read it instead", () => {
-    const section = Environment.describe(job, home, index, Option.none())
+    const section = Environment.describe(job, home, index, Option.none(), configured)
 
     expect(section).not.toContain(index)
     expect(section).toContain(`${Skill.directory}/SKILL.md`)
@@ -267,7 +283,7 @@ describe("Environment", () => {
     const name = Option.some(Settings.PersonName.make("Rosa Alvarez"))
 
     for (const run of [interactive, chat(), job]) {
-      const section = Environment.describe(run, home, index, name)
+      const section = Environment.describe(run, home, index, name, configured)
 
       expect(section).toContain("You work for Rosa Alvarez")
       expect(section).toMatch(/"the user" in your instructions and skills mean Rosa Alvarez/)
@@ -277,18 +293,18 @@ describe("Environment", () => {
 
   it("asks a person it can talk to for their name, and where to record it, but never in a job", () => {
     for (const run of [interactive, chat()]) {
-      const section = Environment.describe(run, home, index, Option.none())
+      const section = Environment.describe(run, home, index, Option.none(), configured)
 
       expect(section).toContain("Ask them")
       expect(section).toContain(`${home}/eld.json`)
       expect(section).toContain("eld check")
     }
 
-    expect(Environment.describe(job, home, index, Option.none())).not.toContain("Ask them")
+    expect(Environment.describe(job, home, index, Option.none(), configured)).not.toContain("Ask them")
   })
 
   it("says every run is the same assistant, and where to look for what the others did", () => {
-    const section = Environment.describe(chat(), home, index, Option.none())
+    const section = Environment.describe(chat(), home, index, Option.none(), configured)
 
     expect(section).toContain("same assistant")
     expect(section).toContain(`${home}/eld.log`)
@@ -303,7 +319,7 @@ describe("Environment", () => {
         const loader = new DefaultResourceLoader({
           cwd: directory,
           agentDir: directory,
-          extensionFactories: [extension(job, home, {}, index)],
+          extensionFactories: [extension(job, home, {}, index, configured)],
           noSkills: true,
           noPromptTemplates: true,
           noThemes: true,
@@ -337,7 +353,7 @@ describe("Environment", () => {
         const loader = new DefaultResourceLoader({
           cwd: directory,
           agentDir: directory,
-          extensionFactories: [extension(chat(), home, {}, index)],
+          extensionFactories: [extension(chat(), home, {}, index, configured)],
           noSkills: true,
           noPromptTemplates: true,
           noThemes: true,

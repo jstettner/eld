@@ -24,20 +24,30 @@ const shipped = Effect.gen(function*() {
     }))
 
   return {
+    names,
+    byPackage: names.map((name, index) => ({ name, skills: skills[index] ?? [] })),
     skills: skills.flat(),
     packageFiles: names.map((name) => path.join(packages, name, "package.json"))
   }
 })
 
 describe("the packages in this repo", () => {
-  it.effect("ship skills pi loads without a warning", () =>
+  it.effect("each ship at least one skill that pi loads without a warning and whose reference links exist", () =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
-      const { skills } = yield* shipped
+      const path = yield* Path.Path
+      const { byPackage, skills } = yield* shipped
       const cwd = yield* fs.makeTempDirectoryScoped()
 
-      expect(skills.length).toBeGreaterThan(0)
+      expect(byPackage.filter((each) => each.skills.length === 0).map((each) => each.name)).toEqual([])
       expect(yield* Resources.problems(cwd, { extensions: [], skills })).toEqual([])
+
+      for (const dir of skills) {
+        const text = yield* fs.readFileString(path.join(dir, "SKILL.md"))
+        const links = Array.from(text.matchAll(/\]\((references\/[^)]+)\)/g), (match) => match[1] ?? "")
+
+        for (const link of links) expect(yield* fs.exists(path.join(dir, link))).toBe(true)
+      }
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
   it.effect("ship every signal guide they declare", () =>

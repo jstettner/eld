@@ -1,6 +1,6 @@
 ---
 name: google
-description: Read and send Gmail and read and change Google Calendar for the account eld signs in as, with the eld-google command. Use for anything about email, calendars, meetings, invitations or schedules, and when a google/mail, google/calendar, google/upcoming or google/ended signal wakes you.
+description: Read and send Gmail and read and change Google Calendar for the account eld signs in as, with the eld-google command, or set up and configure @eld/google. Use for anything about email, calendars, meetings, invitations, schedules, Google setup, and when a google/mail, google/calendar, google/upcoming or google/ended signal wakes you.
 ---
 
 # Google
@@ -57,3 +57,8 @@ another it can see by its address.
   standing rules (in memory or their notes) allow it. Show what you'll do when you ask.
 - After a write, read it back (`mail search`, `calendar get`) before saying it's done.
 - Never repeat codes, passwords, reset links or tokens from mail.
+
+## Setup
+
+For first-time setup, OAuth secrets, the `eld-google` command wrapper, sensor config and jobs, see
+[setup](references/setup.md).

@@ -5,7 +5,13 @@ import { Directory, File } from "./Paths.ts"
 
 export const directory = Directory.make(fileURLToPath(new URL("../skills/eld", import.meta.url)))
 
+export const packages = Directory.make(fileURLToPath(new URL("../..", import.meta.url)))
+
 export const file = File.make(fileURLToPath(new URL("../skills/eld/SKILL.md", import.meta.url)))
+
+export const onboarding = File.make(
+  fileURLToPath(new URL("../skills/eld/references/onboarding.md", import.meta.url))
+)
 
 export const proactive = File.make(fileURLToPath(new URL("../skills/eld/references/proactive.md", import.meta.url)))
 

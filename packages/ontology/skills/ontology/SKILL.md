@@ -1,6 +1,6 @@
 ---
 name: ontology
-description: Use whenever a person, company, topic, meeting, event, task, or prior context matters. The ontology vault is the user's primary context and task store; check it first, capture to it as you go, and keep it current.
+description: Use whenever a person, company, topic, meeting, event, task, or prior context matters, or when setting up the ontology vault, reminders or nightly dream. The ontology vault is the user's primary context and task store; check it first, capture to it as you go, and keep it current.
 ---
 
 # Ontology
@@ -153,3 +153,4 @@ Read these when the task calls for it:
 - [tasks](references/tasks.md): closing, archiving and the task lifecycle.
 - [reading notes](references/reading-notes.md): topic pages the user reads, collections, support notes.
 - [maintenance](references/maintenance.md): retrieval through links, tags, renames, retiring notes, drive-by fixes.
+- [setup](references/setup.md): initializing the vault, reminders extension, and nightly dream.

@@ -25,13 +25,14 @@ export const extension = (
   run: Environment.Run,
   home: Directory,
   person: Settings.Person,
-  index: Skill.Index
+  index: Skill.Index,
+  fresh: Environment.Fresh
 ): InlineExtension => ({
   name: "eld-environment",
   hidden: true,
   factory: (pi) => {
     const zone = resolveZone(Option.fromNullishOr(person.zone))
-    const section = Environment.describe(run, home, index, Option.fromNullishOr(person.name))
+    const section = Environment.describe(run, home, index, Option.fromNullishOr(person.name), fresh)
 
     let skills: ReadonlyArray<Reading.Known> = []
 

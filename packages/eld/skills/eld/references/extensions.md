@@ -9,9 +9,13 @@ eld loads three kinds of things into sessions, and only what `eld.json` lists:
 | eld extension | `listeners[].module`     | A module whose default export is made with eld's `Extension.make`. It runs inside the service, so it can host a server, such as a webhook receiver, which a pi extension can't. |
 | sensor        | `sensors[].module`       | A module whose default export is made with `Extension.sensor`. It runs inside the service with no session, and emits signals named after itself (`google/mail`).                |
 
-A package can ship more than one: BlueBubbles has an eld extension (`src/eld.ts`, the listener) and a pi extension
-(`src/extension.ts`, the `send_message` tool), and ontology ships skills and two pi extensions: `reminders.ts` for every session that edits its vault, and
-`extension.ts` for the dream.
+Shipped packages live alongside `packages/eld` (the path named in your `eld` prompt section). Each package ships a
+skill at `skills/<name>/SKILL.md` (with a `references/setup.md` when runtime usage and setup are separate) describing
+what it provides and how to configure it.
+
+A package can ship more than one component: BlueBubbles has an eld extension (`src/eld.ts`, the listener), a pi
+extension (`src/extension.ts`, the `send_message` tool) and a skill; ontology ships skills and two pi extensions:
+`reminders.ts` for every session that edits its vault, and `extension.ts` for the dream.
 
 ## Bringing your own
 

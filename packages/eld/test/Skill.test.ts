@@ -40,6 +40,9 @@ describe("Skill", () => {
       expect(links.length).toBeGreaterThan(0)
 
       for (const link of links) expect(yield* fs.exists(`${Skill.directory}/${link}`)).toBe(true)
+
+      expect(yield* fs.exists(Skill.onboarding)).toBe(true)
+      expect(yield* fs.exists(Skill.packages)).toBe(true)
     }).pipe(Effect.provide(NodeServices.layer)))
 
   it.effect("reads the index without its frontmatter", () =>

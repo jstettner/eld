@@ -1,8 +1,9 @@
 import { main } from "@earendil-works/pi-coding-agent"
-import { Effect, Path } from "effect"
+import { Effect, FileSystem, Path } from "effect"
 import { extension as decisions } from "./Decision/extension.ts"
 import * as Environment from "./Environment/Environment.ts"
 import { extension as environment } from "./Environment/extension.ts"
+import * as FileError from "./FileError.ts"
 import { Home } from "./Home.ts"
 import * as Job from "./Job/Job.ts"
 import type { Directory } from "./Paths.ts"
@@ -35,9 +36,11 @@ export const args = (
 ]
 
 export const open = Effect.fn("Interactive.open")(function*() {
+  const fs = yield* FileSystem.FileSystem
   const home = yield* Home
   const path = yield* Path.Path
   const settings = yield* SettingsFile.read()
+  const exists = yield* fs.exists(home.settings).pipe(Effect.mapError(FileError.unreadable(home.settings)))
   const session = Settings.under(Settings.mainSession(settings), home.root)
   const index = yield* Skill.index()
 
@@ -47,7 +50,13 @@ export const open = Effect.fn("Interactive.open")(function*() {
       main([...args(session, path.join(home.sessions, Job.main), Themes.directory, Skill.directory)], {
         extensionFactories: [
           extension,
-          environment(Environment.Run.cases.Interactive.make({}), home.root, Settings.personOf(settings), index),
+          environment(
+            Environment.Run.cases.Interactive.make({}),
+            home.root,
+            Settings.personOf(settings),
+            index,
+            Environment.Fresh.make(!exists)
+          ),
           decisions(Environment.Run.cases.Interactive.make({}), home)
         ]
       }),

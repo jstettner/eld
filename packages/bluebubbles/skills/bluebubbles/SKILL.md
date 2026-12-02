@@ -23,12 +23,14 @@ them yourself:
    eld secret set bluebubbles-password
    ```
 
-Then add the listener and session to `eld.json` (run `eld check` after editing, then `eld restart`):
+Then add the listener and session to `eld.json` (adding `compactAfterIdle` keeps long chat threads tidy), run
+`eld check`, and run `eld restart` (or have the person run `eld install` the first time):
 
 ```json
 {
   "sessions": {
     "imessage": {
+      "compactAfterIdle": 120,
       "extensions": ["/path/to/eld/packages/bluebubbles/src/extension.ts"]
     }
   },
@@ -45,6 +47,11 @@ Then add the listener and session to `eld.json` (run `eld check` after editing, 
   ]
 }
 ```
+
+Add `/path/to/eld/packages/bluebubbles/src/extension.ts` to any other session (like `proactive`) that should be able to
+text people with `send_message`.
+
+To verify sending once the daemon is running, run `eld send "hi from eld"` — it texts `home` directly.
 
 ## Config keys
 
@@ -89,7 +96,7 @@ How it behaves:
   > web search "Fellow Ode Gen 2"
   ```
 - Paths are shown relative to eld's working directory; internal `SKILL.md` / skill-folder reads and blocked or failed
-  calls before a flush are omitted; `bash` commands are truncated to one short line.
+  calls before a flush are omitted; shell commands are shown without a `bash` prefix, truncated to one short line.
 - Trace bubbles are never added to the conversation history, and a person can still text mid-turn to steer the agent if
   they see it looking in the wrong place.
 - Turn it off again by setting `"trace": false` (or removing `trace`), running `eld check`, and running `eld restart`.

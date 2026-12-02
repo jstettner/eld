@@ -21,6 +21,10 @@ export const Section = Schema.String.pipe(Schema.brand("EnvironmentSection"))
 
 export type Section = typeof Section.Type
 
+export const Fresh = Schema.Boolean.pipe(Schema.brand("FreshSetup"))
+
+export type Fresh = typeof Fresh.Type
+
 const unattended =
   "Nothing stops a command for you and no one can interrupt it. Avoid commands that can hang (input prompts, servers, watchers, waiting on the network), and pass `timeout` on any bash command that might run long."
 
@@ -105,9 +109,16 @@ export const stamp = (messages: ReadonlyArray<Message>, zone: DateTime.TimeZone)
 }
 
 const inlined = (index: Skill.Index) => [
-  `The eld skill is always loaded; here it is. Its links are relative to ${Skill.directory}: read a reference when it applies.`,
+  `The eld skill is always loaded; here it is. Its links are relative to ${Skill.directory}: read a reference when it applies. Shipped packages live under ${Skill.packages}: read a package's skill (skills/*/SKILL.md) before adding or configuring it.`,
   index
 ]
+
+const firstRun = (run: Run, home: Directory, fresh: Fresh): ReadonlyArray<string> =>
+  Run.guards.Interactive(run) && fresh
+    ? [
+      `${home}/eld.json doesn't exist yet. On your first reply, welcome the person briefly and offer to walk through setting up eld together (name, time zone, sessions and any packages they want), following ${Skill.onboarding}.`
+    ]
+    : []
 
 const whom = (run: Run, home: Directory, name: Option.Option<Settings.PersonName>): ReadonlyArray<string> =>
   Option.match(name, {
@@ -126,11 +137,13 @@ export const describe = (
   run: Run,
   home: Directory,
   index: Skill.Index,
-  name: Option.Option<Settings.PersonName>
+  name: Option.Option<Settings.PersonName>,
+  fresh: Fresh
 ): Section =>
   Section.make(
     [
       "You're running in eld, which keeps a person's agents running on their own.",
+      ...firstRun(run, home, fresh),
       ...whom(run, home, name),
       ...situation(run),
       `You're one of several runs of the same assistant: chats, the terminal, and jobs woken by schedules or signals. When asked what you or eld did, look across all of them (${home}/eld.log, runs/, sessions/ and what they changed), not only this conversation.`,

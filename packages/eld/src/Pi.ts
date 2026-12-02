@@ -295,7 +295,10 @@ export class Pi extends Context.Service<Pi, {
                 noSkills: true,
                 additionalExtensionPaths: [...loaded.extensions],
                 additionalSkillPaths: [Skill.directory, ...loaded.skills],
-                extensionFactories: [environment(run, home.root, person, index), decisions(run, home)]
+                extensionFactories: [
+                  environment(run, home.root, person, index, Environment.Fresh.make(false)),
+                  decisions(run, home)
+                ]
               })
 
               await resourceLoader.reload()
