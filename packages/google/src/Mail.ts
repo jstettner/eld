@@ -20,7 +20,7 @@ export const Summary = Schema.Struct({
   cc: Address,
   subject: Subject,
   date: Sent,
-  snippet: Schema.String.pipe(Schema.brand("MailSnippetText")),
+  snippet: Wire.Snippet,
   labels: Schema.Array(Wire.LabelId)
 }).annotate({ identifier: "MailSummary" })
 
@@ -54,7 +54,7 @@ export const summary = (message: Wire.Message): Summary => ({
   cc: Address.make(header(message, "Cc")),
   subject: Subject.make(header(message, "Subject")),
   date: Sent.make(header(message, "Date")),
-  snippet: Summary.fields.snippet.make(message.snippet ?? ""),
+  snippet: message.snippet ?? Wire.Snippet.make(""),
   labels: message.labelIds ?? []
 })
 

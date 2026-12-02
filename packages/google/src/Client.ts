@@ -41,11 +41,9 @@ const Call = Schema.Literals([
   "sync"
 ])
 
-const Status = Schema.Int.pipe(Schema.brand("HttpStatus"))
-
 class ClientError extends Schema.TaggedError<ClientError>()("GoogleError", {
   call: Call,
-  status: Schema.optional(Status),
+  status: Schema.optional(Wire.HttpStatus),
   cause: Schema.Defect()
 }) {
   override get message(): string {
@@ -62,7 +60,7 @@ class Gone extends Schema.TaggedError<Gone>()("GoogleGone", { call: Call }) {
 const failed = (call: typeof Call.Type) => (cause: unknown) =>
   new ClientError({
     call,
-    status: Schema.is(Schema.Struct({ response: Schema.Struct({ status: Status }) }))(cause)
+    status: Schema.is(Schema.Struct({ response: Schema.Struct({ status: Wire.HttpStatus }) }))(cause)
       ? cause.response.status
       : undefined,
     cause

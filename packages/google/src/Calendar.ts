@@ -1,32 +1,26 @@
 import { DateTime, Option, Schema } from "effect"
 import * as Wire from "./Wire.ts"
 
-const Text = Schema.String.pipe(Schema.brand("EventText"))
-
 const Moment = Schema.String.pipe(Schema.brand("EventMoment"))
 
 export type Moment = typeof Moment.Type
-
-const Email = Schema.String.pipe(Schema.brand("AttendeeEmail"))
-
-const Response = Schema.String.pipe(Schema.brand("AttendeeResponse"))
 
 const Label = Schema.String.pipe(Schema.brand("EventLabel"))
 
 export const Summary = Schema.Struct({
   id: Wire.EventId,
   calendar: Wire.CalendarId,
-  status: Text,
-  summary: Text,
+  status: Wire.EventStatus,
+  summary: Wire.Text,
   when: Label,
   start: Moment,
   end: Moment,
-  location: Text,
-  description: Text,
-  organizer: Email,
-  attendees: Schema.Array(Schema.Struct({ email: Email, response: Response })),
+  location: Wire.Text,
+  description: Wire.Text,
+  organizer: Wire.Email,
+  attendees: Schema.Array(Schema.Struct({ email: Wire.Email, response: Wire.Response })),
   busy: Schema.Boolean.pipe(Schema.brand("EventBusy")),
-  link: Text
+  link: Wire.Link
 }).annotate({ identifier: "EventSummary" })
 
 export type Summary = typeof Summary.Type
@@ -118,40 +112,40 @@ export const summary = (event: Wire.Event, calendar: Wire.CalendarId, zone: Date
   return {
     id: event.id,
     calendar,
-    status: Text.make(event.status ?? ""),
-    summary: Text.make(event.summary ?? ""),
+    status: event.status ?? Wire.EventStatus.make(""),
+    summary: event.summary ?? Wire.Text.make(""),
     when: label(start, end, zone),
     start,
     end,
-    location: Text.make(event.location ?? ""),
-    description: Text.make(event.description ?? ""),
-    organizer: Email.make(event.organizer?.email ?? ""),
+    location: event.location ?? Wire.Text.make(""),
+    description: event.description ?? Wire.Text.make(""),
+    organizer: event.organizer?.email ?? Wire.Email.make(""),
     attendees: (event.attendees ?? []).map((attendee) => ({
-      email: Email.make(attendee.email ?? ""),
-      response: Response.make(attendee.responseStatus ?? "")
+      email: attendee.email ?? Wire.Email.make(""),
+      response: attendee.responseStatus ?? Wire.Response.make("")
     })),
     busy: Summary.fields.busy.make(event.transparency !== "transparent"),
-    link: Text.make(event.htmlLink ?? "")
+    link: event.htmlLink ?? Wire.Link.make("")
   }
 }
 
 export const Changes = Schema.Struct({
-  summary: Schema.optional(Text),
-  description: Schema.optional(Text),
-  location: Schema.optional(Text),
+  summary: Schema.optional(Wire.Text),
+  description: Schema.optional(Wire.Text),
+  location: Schema.optional(Wire.Text),
   start: Schema.optional(Moment),
   end: Schema.optional(Moment),
-  attendees: Schema.optional(Schema.Array(Email)),
+  attendees: Schema.optional(Schema.Array(Wire.Email)),
   busy: Schema.optional(Summary.fields.busy)
 }).annotate({ identifier: "EventChanges" })
 
 export type Changes = typeof Changes.Type
 
-export const text = (value: string) => Text.make(value)
+export const text = (value: string) => Wire.Text.make(value)
 
 export const at = (value: string) => Moment.make(value)
 
-export const email = (value: string) => Email.make(value)
+export const email = (value: string) => Wire.Email.make(value)
 
 export const busy = (value: boolean) => Summary.fields.busy.make(value)
 
@@ -159,12 +153,12 @@ const when = (value: Moment): Wire.When =>
   DAY.test(value) ? { date: Wire.Day.make(value) } : { dateTime: Wire.Instant.make(value) }
 
 export const body = (changes: Changes): Wire.EventPatch => ({
-  summary: changes.summary === undefined ? undefined : Wire.Text.make(changes.summary),
-  description: changes.description === undefined ? undefined : Wire.Text.make(changes.description),
-  location: changes.location === undefined ? undefined : Wire.Text.make(changes.location),
+  summary: changes.summary,
+  description: changes.description,
+  location: changes.location,
   start: changes.start === undefined ? undefined : when(changes.start),
   end: changes.end === undefined ? undefined : when(changes.end),
-  attendees: changes.attendees?.map((each) => ({ email: Wire.Email.make(each) })),
+  attendees: changes.attendees?.map((each) => ({ email: each })),
   transparency: changes.busy === undefined ? undefined : Wire.Transparency.make(changes.busy ? "opaque" : "transparent")
 })
 

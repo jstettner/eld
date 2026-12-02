@@ -34,9 +34,7 @@ class MissingSecret extends Schema.TaggedError<MissingSecret>()("MissingSecret",
   }
 }
 
-const Status = Schema.Int.pipe(Schema.brand("HttpStatus"))
-
-class Refused extends Schema.TaggedError<Refused>()("Refused", { status: Status }) {
+class Refused extends Schema.TaggedError<Refused>()("Refused", { status: Wire.HttpStatus }) {
   override get message(): string {
     return `Google refused the refresh token (HTTP ${this.status}); it may have been revoked, and the person needs to authorize the account again`
   }
@@ -107,7 +105,7 @@ export class Auth extends Context.Service<Auth, {
         ).pipe(Effect.mapError((cause) => new AuthError({ reason: new Unreachable({ cause }) })))
 
         if (response.status >= 400) {
-          return yield* new AuthError({ reason: new Refused({ status: Status.make(response.status) }) })
+          return yield* new AuthError({ reason: new Refused({ status: Wire.HttpStatus.make(response.status) }) })
         }
 
         const answer = yield* HttpClientResponse.schemaBodyJson(Wire.Token)(response).pipe(
