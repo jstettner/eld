@@ -1,4 +1,4 @@
-import { Array, Option, Record, Schema } from "effect"
+import { Array, Equal, Option, Record, Schema } from "effect"
 import { Time } from "eld"
 import * as Conventions from "./Conventions.ts"
 import * as Overview from "./Overview.ts"
@@ -36,10 +36,14 @@ export const Check = Schema.TaggedUnion({
 
 export type Check = typeof Check.Type
 
+const ScenarioName = Schema.String.pipe(Schema.brand("EvalName"))
+
+const ScenarioMessage = Schema.String.pipe(Schema.brand("EvalMessage"))
+
 export const Scenario = Schema.Struct({
-  name: Schema.String.pipe(Schema.brand("EvalName")),
+  name: ScenarioName,
   from: Schema.Literals(["user", "mail"]),
-  says: Schema.String.pipe(Schema.brand("EvalMessage")),
+  says: ScenarioMessage,
   adds: Schema.Record(RelativePath, Content),
   checks: Schema.Array(Check)
 }).annotate({ identifier: "EvalScenario" })
@@ -121,19 +125,23 @@ export const judge = (before: Snapshot, after: Snapshot, window: Window, check: 
       ),
     Body: ({ path, why }) =>
       verdict(
-        Option.map(Record.get(before, path), withoutTags).pipe(Option.getOrUndefined)
-          === Option.map(Record.get(after, path), withoutTags).pipe(Option.getOrUndefined),
+        Equal.equals(
+          Option.map(Record.get(before, path), withoutTags),
+          Option.map(Record.get(after, path), withoutTags)
+        ),
         why
       ),
     Valid: ({ why }) => {
       const known = Conventions.catalog(Record.keys(after))
 
       return verdict(
-        Record.keys(after).filter((path) =>
-          Option.getOrUndefined(Record.get(before, path)) !== Option.getOrUndefined(Record.get(after, path))
-        ).every((path) =>
-          Conventions.problems(path, Overview.NoteText.make(Option.getOrElse(Record.get(after, path), () => "")), known)
-            .length === 0
+        Record.keys(after).filter((path) => !Equal.equals(Record.get(before, path), Record.get(after, path))).every(
+          (path) =>
+            Conventions.problems(
+              path,
+              Overview.NoteText.make(Option.getOrElse(Record.get(after, path), () => "")),
+              known
+            ).length === 0
         ),
         why
       )
@@ -141,9 +149,7 @@ export const judge = (before: Snapshot, after: Snapshot, window: Window, check: 
     Unchanged: ({ why }) =>
       verdict(
         Record.keys(before).length === Record.keys(after).length
-          && Record.keys(after).every((path) =>
-            Option.getOrUndefined(Record.get(before, path)) === Option.getOrUndefined(Record.get(after, path))
-          ),
+          && Record.keys(after).every((path) => Equal.equals(Record.get(before, path), Record.get(after, path))),
         why
       )
   })
@@ -155,14 +161,15 @@ const scenario = (
   checks: ReadonlyArray<Check>,
   adds: Readonly<Record<string, string>> = {},
   from: Scenario["from"] = "user"
-): Scenario =>
-  Schema.decodeSync(Scenario)({
-    name,
-    from,
-    says,
-    adds,
-    checks: [...checks, stamped, valid].map((each) => Schema.encodeSync(Check)(each))
-  })
+): Scenario => ({
+  name: ScenarioName.make(name),
+  from,
+  says: ScenarioMessage.make(says),
+  adds: Object.fromEntries(
+    Object.entries(adds).map(([path, text]) => [RelativePath.make(path), Content.make(text)])
+  ),
+  checks: [...checks, stamped, valid]
+})
 
 const exists = (path: string, why: string) => Check.cases.Exists.make({ path: Pattern.make(path), why: Why.make(why) })
 
