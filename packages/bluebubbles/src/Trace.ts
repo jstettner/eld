@@ -154,9 +154,15 @@ const describe = (tool: Settings.ToolName, input: Thread.ToolInput, cwd: Directo
     if (Option.isSome(path) && isSkillPath(resolve(cwd, path.value.path))) return Option.none()
   }
 
+  const item = extractItem(input, cwd)
+
+  if (tool === "bash" && Option.isSome(item)) {
+    return Option.some({ label: Label.make(item.value), item: undefined })
+  }
+
   return Option.some({
     label: Label.make(tool.replace(/_/g, " ")),
-    item: Option.getOrUndefined(extractItem(input, cwd))
+    item: Option.getOrUndefined(item)
   })
 }
 

@@ -56,7 +56,7 @@ describe("Trace", () => {
         "> memory user",
         "> web search \"Fellow Ode Gen 2 price\"",
         "> fetch content wirecutter.com",
-        "> bash eld-google calendar list --from 2026-04-20 --to…",
+        "> eld-google calendar list --from 2026-04-20 --to…",
         "> dream start"
       ].join("\n")])
     }).pipe(Effect.scoped))
