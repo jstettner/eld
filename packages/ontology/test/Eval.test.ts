@@ -9,7 +9,7 @@ const why = Eval.Check.cases.Exists.fields.why.make("w")
 
 const pattern = (text: string) => Eval.Pattern.make(text)
 
-const window: Eval.Window = {
+const window: Time.Window = {
   from: Time.EpochMillis.make(new Date(2026, 10, 23, 18, 0).getTime()),
   to: Time.EpochMillis.make(new Date(2026, 10, 23, 18, 2).getTime())
 }

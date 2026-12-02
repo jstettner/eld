@@ -14,8 +14,6 @@ const Tag = Schema.String.pipe(Schema.brand("EvalTag"))
 
 const RelativePath = Conventions.VaultPath
 
-const Content = Schema.String.pipe(Schema.brand("VaultContent"))
-
 export const Check = Schema.TaggedUnion({
   Exists: { path: Pattern, why: Why },
   Missing: { path: Pattern, why: Why },
@@ -28,7 +26,7 @@ export const Check = Schema.TaggedUnion({
   Share: {
     path: Pattern,
     other: RelativePath,
-    ignoring: Schema.Array(Schema.String.pipe(Schema.brand("EvalTag"))),
+    ignoring: Schema.Array(Tag),
     why: Why
   },
   Body: { path: RelativePath, why: Why }
@@ -44,13 +42,13 @@ export const Scenario = Schema.Struct({
   name: ScenarioName,
   from: Schema.Literals(["user", "mail"]),
   says: ScenarioMessage,
-  adds: Schema.Record(RelativePath, Content),
+  adds: Schema.Record(RelativePath, Overview.NoteText),
   checks: Schema.Array(Check)
 }).annotate({ identifier: "EvalScenario" })
 
 export type Scenario = typeof Scenario.Type
 
-export const Snapshot = Schema.Record(RelativePath, Content).annotate({ identifier: "VaultSnapshot" })
+export const Snapshot = Schema.Record(RelativePath, Overview.NoteText).annotate({ identifier: "VaultSnapshot" })
 
 export type Snapshot = typeof Snapshot.Type
 
@@ -64,12 +62,6 @@ export type Verdict = typeof Verdict.Type
 const matching = (snapshot: Snapshot, pattern: Pattern): ReadonlyArray<typeof RelativePath.Type> =>
   Record.keys(snapshot).filter((path) => new RegExp(pattern, "i").test(path))
 
-export const Window = Schema.Struct({ from: Time.EpochMillis, to: Time.EpochMillis }).annotate({
-  identifier: "EvalWindow"
-})
-
-export type Window = typeof Window.Type
-
 const tagsOf = (text: string): ReadonlyArray<string> =>
   [...(/^Tags:(.*)$/m.exec(text)?.[1] ?? "").matchAll(/\[\[([^\]|#]+)/g)].map((match) =>
     (match[1] ?? "").trim().toLowerCase()
@@ -80,7 +72,7 @@ const withoutTags = (text: string): string => text.replace(/^Tags:.*$/m, "")
 const sections = (text: Option.Option<string>): number =>
   Option.getOrElse(text, () => "").split("\n").filter((line) => line.startsWith("## ")).length
 
-export const judge = (before: Snapshot, after: Snapshot, window: Window, check: Check): Verdict => {
+export const judge = (before: Snapshot, after: Snapshot, window: Time.Window, check: Check): Verdict => {
   const verdict = (passed: boolean, why: typeof Why.Type) =>
     passed ? Verdict.cases.Passed.make({ why }) : Verdict.cases.Failed.make({ why })
 
@@ -139,7 +131,7 @@ export const judge = (before: Snapshot, after: Snapshot, window: Window, check: 
           (path) =>
             Conventions.problems(
               path,
-              Overview.NoteText.make(Option.getOrElse(Record.get(after, path), () => "")),
+              Option.getOrElse(Record.get(after, path), () => Overview.NoteText.make("")),
               known
             ).length === 0
         ),
@@ -166,7 +158,7 @@ const scenario = (
   from,
   says: ScenarioMessage.make(says),
   adds: Object.fromEntries(
-    Object.entries(adds).map(([path, text]) => [RelativePath.make(path), Content.make(text)])
+    Object.entries(adds).map(([path, text]) => [RelativePath.make(path), Overview.NoteText.make(text)])
   ),
   checks: [...checks, stamped, valid]
 })

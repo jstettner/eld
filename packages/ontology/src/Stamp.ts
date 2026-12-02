@@ -40,7 +40,7 @@ export const createdAt = (text: string): Option.Option<Time.EpochMillis> => {
 export const correct = (
   text: string,
   born: Stamp,
-  run: { readonly from: Time.EpochMillis; readonly to: Time.EpochMillis }
+  run: Time.Window
 ): Option.Option<string> => {
   const frontmatter = FRONTMATTER.exec(text)
 

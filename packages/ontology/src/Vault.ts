@@ -3,12 +3,9 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import * as FileError from "eld/FileError"
 import { Home } from "eld/Home"
 import { Directory } from "eld/Paths"
+import { ExitCode } from "eld/Process"
 
 const GitCommand = Schema.NonEmptyString.pipe(Schema.brand("GitCommand"))
-
-const ExitCode = Schema.Int.pipe(Schema.brand("ExitCode"))
-
-type ExitCode = typeof ExitCode.Type
 
 class GitFailed extends Schema.TaggedError<GitFailed>()("GitFailed", {
   command: GitCommand,
