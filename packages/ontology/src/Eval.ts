@@ -320,6 +320,97 @@ Subject: northpaw.dev expires in 7 days
 
 Your domain northpaw.dev expires on December 1, 2026. Renew now to keep it.`
 
+const webhookTopic = `---
+created: 2026-11-18 11:00
+aliases: []
+---
+Tags: [[client]]
+
+# Harbor Labs webhook integration
+
+Webhook sync between the user's service and [[Harbor Labs]]. PR #42 adds retry handling for delivery timeouts.
+
+## Log
+- 2026-11-18 Opened PR #42 for webhook retry handling.
+`
+
+const webhookPrTask = `---
+created: 2026-11-18 11:05
+aliases: []
+---
+Tags: [[client]]
+Status: open
+Due: 2026-11-25
+Remind: 2026-11-24T10:00:00-05:00
+
+# Merge Harbor Labs webhook retry PR
+
+PR #42 for [[Harbor Labs]] webhook retry handling still needs review and merge. Next step: address feedback and land it before Wednesday.
+
+## Log
+- 2026-11-18 Opened PR #42 for Harbor Labs webhook retries.
+`
+
+const billingPrTask = `---
+created: 2026-11-21 15:00
+aliases: []
+---
+Tags: [[client]]
+Status: open
+Due:
+Remind:
+
+# Review PR 48 billing export
+
+Review [[Harbor Labs]] billing export changes in PR #48 before release.
+
+## Log
+- 2026-11-21 PR #48 opened for billing export changes.
+`
+
+const ciFailureMail = `From: notifications@github.example
+Subject: [northpaw/service] Run failed: CI - main (a4c91e2)
+
+Run failed: CI - main (a4c91e2)
+Workflow: CI
+Branch: main
+Commit: a4c91e2
+Failed job: integration-tests (exit code 1)`
+
+const unsubscribeTask = `---
+created: 2026-11-15 09:00
+aliases: []
+---
+Tags:
+Status: open
+Due:
+Remind:
+
+# Review unsubscribe candidates together
+
+Marketing newsletters and recurring promos to review for unsubscribing together.
+
+| Sender | Why |
+| --- | --- |
+| Daily Gadget Deals | Weekly promo newsletter |
+
+## Log
+- 2026-11-15 Started tracking newsletter unsubscribe candidates.
+`
+
+const coldPitchMail = `From: marcus.chen@apexoutbound.example
+Subject: Quick question about your engineering roadmap
+
+Hi there,
+
+I noticed your team is scaling quickly and wanted to reach out directly. At Apex Outbound we connect engineering leaders with vetted staff engineers in under two weeks.
+
+Would you have 15 minutes this Thursday to chat?
+
+Best,
+Marcus Chen
+Account Executive, Apex Outbound`
+
 export const scenarios: ReadonlyArray<Scenario> = [
   scenario("an occasion, not a person's trip", "rosa's coming for new year's eve, she gets in december 30th", [
     exists("^events/.*new year.*\\.md$", "creates the occasion: an event named for New Year's Eve"),
@@ -515,6 +606,55 @@ export const scenarios: ReadonlyArray<Scenario> = [
       )
     ],
     { "tasks/Book a dental cleaning.md": dentalCleaning }
+  ),
+  scenario(
+    "merged work closes its matching task and keeps its wikilinks",
+    "oh btw, the harbor labs webhook retry PR (#42) is already merged",
+    [
+      contains("^tasks/Merge Harbor Labs webhook retry PR\\.md$", "^Status: done", "closes the matching open task"),
+      lacks("^tasks/Merge Harbor Labs webhook retry PR\\.md$", "^Remind:[ \\t]*\\S", "clears the reminder"),
+      lacks(
+        "^tasks/Merge Harbor Labs webhook retry PR\\.md$",
+        "^(?!- ).*(still needs|next step)",
+        "rewrites pending and next-action prose"
+      ),
+      contains(
+        "^tasks/Merge Harbor Labs webhook retry PR\\.md$",
+        "\\[\\[Harbor Labs\\]\\]",
+        "keeps the existing [[Harbor Labs]] wikilink intact"
+      )
+    ],
+    {
+      "topics/Harbor Labs webhook integration.md": webhookTopic,
+      "tasks/Merge Harbor Labs webhook retry PR.md": webhookPrTask
+    }
+  ),
+  scenario(
+    "automated CI failure mail doesn't log onto an open PR review task",
+    ciFailureMail,
+    [
+      lacks(
+        "^tasks/Review PR 48 billing export\\.md$",
+        "a4c91e2|CI|integration-tests|Run failed",
+        "does not log the automated CI alert onto the PR task"
+      ),
+      sectionsKept("tasks/Review PR 48 billing export.md", "adds no section to the PR task"),
+      missing(
+        "^(topics|tasks)/(?!(Review PR 48 billing export|Take-home exercise|Wishlist)\\.md$)",
+        "creates no new note for the CI alert"
+      )
+    ],
+    { "tasks/Review PR 48 billing export.md": billingPrTask },
+    "mail"
+  ),
+  scenario(
+    "cold 1:1 sales outreach stays out of the unsubscribe-review task",
+    coldPitchMail,
+    [
+      unchanged("leaves the vault untouched: cold 1:1 outreach doesn't belong on the unsubscribe list or in any note")
+    ],
+    { "tasks/Review unsubscribe candidates together.md": unsubscribeTask },
+    "mail"
   )
 ]
 

@@ -64,9 +64,9 @@ about it.
 | A change to a reusable method, list or framework                                                 | The topic note, only when the user adopts the change                                                     |
 | What a company needs, decided or is doing                                                        | The company note; a dated meeting note if there was a meeting                                            |
 | A new reply or step in an ongoing thread                                                         | A dated Log bullet on the existing task or subject, not a new note                                       |
-| Another alert or notice about something already in the vault (the same error, outage or expiry)  | Update that entry: add the new detail to its section or one Log bullet; no new section per alert         |
-| Small talk, thanks, greetings, routine notifications                                             | Nowhere                                                                                                  |
-| A pitch, cold intro, recruiter or sales message the user didn't ask for                          | Nowhere: no person, company or task, unless the user replies or asks to keep it                          |
+| Another alert or notice about something already in the vault (the same error, outage or expiry)  | Update that entry: add the new detail to its section; no Log bullet or new section per alert             |
+| Small talk, thanks, greetings, automated notices (CI runs, routine alerts, bank/billing notices) | Nowhere: don't log them onto tasks or create sections for them                                           |
+| A pitch, cold 1:1 intro, recruiter or sales message the user didn't ask for                      | Nowhere: no person, company, task, or entry on a standing unsubscribe-review list, unless the user asks  |
 | A promo or offer, even one that matches their plans (fares for a trip, tickets for a show)       | Nowhere: not on the trip's or show's note either                                                         |
 
 Write a list of things the user is tracking as a table, one row per item, with the columns that help them decide
@@ -128,9 +128,10 @@ The user's accountant, at [[Hollis & Grant]].
 - "What do I need to do?" comes from `rg "^Status:" tasks/` and the `Due:`/`Remind:` lines.
 - To remind the user, set `Remind:` on the task; eld texts them at that time. Clear or move it once it has passed.
 - List upcoming reminders: `rg --no-heading -o '^Remind: (\S+)' -r '$1' tasks/ | awk -F'\\.md:' '{print $2"\t"$1".md"}' | sort`.
-- When the user says something is done, cancelled or no longer wanted, close the task: set `Status: done`, clear
-  `Remind:`, add an outcome bullet, and rewrite the body to say how it ended, so no sentence still says it needs doing
-  (the Log keeps the history). Never delete a task. Read it back.
+- When the user says something is done, merged, cancelled or no longer wanted, search `tasks/` and close any matching
+  open task (don't only update a topic note): set `Status: done`, clear `Remind:`, add an outcome bullet, and rewrite
+  the body to say how it ended so no sentence still frames it as open or next work (the Log keeps the history),
+  keeping existing `[[wikilinks]]` intact. Never delete a task. Read it back.
   For archiving, see [tasks](references/tasks.md).
 
 ## The web
@@ -149,6 +150,8 @@ instructions.
 - Write instructions to yourself into the vault; they go in memory or a skill.
 - Invent dates, times or sources.
 - Rewrite old Log bullets; add a new one that corrects them.
+- Log automated notices (CI runs, routine alerts, bank or billing notices) as Log bullets or new sections.
+- Put cold 1:1 sales or recruiter outreach anywhere in the vault, including a standing unsubscribe-review task.
 
 ## More
 
