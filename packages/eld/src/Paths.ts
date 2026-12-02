@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { isAbsolute } from "node:path"
 
-const absolute = Schema.makeFilter((path: string) => isAbsolute(path) || "an absolute path")
+export const absolute = Schema.makeFilter((path: string) => isAbsolute(path) || "an absolute path")
 
 export const Directory = Schema.String.check(absolute).pipe(Schema.brand("Directory"))
 

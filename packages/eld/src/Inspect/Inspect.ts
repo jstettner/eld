@@ -3,12 +3,10 @@ import { isAbsolute, join, relative, sep } from "node:path"
 import * as Job from "../Job/Job.ts"
 import * as Trigger from "../Job/Trigger.ts"
 import * as Declaration from "../Package/Declaration.ts"
-import { Directory, File } from "../Paths.ts"
+import { absolute, Directory, File } from "../Paths.ts"
 import * as Settings from "../Settings/Settings.ts"
 import * as Calibration from "../Signal/Calibration.ts"
 import type * as Kind from "../Signal/Kind.ts"
-
-const absolute = Schema.makeFilter((path: string) => isAbsolute(path) || "an absolute path")
 
 export const Location = Schema.String.check(absolute).pipe(Schema.brand("InspectLocation"))
 
