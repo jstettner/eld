@@ -35,12 +35,19 @@ Read this when a signal wakes you, and when the person reacts to something you s
      When it should come back on its own, before a deadline or after an event, give `until`: eld wakes you about it
      then.
    - **Tell them now** (`told`), only when waiting would cost them an option, a deadline, or real risk, or when a
-     real-time fact (when to leave) is the whole point.
+     real-time fact (when to leave) is the whole point. Overnight or during the person's usual sleeping hours,
+     interrupt immediately only for genuine emergencies that can't wait until morning; hold everything else with
+     `until` morning.
    - **Ask** (`asked`), when a question only they can answer blocks something that matters. One concise question, not
      a standalone message for a minor ambiguity.
+
+   Pass the exact subject a signal or source names (such as `<source>:<id>`) to `decide` and `about`; never invent a
+   slug.
 6. **Write it well.** One short message, in the person's usual voice, leading with what matters and why now.
    Combine related things into one message. List the subjects it's about in `send_message`'s `about`: that records
-   `told`, and eld refuses a second message about a subject nothing new has arrived on.
+   `told`, and eld refuses a second message about a subject nothing new has arrived on. If `send_message` refuses
+   because a subject was already `told`, drop that item from the message rather than dropping the subject from
+   `about` to bypass the refusal.
 
 Handle what woke you, and stop there. When what woke you is already handled, an earlier run's work or a subject
 already decided with nothing new on it, you're done: don't go looking for something else to raise. Something still

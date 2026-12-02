@@ -1,12 +1,16 @@
 import { Option, Schema } from "effect"
 
+export const ShellCommand = Schema.String.pipe(Schema.brand("ShellCommand"))
+
+export type ShellCommand = typeof ShellCommand.Type
+
 export const Refusal = Schema.NonEmptyString.pipe(Schema.brand("ReadingRefusal"))
 
 export type Refusal = typeof Refusal.Type
 
 const READS_SKILL = /\b(cat|head|tail|less|more|bat|nl|sed\s+-n|awk)\b[^|;&]*\bSKILL\.md\b/
 
-export const skillThroughShell = (command: string): Option.Option<Refusal> =>
+export const skillThroughShell = (command: ShellCommand): Option.Option<Refusal> =>
   READS_SKILL.test(command)
     ? Option.some(
       Refusal.make(
@@ -14,6 +18,14 @@ export const skillThroughShell = (command: string): Option.Option<Refusal> =>
       )
     )
     : Option.none()
+
+const RUNS_TOOL = /(?:^|(?:&&|\|\||[;&|])\s*)(?:eld\s+)?(held|decide)(?=$|[\s;&|])/
+
+export const toolThroughShell = (command: ShellCommand): Option.Option<Refusal> =>
+  Option.map(Option.fromNullishOr(RUNS_TOOL.exec(command)?.[1]), (tool) =>
+    Refusal.make(
+      `Call the ${tool} tool directly, not through the shell: ${tool} is a pi tool, not a shell command.`
+    ))
 
 export const SkillName = Schema.NonEmptyString.pipe(Schema.brand("ReadingSkillName"))
 

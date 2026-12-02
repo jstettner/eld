@@ -350,6 +350,26 @@ describe("Environment", () => {
       expect(yield* outcome("ls ~/ontology")).toBeUndefined()
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
+  it.effect("blocks calling held or decide as a shell command, while allowing grep and paths", () =>
+    Effect.gen(function*() {
+      const handlers = (yield* handlersFrom({})).get("tool_call") ?? []
+
+      const outcome = (command: string) =>
+        Effect.promise(async () => {
+          const results = await Promise.all(
+            handlers.map((handler) => handler({ toolName: "bash", input: { command } }))
+          )
+
+          return results.find((each) => each !== undefined)
+        })
+
+      expect(yield* outcome("held")).toMatchObject({ block: true })
+      expect(yield* outcome("eld held | head")).toMatchObject({ block: true })
+      expect(yield* outcome("decide --subject item:1")).toMatchObject({ block: true })
+      expect(yield* outcome("rg held decisions.jsonl")).toBeUndefined()
+      expect(yield* outcome("ls eld/held")).toBeUndefined()
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
   it.effect("refuses a run's third identical call with an unchanged result, and forgets calls when the next turn starts", () =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem

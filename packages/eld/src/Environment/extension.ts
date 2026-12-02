@@ -15,7 +15,7 @@ const decodePath = Schema.decodeUnknownOption(
 )
 
 const decodeCommand = Schema.decodeUnknownOption(
-  Schema.Struct({ command: Schema.String.pipe(Schema.brand("ShellCommand")) })
+  Schema.Struct({ command: Reading.ShellCommand })
 )
 
 const resolveZone = (zone: Option.Option<Trigger.Zone>): DateTime.TimeZone =>
@@ -63,7 +63,10 @@ export const extension = (
 
       const refusal = Option.orElse(
         event.toolName === "bash"
-          ? Option.flatMap(decodeCommand(event.input), ({ command }) => Reading.skillThroughShell(command))
+          ? Option.flatMap(
+            decodeCommand(event.input),
+            ({ command }) => Option.orElse(Reading.skillThroughShell(command), () => Reading.toolThroughShell(command))
+          )
           : Option.none(),
         () => Repeats.repeated(history, key)
       )
