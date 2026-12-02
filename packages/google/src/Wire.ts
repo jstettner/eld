@@ -93,12 +93,12 @@ const Label = Schema.Struct({ id: LabelId, name: LabelName }).annotate({ identif
 
 export const Labels = Schema.Struct({ labels: Schema.optionalKey(Schema.Array(Label)) })
 
-export const Sent = Schema.Struct({ id: MessageId, threadId: ThreadId }).annotate({ identifier: "GmailSent" })
+export const Sent = Schema.Struct({ ...Reference.fields }).annotate({ identifier: "GmailSent" })
 
 export const Profile = Schema.Struct({ historyId: HistoryId }).annotate({ identifier: "GmailProfile" })
 
 const Added = Schema.Struct({
-  message: Schema.Struct({ id: MessageId, threadId: ThreadId, labelIds: Schema.optionalKey(Schema.Array(LabelId)) })
+  message: Schema.Struct({ ...Reference.fields, labelIds: Schema.optionalKey(Schema.Array(LabelId)) })
 })
 
 export const HistoryRecord = Schema.Struct({
