@@ -74,7 +74,7 @@ const PersonSettings = Schema.Struct({ name: Schema.optional(PersonName) }).anno
 })
 
 export const Person = Schema.Struct({
-  name: Schema.optional(PersonName),
+  ...PersonSettings.fields,
   zone: Schema.optional(Trigger.Zone)
 }).annotate({ identifier: "Person" })
 

@@ -76,13 +76,11 @@ export const Overview = Schema.Struct({
 export type Overview = typeof Overview.Type
 
 export const Session = Schema.Struct({
-  name: Job.SessionName,
-  configured: Configured,
+  ...SessionSummary.fields,
   home: Directory,
   config: LocalFile,
   soul: LocalFile,
   skill: Directory,
-  settings: Settings.Session,
   extensions: Schema.Array(Resource),
   skills: Schema.Array(Resource),
   listeners: Schema.Array(Resource),
