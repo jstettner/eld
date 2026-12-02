@@ -60,6 +60,39 @@ export const start = Effect.fn("Dream.start")(function*() {
   return { run, overview }
 })
 
+const isRunId = Schema.is(RunId)
+
+const staleRuns = (entries: ReadonlyArray<string>, keep: typeof RunId.Type): ReadonlyArray<typeof RunId.Type> =>
+  entries.filter((entry): entry is typeof RunId.Type => isRunId(entry) && entry !== keep)
+
+const staleBranches = (output: string, keep: typeof RunId.Type): ReadonlyArray<string> =>
+  output.split("\n").map((line) => line.trim()).filter((branch) => {
+    if (!branch.startsWith("dream/")) return false
+
+    const id = branch.slice("dream/".length)
+
+    return isRunId(id) && id !== keep
+  })
+
+const prune = Effect.fn("Dream.prune")(function*(run: Run) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const root = path.dirname(run.directory)
+  const entries = yield* fs.readDirectory(root).pipe(Effect.mapError(FileError.unreadable(root)))
+
+  yield* Effect.forEach(staleRuns(entries, run.id), (id) => {
+    const dir = path.join(root, id)
+
+    return fs.remove(dir, { recursive: true }).pipe(Effect.mapError(FileError.unwritable(dir)))
+  })
+
+  yield* git(run.vault, ["worktree", "prune"])
+
+  const branches = yield* git(run.vault, ["branch", "--list", "dream/*", "--format=%(refname:short)"])
+
+  yield* Effect.forEach(staleBranches(branches, run.id), (branch) => git(run.vault, ["branch", "-D", branch]))
+})
+
 export const finish = Effect.fn("Dream.finish")(function*(run: Run) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
@@ -77,6 +110,7 @@ export const finish = Effect.fn("Dream.finish")(function*(run: Run) {
   const names = yield* git(run.vault, ["diff", "--name-only", run.baseline, `dream/${run.id}`])
 
   yield* git(run.vault, ["worktree", "remove", "--force", run.worktree])
+  yield* prune(run)
 
   const reported = yield* fs.exists(run.report).pipe(Effect.mapError(FileError.unreadable(run.report)))
 
