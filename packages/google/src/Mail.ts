@@ -1,4 +1,4 @@
-import { Array, Option, Schema } from "effect"
+import { Array, Option, Schema, Struct } from "effect"
 import { Time } from "eld"
 import * as Wire from "./Wire.ts"
 
@@ -26,7 +26,7 @@ export const Summary = Schema.Struct({
 
 export type Summary = typeof Summary.Type
 
-export const Full = Schema.Struct({ ...Summary.fields, body: Body }).annotate({ identifier: "MailFull" })
+export const Full = Summary.mapFields(Struct.assign({ body: Body })).annotate({ identifier: "MailFull" })
 
 export type Full = typeof Full.Type
 

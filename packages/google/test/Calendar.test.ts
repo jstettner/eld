@@ -125,8 +125,16 @@ describe("Calendar.summary", () => {
     expect(when(on("2026-12-04"), on("2026-12-07"))).toBe("Fri, Dec 4 to Sun, Dec 6, all day")
   })
 
-  it("says nothing when the event has no times", () => {
-    expect(Calendar.summary({ id: Wire.EventId.make("e") }, personal, newYork).when).toBe("")
+  it("omits missing fields when the event has no times or optional details", () => {
+    const empty = Calendar.summary({ id: Wire.EventId.make("e") }, personal, newYork)
+
+    expect(empty.when).toBeUndefined()
+    expect(empty.start).toBeUndefined()
+    expect(empty.end).toBeUndefined()
+    expect(empty.status).toBeUndefined()
+    expect(empty.location).toBeUndefined()
+    expect(empty.organizer).toBeUndefined()
+    expect(empty.link).toBeUndefined()
   })
 })
 

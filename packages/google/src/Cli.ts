@@ -5,7 +5,8 @@ import * as Client from "./Client.ts"
 import * as Mail from "./Mail.ts"
 import * as Wire from "./Wire.ts"
 
-const out = (value: Schema.Json) => Console.log(JSON.stringify(value, null, 2))
+const out = (value: Schema.Json | Calendar.Summary | ReadonlyArray<Calendar.Summary>) =>
+  Console.log(JSON.stringify(value, null, 2))
 
 const list = (value: Option.Option<string>): ReadonlyArray<string> =>
   Option.match(value, {
