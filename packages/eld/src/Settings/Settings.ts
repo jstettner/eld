@@ -69,16 +69,16 @@ export const PersonName = Schema.NonEmptyString.pipe(Schema.brand("PersonName"))
 
 export type PersonName = typeof PersonName.Type
 
-const PersonSettings = Schema.Struct({ name: Schema.optional(PersonName) }).annotate({
-  identifier: "PersonSettings"
-})
-
 export const Person = Schema.Struct({
-  ...PersonSettings.fields,
+  name: Schema.optional(PersonName),
   zone: Schema.optional(Trigger.Zone)
 }).annotate({ identifier: "Person" })
 
 export type Person = typeof Person.Type
+
+const PersonSettings = Person.mapFields(Struct.pick(["name"])).annotate({
+  identifier: "PersonSettings"
+})
 
 export const Settings = Schema.Struct({
   sessions: Schema.Record(Job.SessionName, Session).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
