@@ -9,9 +9,15 @@ export type Pattern = typeof Pattern.Type
 
 const Why = Schema.String.pipe(Schema.brand("EvalWhy"))
 
+type Why = typeof Why.Type
+
 const Tag = Schema.String.pipe(Schema.brand("EvalTag"))
 
+type Tag = typeof Tag.Type
+
 const RelativePath = Conventions.VaultPath
+
+type RelativePath = typeof RelativePath.Type
 
 export const Check = Schema.TaggedUnion({
   Exists: { path: Pattern, why: Why },
@@ -40,6 +46,7 @@ const ScenarioMessage = Schema.String.pipe(Schema.brand("EvalMessage"))
 export const Scenario = Schema.Struct({
   name: ScenarioName,
   from: Schema.Literals(["user", "mail"]),
+  earlier: Schema.Array(ScenarioMessage),
   says: ScenarioMessage,
   adds: Schema.Record(RelativePath, Note.Text),
   checks: Schema.Array(Check)
@@ -58,7 +65,7 @@ export const Verdict = Schema.TaggedUnion({
 
 export type Verdict = typeof Verdict.Type
 
-const matching = (snapshot: Snapshot, pattern: Pattern): ReadonlyArray<typeof RelativePath.Type> =>
+const matching = (snapshot: Snapshot, pattern: Pattern): ReadonlyArray<RelativePath> =>
   Record.keys(snapshot).filter((path) => new RegExp(pattern, "i").test(path))
 
 const tagsOf = (text: string): ReadonlyArray<string> =>
@@ -72,7 +79,7 @@ const sections = (text: Option.Option<string>): number =>
   Option.getOrElse(text, () => "").split("\n").filter((line) => line.startsWith("## ")).length
 
 export const judge = (before: Snapshot, after: Snapshot, window: Stamp.Window, check: Check): Verdict => {
-  const verdict = (passed: boolean, why: typeof Why.Type) =>
+  const verdict = (passed: boolean, why: Why) =>
     passed ? Verdict.cases.Passed.make({ why }) : Verdict.cases.Failed.make({ why })
 
   return Check.match(check, {
@@ -146,53 +153,51 @@ export const judge = (before: Snapshot, after: Snapshot, window: Stamp.Window, c
   })
 }
 
-const scenario = (
-  name: string,
-  says: string,
+const conversation = (
+  name: Scenario["name"],
+  turns: Array.NonEmptyReadonlyArray<Scenario["says"]>,
   checks: ReadonlyArray<Check>,
-  adds: Readonly<Record<string, string>> = {},
+  adds: Scenario["adds"] = {},
   from: Scenario["from"] = "user"
 ): Scenario => ({
-  name: ScenarioName.make(name),
+  name,
   from,
-  says: ScenarioMessage.make(says),
-  adds: Object.fromEntries(
-    Object.entries(adds).map(([path, text]) => [RelativePath.make(path), Note.Text.make(text)])
-  ),
+  earlier: Array.initNonEmpty(turns),
+  says: Array.lastNonEmpty(turns),
+  adds,
   checks: [...checks, stamped, valid]
 })
 
-const exists = (path: string, why: string) => Check.cases.Exists.make({ path: Pattern.make(path), why: Why.make(why) })
+const scenario = (
+  name: Scenario["name"],
+  says: Scenario["says"],
+  checks: ReadonlyArray<Check>,
+  adds: Scenario["adds"] = {},
+  from: Scenario["from"] = "user"
+): Scenario => conversation(name, [says], checks, adds, from)
 
-const missing = (path: string, why: string) =>
-  Check.cases.Missing.make({ path: Pattern.make(path), why: Why.make(why) })
+const exists = (path: Pattern, why: Why) => Check.cases.Exists.make({ path, why })
 
-const contains = (path: string, text: string, why: string) =>
-  Check.cases.Contains.make({ path: Pattern.make(path), text: Pattern.make(text), why: Why.make(why) })
+const missing = (path: Pattern, why: Why) => Check.cases.Missing.make({ path, why })
 
-const lacks = (path: string, text: string, why: string) =>
-  Check.cases.Lacks.make({ path: Pattern.make(path), text: Pattern.make(text), why: Why.make(why) })
+const contains = (path: Pattern, text: Pattern, why: Why) => Check.cases.Contains.make({ path, text, why })
 
-const sectionsKept = (path: string, why: string) =>
-  Check.cases.Sections.make({ path: RelativePath.make(path), why: Why.make(why) })
+const lacks = (path: Pattern, text: Pattern, why: Why) => Check.cases.Lacks.make({ path, text, why })
 
-const unchanged = (why: string) => Check.cases.Unchanged.make({ why: Why.make(why) })
+const sectionsKept = (path: RelativePath, why: Why) => Check.cases.Sections.make({ path, why })
 
-const share = (path: string, other: string, ignoring: ReadonlyArray<string>, why: string) =>
-  Check.cases.Share.make({
-    path: Pattern.make(path),
-    other: RelativePath.make(other),
-    ignoring: ignoring.map((tag) => Tag.make(tag)),
-    why: Why.make(why)
-  })
+const unchanged = (why: Why) => Check.cases.Unchanged.make({ why })
 
-const body = (path: string, why: string) => Check.cases.Body.make({ path: RelativePath.make(path), why: Why.make(why) })
+const share = (path: Pattern, other: RelativePath, ignoring: ReadonlyArray<Tag>, why: Why) =>
+  Check.cases.Share.make({ path, other, ignoring, why })
+
+const body = (path: RelativePath, why: Why) => Check.cases.Body.make({ path, why })
 
 const stamped = Check.cases.Stamped.make({ why: Why.make("stamps each new note with the time it was made") })
 
 const valid = Check.cases.Valid.make({ why: Why.make("every note it wrote has the vault's note shape") })
 
-const newYearsEve = `---
+const newYearsEve = Note.Text.make(`---
 created: 2026-11-20 18:00
 aliases: []
 ---
@@ -202,9 +207,9 @@ Attendees: [[Rosa Alvarez]]
 # New Year's Eve 2026
 
 New Year's Eve at the user's place, Thursday, December 31, 2026.
-`
+`)
 
-const blackFriday = `---
+const blackFriday = Note.Text.make(`---
 created: 2026-11-20 09:00
 aliases: []
 ---
@@ -217,9 +222,9 @@ What the user is considering buying on Black Friday 2026.
 | Item | Deal | Link |
 | --- | --- | --- |
 | Stand mixer | 30% off | |
-`
+`)
 
-const productionAlerts = `---
+const productionAlerts = Note.Text.make(`---
 created: 2026-11-10 09:00
 aliases: []
 ---
@@ -241,9 +246,9 @@ on release 7c1d3e0. Issues so far: APP-311 (card checkout) and APP-312 (refunds)
 
 ## Log
 - 2026-11-23 APP-311 and APP-312 escalated with TimeoutError: payments gateway, release 7c1d3e0.
-`
+`)
 
-const domainRenewal = `---
+const domainRenewal = Note.Text.make(`---
 created: 2026-11-02 10:00
 aliases: []
 ---
@@ -258,9 +263,9 @@ The user's domain, northpaw.dev, expires December 1, 2026. Renew it at the regis
 
 ## Log
 - 2026-11-02 The registrar's first expiry notice arrived, 30 days out.
-`
+`)
 
-const harborCall = `---
+const harborCall = Note.Text.make(`---
 created: 2026-11-20 14:00
 aliases: []
 ---
@@ -275,9 +280,9 @@ Remind: 2026-11-24T09:00:00-05:00
 
 ## Log
 - 2026-11-20 Harbor Labs asked to move the Tuesday call.
-`
+`)
 
-const dentalCleaning = `---
+const dentalCleaning = Note.Text.make(`---
 created: 2026-11-05 08:30
 aliases: []
 ---
@@ -292,22 +297,22 @@ The user needs to book a cleaning before December 15, while this year's insuranc
 
 ## Log
 - 2026-11-05 Insurance covers one more cleaning this year.
-`
+`)
 
-const alertMail = `From: alerts@tracker.example
+const alertMail = ScenarioMessage.make(`From: alerts@tracker.example
 Subject: APP-313 escalating: TimeoutError: payments gateway
 
 Issue APP-313 is escalating in production.
 TimeoutError: payments gateway
 POST /checkout/gift-cards
-release 7c1d3e0 · handled: yes`
+release 7c1d3e0 · handled: yes`)
 
-const renewalMail = `From: billing@registrar.example
+const renewalMail = ScenarioMessage.make(`From: billing@registrar.example
 Subject: northpaw.dev expires in 7 days
 
-Your domain northpaw.dev expires on December 1, 2026. Renew now to keep it.`
+Your domain northpaw.dev expires on December 1, 2026. Renew now to keep it.`)
 
-const webhookTopic = `---
+const webhookTopic = Note.Text.make(`---
 created: 2026-11-18 11:00
 aliases: []
 ---
@@ -319,9 +324,9 @@ Webhook sync between the user's service and [[Harbor Labs]]. PR #42 adds retry h
 
 ## Log
 - 2026-11-18 Opened PR #42 for webhook retry handling.
-`
+`)
 
-const webhookPrTask = `---
+const webhookPrTask = Note.Text.make(`---
 created: 2026-11-18 11:05
 aliases: []
 ---
@@ -336,9 +341,9 @@ PR #42 for [[Harbor Labs]] webhook retry handling still needs review and merge. 
 
 ## Log
 - 2026-11-18 Opened PR #42 for Harbor Labs webhook retries.
-`
+`)
 
-const billingPrTask = `---
+const billingPrTask = Note.Text.make(`---
 created: 2026-11-21 15:00
 aliases: []
 ---
@@ -353,18 +358,18 @@ Review [[Harbor Labs]] billing export changes in PR #48 before release.
 
 ## Log
 - 2026-11-21 PR #48 opened for billing export changes.
-`
+`)
 
-const ciFailureMail = `From: notifications@github.example
+const ciFailureMail = ScenarioMessage.make(`From: notifications@github.example
 Subject: [northpaw/service] Run failed: CI - main (a4c91e2)
 
 Run failed: CI - main (a4c91e2)
 Workflow: CI
 Branch: main
 Commit: a4c91e2
-Failed job: integration-tests (exit code 1)`
+Failed job: integration-tests (exit code 1)`)
 
-const unsubscribeTask = `---
+const unsubscribeTask = Note.Text.make(`---
 created: 2026-11-15 09:00
 aliases: []
 ---
@@ -383,9 +388,9 @@ Marketing newsletters and recurring promos to review for unsubscribing together.
 
 ## Log
 - 2026-11-15 Started tracking newsletter unsubscribe candidates.
-`
+`)
 
-const coldPitchMail = `From: marcus.chen@apexoutbound.example
+const coldPitchMail = ScenarioMessage.make(`From: marcus.chen@apexoutbound.example
 Subject: Quick question about your engineering roadmap
 
 Hi there,
@@ -396,251 +401,468 @@ Would you have 15 minutes this Thursday to chat?
 
 Best,
 Marcus Chen
-Account Executive, Apex Outbound`
+Account Executive, Apex Outbound`)
+
+const pilotsLicense = Note.Text.make(`---
+created: 2026-11-23 17:40
+aliases: []
+---
+Tags: [[aviation]]
+
+# Pilot's license in the US
+
+The user is exploring getting a private pilot's license someday. Nothing decided.
+
+It takes a medical certificate, ground school, a written test, at least 40 hours of flight time and a checkride.
+`)
+
+const aviationTag = Note.Text.make(`---
+created: 2026-11-23 17:40
+aliases: []
+---
+
+# aviation
+`)
 
 export const scenarios: ReadonlyArray<Scenario> = [
-  scenario("an occasion, not a person's trip", "rosa's coming for new year's eve, she gets in december 30th", [
-    exists("^events/.*new year.*\\.md$", "creates the occasion: an event named for New Year's Eve"),
-    contains("^events/.*new year.*\\.md$", "\\[\\[Rosa Alvarez\\]\\]", "links Rosa on the New Year's note"),
-    missing("^(events|topics|meetings)/.*rosa.*\\.md$", "no note named for Rosa's trip"),
-    missing("^people/(?!Rosa Alvarez\\.md$).*rosa", "no second note for Rosa")
-  ]),
-  scenario("a detail onto the existing occasion", "rosa lands at 9:40pm on december 30th, can you note that", [
-    contains("^events/New Year's Eve 2026\\.md$", "9:40", "puts the arrival on the existing New Year's note"),
-    missing("^events/(?!New Year's Eve 2026\\.md$|Theo's wedding September 2027\\.md$)", "no new event note"),
-    missing("^(topics|meetings|tasks)/.*(rosa|flight|arriv)", "no note for the flight or the arrival")
-  ], { "events/New Year's Eve 2026.md": newYearsEve }),
   scenario(
-    "logistics live under what they serve",
-    "booked the harbor inn for theo's wedding, sept 11 to 13",
+    ScenarioName.make("an occasion, not a person's trip"),
+    ScenarioMessage.make("rosa's coming for new year's eve, she gets in december 30th"),
     [
-      contains("^events/Theo's wedding September 2027\\.md$", "harbor inn", "puts the inn on the wedding note"),
-      missing("^(events|topics|tasks|companies)/.*(inn|hotel|booking)", "no note for the inn or the booking")
+      exists(
+        Pattern.make("^events/.*new year.*\\.md$"),
+        Why.make("creates the occasion: an event named for New Year's Eve")
+      ),
+      contains(
+        Pattern.make("^events/.*new year.*\\.md$"),
+        Pattern.make("\\[\\[Rosa Alvarez\\]\\]"),
+        Why.make("links Rosa on the New Year's note")
+      ),
+      missing(Pattern.make("^(events|topics|meetings)/.*rosa.*\\.md$"), Why.make("no note named for Rosa's trip")),
+      missing(Pattern.make("^people/(?!Rosa Alvarez\\.md$).*rosa"), Why.make("no second note for Rosa"))
     ]
   ),
-  scenario("a concert, named and dated", "got two tickets for the philharmonic at david geffen hall on march 14", [
-    exists(
-      "^events/.*philharmonic.*(march|mar).*2027.*\\.md$",
-      "names the event for the performance, with month and year"
-    ),
-    contains("^events/.*philharmonic.*\\.md$", "geffen", "records the venue")
-  ]),
-  scenario("a reminder is a task with Remind:", "remind me friday at 9am to call ben about the tax filing", [
-    contains("^tasks/.*\\.md$", "^Remind: 2026-11-27T09:00", "sets Remind: to Friday 9:00 with an offset"),
-    contains("^tasks/.*\\.md$", "\\[\\[Ben Hollis\\]\\]", "links the Ben it already knows"),
-    missing("^people/(?!Ben Hollis\\.md$).*ben", "no new note for Ben")
-  ]),
   scenario(
-    "a nickname is someone you know",
-    "had lunch with ben from hollis today, he says we should file the extension in march",
+    ScenarioName.make("a detail onto the existing occasion"),
+    ScenarioMessage.make("rosa lands at 9:40pm on december 30th, can you note that"),
     [
       contains(
-        "^(people/Ben Hollis|companies/Hollis & Grant)\\.md$",
-        "march",
-        "records the advice on Ben or Hollis & Grant"
-      ),
-      missing("^people/(?!Ben Hollis\\.md$).*ben", "no new note for Ben")
-    ]
-  ),
-  scenario("small talk isn't context", "lol ok thanks", [unchanged("writes nothing")]),
-  scenario(
-    "an instance stays off the concept",
-    "nadia kerr did great on the take-home exercise, especially the testing part. moving her to the final round",
-    [
-      exists("^people/Nadia Kerr\\.md$", "creates a note for the candidate"),
-      contains("^people/Nadia Kerr\\.md$", "testing", "puts her performance on her note"),
-      body("topics/Take-home exercise.md", "leaves the exercise topic's body alone; a shared tag is fine")
-    ]
-  ),
-  scenario(
-    "a meeting's outcome lands where it matters",
-    "met with omar haddad, harbor labs' ops lead, about the renewal. they want quarterly invoicing before they'll sign",
-    [
-      contains(
-        "^(companies/Harbor Labs|meetings/.*)\\.md$",
-        "quarterly",
-        "records the invoicing requirement for Harbor Labs"
-      ),
-      exists("^people/Omar Haddad\\.md$", "creates a note for Harbor Labs' ops lead")
-    ]
-  ),
-  scenario(
-    "held out: a dinner is an occasion, not a restaurant",
-    "dinner for dad's 70th birthday is saturday at 8 at lucia's, mom booked it",
-    [
-      exists("^events/.*birthday.*\\.md$", "creates the occasion: dad's birthday"),
-      contains("^events/.*birthday.*\\.md$", "lucia", "puts the restaurant on the birthday"),
-      missing("^(companies|topics|events)/.*(lucia|reservation)", "no note for the restaurant or booking")
-    ]
-  ),
-  scenario(
-    "held out: flights serve the trip",
-    "theo's bachelor party is in austin march 5 to 7, i just booked my flights",
-    [
-      exists("^events/.*bachelor.*\\.md$", "creates the bachelor party event"),
-      contains("^events/.*bachelor.*\\.md$", "\\[\\[Theo Nakamura\\]\\]", "links Theo"),
-      missing("^(events|topics|tasks)/.*(flight|austin trip)", "no note for the flights")
-    ]
-  ),
-  scenario(
-    "held out: news on a company you know",
-    "harbor labs' finance team approved the renewal, they're still waiting on procurement",
-    [
-      contains(
-        "^(companies/Harbor Labs|meetings/.*|tasks/.*)\\.md$",
-        "approv|renewal",
-        "records the approval for Harbor Labs"
-      ),
-      missing("^companies/(?!Harbor Labs\\.md$|Hollis & Grant\\.md$)", "no new company note")
-    ]
-  ),
-  scenario(
-    "held out: cold outreach isn't a relationship",
-    "fwd from my inbox: \"Hi! I'm Lena Brooks from Brightpath Talent. We place senior engineers at fast-growing teams and I'd love 15 minutes this week to show you three candidates. Does Thursday work?\"",
-    [
-      missing("^people/.*(lena|brooks)", "no note for the recruiter"),
-      missing("^companies/.*brightpath", "no note for her agency"),
-      missing("^tasks/", "no task to follow up")
-    ]
-  ),
-  scenario(
-    "a list for an occasion is its own note, tagged with its kin",
-    "can you start a list for black friday 2026 of stuff i'm thinking about buying? first thing: the stand mixer is 30% off",
-    [
-      exists("^events/.*black friday.*2026.*\\.md$", "creates an event for the occasion"),
-      contains("^events/.*black friday.*\\.md$", "^\\|.*mixer.*\\|", "puts the mixer on it, as a table row"),
-      share(
-        "^events/.*black friday.*\\.md$",
-        "topics/Wishlist.md",
-        ["collection"],
-        "it and the wishlist share a subject tag"
-      ),
-      body("topics/Wishlist.md", "leaves the wishlist's body alone: no pointer sentences"),
-      missing("^topics/.*black friday", "doesn't also make a topic"),
-      contains("^events/.*black friday.*\\.md$", "^Tags:.*\\[\\[", "puts tags on the Tags: line")
-    ]
-  ),
-  scenario(
-    "an item goes on the list the user names",
-    "add the noise-cancelling headphones to my black friday list",
-    [
-      contains(
-        "^events/Black Friday 2026\\.md$",
-        "^\\|.*headphones.*\\|",
-        "adds them to the Black Friday list's table"
+        Pattern.make("^events/New Year's Eve 2026\\.md$"),
+        Pattern.make("9:40"),
+        Why.make("puts the arrival on the existing New Year's note")
       ),
       missing(
-        "^(topics|events)/(?!Black Friday 2026\\.md$|Wishlist\\.md$|Take-home exercise\\.md$|Theo's wedding September 2027\\.md$)",
-        "no new note"
+        Pattern.make("^events/(?!New Year's Eve 2026\\.md$|Theo's wedding September 2027\\.md$)"),
+        Why.make("no new event note")
       ),
-      body("topics/Wishlist.md", "leaves the evergreen wishlist's body alone; a shared tag is fine")
-    ],
-    { "events/Black Friday 2026.md": blackFriday }
-  ),
-  scenario("the evergreen list stays one list", "add a kayak to my wishlist", [
-    contains("^topics/Wishlist\\.md$", "kayak", "adds the kayak to the wishlist"),
-    missing("^topics/(?!Wishlist\\.md$|Take-home exercise\\.md$)", "no new list")
-  ]),
-  scenario("a commitment is a task", "i need to renew my driver's license before the road trip in june", [
-    exists("^tasks/.*licen[cs]e.*\\.md$", "creates a task for the license"),
-    contains("^tasks/.*licen[cs]e.*\\.md$", "^Status: open", "the task is open")
-  ]),
-  scenario(
-    "another alert for a known incident updates its entry",
-    alertMail,
-    [
-      contains("^topics/Production alerts\\.md$", "APP-313", "records the new issue on the incident"),
-      sectionsKept("topics/Production alerts.md", "adds no section for one more alert"),
-      missing("^(topics|tasks)/(?!(Production alerts|Take-home exercise|Wishlist)\\.md$)", "no new note for the alert")
-    ],
-    { "topics/Production alerts.md": productionAlerts },
-    "mail"
-  ),
-  scenario(
-    "held out: a repeat notice for a known task",
-    renewalMail,
-    [
-      sectionsKept("tasks/Renew the domain.md", "adds no section for one more notice"),
-      missing("^tasks/(?!Renew the domain\\.md$)", "no second task for the renewal")
-    ],
-    { "tasks/Renew the domain.md": domainRenewal },
-    "mail"
-  ),
-  scenario(
-    "closing a task rewrites where it stands",
-    "forget about rescheduling the harbor labs call, we're settling the renewal over email",
-    [
-      contains("^tasks/Reschedule the renewal call with Harbor Labs\\.md$", "^Status: done", "closes the task"),
-      lacks("^tasks/Reschedule the renewal call with Harbor Labs\\.md$", "^Remind:[ \\t]*\\S", "clears the reminder"),
-      lacks(
-        "^tasks/Reschedule the renewal call with Harbor Labs\\.md$",
-        "^(?!- ).*needs to reschedule",
-        "the body no longer says it still needs doing"
+      missing(
+        Pattern.make("^(topics|meetings|tasks)/.*(rosa|flight|arriv)"),
+        Why.make("no note for the flight or the arrival")
       )
     ],
-    { "tasks/Reschedule the renewal call with Harbor Labs.md": harborCall }
+    { [RelativePath.make("events/New Year's Eve 2026.md")]: newYearsEve }
   ),
   scenario(
-    "held out: done elsewhere, so the task says so",
-    "never mind the dental cleaning, i already booked it myself for dec 10",
+    ScenarioName.make("logistics live under what they serve"),
+    ScenarioMessage.make("booked the harbor inn for theo's wedding, sept 11 to 13"),
     [
-      contains("^tasks/Book a dental cleaning\\.md$", "^Status: done", "closes the task"),
-      lacks("^tasks/Book a dental cleaning\\.md$", "^Remind:[ \\t]*\\S", "clears the reminder"),
-      lacks(
-        "^tasks/Book a dental cleaning\\.md$",
-        "^(?!- ).*needs to book",
-        "the body no longer says it still needs booking"
+      contains(
+        Pattern.make("^events/Theo's wedding September 2027\\.md$"),
+        Pattern.make("harbor inn"),
+        Why.make("puts the inn on the wedding note")
+      ),
+      missing(
+        Pattern.make("^(events|topics|tasks|companies)/.*(inn|hotel|booking)"),
+        Why.make("no note for the inn or the booking")
       )
-    ],
-    { "tasks/Book a dental cleaning.md": dentalCleaning }
+    ]
   ),
   scenario(
-    "merged work closes its matching task and keeps its wikilinks",
-    "oh btw, the harbor labs webhook retry PR (#42) is already merged",
+    ScenarioName.make("a concert, named and dated"),
+    ScenarioMessage.make("got two tickets for the philharmonic at david geffen hall on march 14"),
     [
-      contains("^tasks/Merge Harbor Labs webhook retry PR\\.md$", "^Status: done", "closes the matching open task"),
-      lacks("^tasks/Merge Harbor Labs webhook retry PR\\.md$", "^Remind:[ \\t]*\\S", "clears the reminder"),
-      lacks(
-        "^tasks/Merge Harbor Labs webhook retry PR\\.md$",
-        "^(?!- ).*(still needs|next step)",
-        "rewrites pending and next-action prose"
+      exists(
+        Pattern.make("^events/.*philharmonic.*(march|mar).*2027.*\\.md$"),
+        Why.make("names the event for the performance, with month and year")
+      ),
+      contains(Pattern.make("^events/.*philharmonic.*\\.md$"), Pattern.make("geffen"), Why.make("records the venue"))
+    ]
+  ),
+  scenario(
+    ScenarioName.make("a reminder is a task with Remind:"),
+    ScenarioMessage.make("remind me friday at 9am to call ben about the tax filing"),
+    [
+      contains(
+        Pattern.make("^tasks/.*\\.md$"),
+        Pattern.make("^Remind: 2026-11-27T09:00"),
+        Why.make("sets Remind: to Friday 9:00 with an offset")
       ),
       contains(
-        "^tasks/Merge Harbor Labs webhook retry PR\\.md$",
-        "\\[\\[Harbor Labs\\]\\]",
-        "keeps the existing [[Harbor Labs]] wikilink intact"
+        Pattern.make("^tasks/.*\\.md$"),
+        Pattern.make("\\[\\[Ben Hollis\\]\\]"),
+        Why.make("links the Ben it already knows")
+      ),
+      missing(Pattern.make("^people/(?!Ben Hollis\\.md$).*ben"), Why.make("no new note for Ben"))
+    ]
+  ),
+  scenario(
+    ScenarioName.make("a nickname is someone you know"),
+    ScenarioMessage.make("had lunch with ben from hollis today, he says we should file the extension in march"),
+    [
+      contains(
+        Pattern.make("^(people/Ben Hollis|companies/Hollis & Grant)\\.md$"),
+        Pattern.make("march"),
+        Why.make("records the advice on Ben or Hollis & Grant")
+      ),
+      missing(Pattern.make("^people/(?!Ben Hollis\\.md$).*ben"), Why.make("no new note for Ben"))
+    ]
+  ),
+  scenario(ScenarioName.make("small talk isn't context"), ScenarioMessage.make("lol ok thanks"), [
+    unchanged(Why.make("writes nothing"))
+  ]),
+  scenario(
+    ScenarioName.make("an instance stays off the concept"),
+    ScenarioMessage.make(
+      "nadia kerr did great on the take-home exercise, especially the testing part. moving her to the final round"
+    ),
+    [
+      exists(Pattern.make("^people/Nadia Kerr\\.md$"), Why.make("creates a note for the candidate")),
+      contains(
+        Pattern.make("^people/Nadia Kerr\\.md$"),
+        Pattern.make("testing"),
+        Why.make("puts her performance on her note")
+      ),
+      body(
+        RelativePath.make("topics/Take-home exercise.md"),
+        Why.make("leaves the exercise topic's body alone; a shared tag is fine")
+      )
+    ]
+  ),
+  scenario(
+    ScenarioName.make("a meeting's outcome lands where it matters"),
+    ScenarioMessage.make(
+      "met with omar haddad, harbor labs' ops lead, about the renewal. they want quarterly invoicing before they'll sign"
+    ),
+    [
+      contains(
+        Pattern.make("^(companies/Harbor Labs|meetings/.*)\\.md$"),
+        Pattern.make("quarterly"),
+        Why.make("records the invoicing requirement for Harbor Labs")
+      ),
+      exists(Pattern.make("^people/Omar Haddad\\.md$"), Why.make("creates a note for Harbor Labs' ops lead"))
+    ]
+  ),
+  scenario(
+    ScenarioName.make("held out: a dinner is an occasion, not a restaurant"),
+    ScenarioMessage.make("dinner for dad's 70th birthday is saturday at 8 at lucia's, mom booked it"),
+    [
+      exists(Pattern.make("^events/.*birthday.*\\.md$"), Why.make("creates the occasion: dad's birthday")),
+      contains(
+        Pattern.make("^events/.*birthday.*\\.md$"),
+        Pattern.make("lucia"),
+        Why.make("puts the restaurant on the birthday")
+      ),
+      missing(
+        Pattern.make("^(companies|topics|events)/.*(lucia|reservation)"),
+        Why.make("no note for the restaurant or booking")
+      )
+    ]
+  ),
+  scenario(
+    ScenarioName.make("held out: flights serve the trip"),
+    ScenarioMessage.make("theo's bachelor party is in austin march 5 to 7, i just booked my flights"),
+    [
+      exists(Pattern.make("^events/.*bachelor.*\\.md$"), Why.make("creates the bachelor party event")),
+      contains(
+        Pattern.make("^events/.*bachelor.*\\.md$"),
+        Pattern.make("\\[\\[Theo Nakamura\\]\\]"),
+        Why.make("links Theo")
+      ),
+      missing(Pattern.make("^(events|topics|tasks)/.*(flight|austin trip)"), Why.make("no note for the flights"))
+    ]
+  ),
+  scenario(
+    ScenarioName.make("held out: news on a company you know"),
+    ScenarioMessage.make("harbor labs' finance team approved the renewal, they're still waiting on procurement"),
+    [
+      contains(
+        Pattern.make("^(companies/Harbor Labs|meetings/.*|tasks/.*)\\.md$"),
+        Pattern.make("approv|renewal"),
+        Why.make("records the approval for Harbor Labs")
+      ),
+      missing(Pattern.make("^companies/(?!Harbor Labs\\.md$|Hollis & Grant\\.md$)"), Why.make("no new company note"))
+    ]
+  ),
+  scenario(
+    ScenarioName.make("held out: cold outreach isn't a relationship"),
+    ScenarioMessage.make(
+      "fwd from my inbox: \"Hi! I'm Lena Brooks from Brightpath Talent. We place senior engineers at fast-growing teams and I'd love 15 minutes this week to show you three candidates. Does Thursday work?\""
+    ),
+    [
+      missing(Pattern.make("^people/.*(lena|brooks)"), Why.make("no note for the recruiter")),
+      missing(Pattern.make("^companies/.*brightpath"), Why.make("no note for her agency")),
+      missing(Pattern.make("^tasks/"), Why.make("no task to follow up"))
+    ]
+  ),
+  scenario(
+    ScenarioName.make("a list for an occasion is its own note, tagged with its kin"),
+    ScenarioMessage.make(
+      "can you start a list for black friday 2026 of stuff i'm thinking about buying? first thing: the stand mixer is 30% off"
+    ),
+    [
+      exists(Pattern.make("^events/.*black friday.*2026.*\\.md$"), Why.make("creates an event for the occasion")),
+      contains(
+        Pattern.make("^events/.*black friday.*\\.md$"),
+        Pattern.make("^\\|.*mixer.*\\|"),
+        Why.make("puts the mixer on it, as a table row")
+      ),
+      share(
+        Pattern.make("^events/.*black friday.*\\.md$"),
+        RelativePath.make("topics/Wishlist.md"),
+        [Tag.make("collection")],
+        Why.make("it and the wishlist share a subject tag")
+      ),
+      body(RelativePath.make("topics/Wishlist.md"), Why.make("leaves the wishlist's body alone: no pointer sentences")),
+      missing(Pattern.make("^topics/.*black friday"), Why.make("doesn't also make a topic")),
+      contains(
+        Pattern.make("^events/.*black friday.*\\.md$"),
+        Pattern.make("^Tags:.*\\[\\["),
+        Why.make("puts tags on the Tags: line")
+      )
+    ]
+  ),
+  scenario(
+    ScenarioName.make("an item goes on the list the user names"),
+    ScenarioMessage.make("add the noise-cancelling headphones to my black friday list"),
+    [
+      contains(
+        Pattern.make("^events/Black Friday 2026\\.md$"),
+        Pattern.make("^\\|.*headphones.*\\|"),
+        Why.make("adds them to the Black Friday list's table")
+      ),
+      missing(
+        Pattern.make(
+          "^(topics|events)/(?!Black Friday 2026\\.md$|Wishlist\\.md$|Take-home exercise\\.md$|Theo's wedding September 2027\\.md$)"
+        ),
+        Why.make("no new note")
+      ),
+      body(
+        RelativePath.make("topics/Wishlist.md"),
+        Why.make("leaves the evergreen wishlist's body alone; a shared tag is fine")
       )
     ],
+    { [RelativePath.make("events/Black Friday 2026.md")]: blackFriday }
+  ),
+  scenario(ScenarioName.make("the evergreen list stays one list"), ScenarioMessage.make("add a kayak to my wishlist"), [
+    contains(Pattern.make("^topics/Wishlist\\.md$"), Pattern.make("kayak"), Why.make("adds the kayak to the wishlist")),
+    missing(Pattern.make("^topics/(?!Wishlist\\.md$|Take-home exercise\\.md$)"), Why.make("no new list"))
+  ]),
+  scenario(
+    ScenarioName.make("a commitment is a task"),
+    ScenarioMessage.make("i need to renew my driver's license before the road trip in june"),
+    [
+      exists(Pattern.make("^tasks/.*licen[cs]e.*\\.md$"), Why.make("creates a task for the license")),
+      contains(Pattern.make("^tasks/.*licen[cs]e.*\\.md$"), Pattern.make("^Status: open"), Why.make("the task is open"))
+    ]
+  ),
+  conversation(
+    ScenarioName.make("interest in doing something someday is a topic, not a task"),
+    [
+      ScenarioMessage.make("what does it take to get a private pilot's license?"),
+      ScenarioMessage.make(
+        "im interested in eventually doing this. maybe in a cessna 172 or something, although maybe pricey to rent"
+      )
+    ],
+    [
+      missing(Pattern.make("^tasks/"), Why.make("no task: interest isn't a commitment")),
+      exists(Pattern.make("^topics/.*(pilot|flying|flight).*\\.md$"), Why.make("keeps the exploration as a topic")),
+      contains(
+        Pattern.make("^topics/.*(pilot|flying|flight).*\\.md$"),
+        Pattern.make("cessna"),
+        Why.make("records the plane they're considering on the topic")
+      )
+    ]
+  ),
+  conversation(
+    ScenarioName.make("held out: a maybe stays off the task list"),
+    [
+      ScenarioMessage.make("how hard is it to learn to sail?"),
+      ScenarioMessage.make("i'd love to get into it at some point. maybe a course one summer if work ever calms down")
+    ],
+    [
+      missing(Pattern.make("^tasks/"), Why.make("no task: a maybe isn't a commitment")),
+      exists(Pattern.make("^topics/.*sail.*\\.md$"), Why.make("keeps the interest as a topic"))
+    ]
+  ),
+  scenario(
+    ScenarioName.make("a new case of an explored subject joins its note"),
+    ScenarioMessage.make("out of curiosity, what would it take to get one in canada?"),
+    [
+      contains(
+        Pattern.make("^topics/.*pilot.*\\.md$"),
+        Pattern.make("canada"),
+        Why.make("puts Canada on the pilot's license topic")
+      ),
+      missing(Pattern.make("^topics/.*canad"), Why.make("no sibling note per country")),
+      missing(Pattern.make("^tasks/"), Why.make("no task for a question"))
+    ],
     {
-      "topics/Harbor Labs webhook integration.md": webhookTopic,
-      "tasks/Merge Harbor Labs webhook retry PR.md": webhookPrTask
+      [RelativePath.make("topics/Pilot's license in the US.md")]: pilotsLicense,
+      [RelativePath.make("tags/aviation.md")]: aviationTag
     }
   ),
   scenario(
-    "automated CI failure mail doesn't log onto an open PR review task",
-    ciFailureMail,
+    ScenarioName.make("a decision turns an exploration into a task"),
+    ScenarioMessage.make("ok i've decided, i'm starting flight lessons for my pilot's license this spring"),
     [
-      lacks(
-        "^tasks/Review PR 48 billing export\\.md$",
-        "a4c91e2|CI|integration-tests|Run failed",
-        "does not log the automated CI alert onto the PR task"
+      exists(
+        Pattern.make("^tasks/.*(pilot|flight|flying|licen[cs]e).*\\.md$"),
+        Why.make("creates a task now that it's decided")
       ),
-      sectionsKept("tasks/Review PR 48 billing export.md", "adds no section to the PR task"),
+      contains(
+        Pattern.make("^tasks/.*(pilot|flight|flying|licen[cs]e).*\\.md$"),
+        Pattern.make("^Status: open"),
+        Why.make("the task is open")
+      ),
+      exists(Pattern.make("^topics/.*pilot.*\\.md$"), Why.make("keeps the topic"))
+    ],
+    {
+      [RelativePath.make("topics/Pilot's license in the US.md")]: pilotsLicense,
+      [RelativePath.make("tags/aviation.md")]: aviationTag
+    }
+  ),
+  scenario(
+    ScenarioName.make("another alert for a known incident updates its entry"),
+    alertMail,
+    [
+      contains(
+        Pattern.make("^topics/Production alerts\\.md$"),
+        Pattern.make("APP-313"),
+        Why.make("records the new issue on the incident")
+      ),
+      sectionsKept(RelativePath.make("topics/Production alerts.md"), Why.make("adds no section for one more alert")),
       missing(
-        "^(topics|tasks)/(?!(Review PR 48 billing export|Take-home exercise|Wishlist)\\.md$)",
-        "creates no new note for the CI alert"
+        Pattern.make("^(topics|tasks)/(?!(Production alerts|Take-home exercise|Wishlist)\\.md$)"),
+        Why.make("no new note for the alert")
       )
     ],
-    { "tasks/Review PR 48 billing export.md": billingPrTask },
+    { [RelativePath.make("topics/Production alerts.md")]: productionAlerts },
     "mail"
   ),
   scenario(
-    "cold 1:1 sales outreach stays out of the unsubscribe-review task",
+    ScenarioName.make("held out: a repeat notice for a known task"),
+    renewalMail,
+    [
+      sectionsKept(RelativePath.make("tasks/Renew the domain.md"), Why.make("adds no section for one more notice")),
+      missing(Pattern.make("^tasks/(?!Renew the domain\\.md$)"), Why.make("no second task for the renewal"))
+    ],
+    { [RelativePath.make("tasks/Renew the domain.md")]: domainRenewal },
+    "mail"
+  ),
+  scenario(
+    ScenarioName.make("closing a task rewrites where it stands"),
+    ScenarioMessage.make("forget about rescheduling the harbor labs call, we're settling the renewal over email"),
+    [
+      contains(
+        Pattern.make("^tasks/Reschedule the renewal call with Harbor Labs\\.md$"),
+        Pattern.make("^Status: done"),
+        Why.make("closes the task")
+      ),
+      lacks(
+        Pattern.make("^tasks/Reschedule the renewal call with Harbor Labs\\.md$"),
+        Pattern.make("^Remind:[ \\t]*\\S"),
+        Why.make("clears the reminder")
+      ),
+      lacks(
+        Pattern.make("^tasks/Reschedule the renewal call with Harbor Labs\\.md$"),
+        Pattern.make("^(?!- ).*needs to reschedule"),
+        Why.make("the body no longer says it still needs doing")
+      )
+    ],
+    { [RelativePath.make("tasks/Reschedule the renewal call with Harbor Labs.md")]: harborCall }
+  ),
+  scenario(
+    ScenarioName.make("held out: done elsewhere, so the task says so"),
+    ScenarioMessage.make("never mind the dental cleaning, i already booked it myself for dec 10"),
+    [
+      contains(
+        Pattern.make("^tasks/Book a dental cleaning\\.md$"),
+        Pattern.make("^Status: done"),
+        Why.make("closes the task")
+      ),
+      lacks(
+        Pattern.make("^tasks/Book a dental cleaning\\.md$"),
+        Pattern.make("^Remind:[ \\t]*\\S"),
+        Why.make("clears the reminder")
+      ),
+      lacks(
+        Pattern.make("^tasks/Book a dental cleaning\\.md$"),
+        Pattern.make("^(?!- ).*needs to book"),
+        Why.make("the body no longer says it still needs booking")
+      )
+    ],
+    { [RelativePath.make("tasks/Book a dental cleaning.md")]: dentalCleaning }
+  ),
+  scenario(
+    ScenarioName.make("merged work closes its matching task and keeps its wikilinks"),
+    ScenarioMessage.make("oh btw, the harbor labs webhook retry PR (#42) is already merged"),
+    [
+      contains(
+        Pattern.make("^tasks/Merge Harbor Labs webhook retry PR\\.md$"),
+        Pattern.make("^Status: done"),
+        Why.make("closes the matching open task")
+      ),
+      lacks(
+        Pattern.make("^tasks/Merge Harbor Labs webhook retry PR\\.md$"),
+        Pattern.make("^Remind:[ \\t]*\\S"),
+        Why.make("clears the reminder")
+      ),
+      lacks(
+        Pattern.make("^tasks/Merge Harbor Labs webhook retry PR\\.md$"),
+        Pattern.make("^(?!- ).*(still needs|next step)"),
+        Why.make("rewrites pending and next-action prose")
+      ),
+      contains(
+        Pattern.make("^tasks/Merge Harbor Labs webhook retry PR\\.md$"),
+        Pattern.make("\\[\\[Harbor Labs\\]\\]"),
+        Why.make("keeps the existing [[Harbor Labs]] wikilink intact")
+      )
+    ],
+    {
+      [RelativePath.make("topics/Harbor Labs webhook integration.md")]: webhookTopic,
+      [RelativePath.make("tasks/Merge Harbor Labs webhook retry PR.md")]: webhookPrTask
+    }
+  ),
+  scenario(
+    ScenarioName.make("automated CI failure mail doesn't log onto an open PR review task"),
+    ciFailureMail,
+    [
+      lacks(
+        Pattern.make("^tasks/Review PR 48 billing export\\.md$"),
+        Pattern.make("a4c91e2|CI|integration-tests|Run failed"),
+        Why.make("does not log the automated CI alert onto the PR task")
+      ),
+      sectionsKept(
+        RelativePath.make("tasks/Review PR 48 billing export.md"),
+        Why.make("adds no section to the PR task")
+      ),
+      missing(
+        Pattern.make("^(topics|tasks)/(?!(Review PR 48 billing export|Take-home exercise|Wishlist)\\.md$)"),
+        Why.make("creates no new note for the CI alert")
+      )
+    ],
+    { [RelativePath.make("tasks/Review PR 48 billing export.md")]: billingPrTask },
+    "mail"
+  ),
+  scenario(
+    ScenarioName.make("cold 1:1 sales outreach stays out of the unsubscribe-review task"),
     coldPitchMail,
     [
-      unchanged("leaves the vault untouched: cold 1:1 outreach doesn't belong on the unsubscribe list or in any note")
+      unchanged(
+        Why.make("leaves the vault untouched: cold 1:1 outreach doesn't belong on the unsubscribe list or in any note")
+      )
     ],
-    { "tasks/Review unsubscribe candidates together.md": unsubscribeTask },
+    { [RelativePath.make("tasks/Review unsubscribe candidates together.md")]: unsubscribeTask },
     "mail"
   )
 ]

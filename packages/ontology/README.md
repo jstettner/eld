@@ -64,7 +64,11 @@ copes:
 
 ```sh
 node packages/ontology/src/bin.ts eval --runs 2
-node packages/ontology/src/bin.ts eval --model ollama/inkling-2-mini:latest --skill path/to/draft --only occasion
+node packages/ontology/src/bin.ts eval --model ollama/inkling-2-mini:latest --thinking high --skill path/to/draft --only occasion
 ```
+
+Pass the model and `--thinking` level the session uses in `eld.json` to judge what it would do. A scenario can replay
+earlier turns of a conversation before the message it judges, since a reply to a follow-up ("i'm interested in doing
+this eventually") can go wrong where the same request in one message doesn't.
 
 It runs from the account whose pi login has the model, and calls the model for real.

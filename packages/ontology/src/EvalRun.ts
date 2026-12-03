@@ -6,7 +6,7 @@ import {
   ModelRuntime,
   SessionManager
 } from "@earendil-works/pi-coding-agent"
-import { Clock, Duration, Effect, Equal, FileSystem, Option, Path, Record, Schema } from "effect"
+import { Array, Clock, Duration, Effect, Equal, FileSystem, Option, Path, Record, Schema } from "effect"
 import { Settings, Time } from "eld"
 import { Directory } from "eld/Paths"
 import { fileURLToPath } from "node:url"
@@ -71,21 +71,28 @@ const framing = {
     "This is an unattended run: eld woke you because new mail arrived. Nobody reads your reply. Keep the vault current with what is worth keeping. The mail:"
 }
 
-const context = (vault: string, scenario: Eval.Scenario) =>
+const context = (vault: string, scenario: Eval.Scenario, first: string) =>
   [
     "Today is Monday, November 23, 2026, 6:00 PM (America/New_York).",
     `The ontology vault is at ${vault}; use it instead of ~/ontology.`,
     framing[scenario.from],
     "",
-    scenario.says
+    first
   ].join("\n")
+
+const turns = (vault: string, scenario: Eval.Scenario): Array.NonEmptyReadonlyArray<string> => {
+  const [first, ...rest] = Array.append(scenario.earlier, scenario.says)
+
+  return [context(vault, scenario, first), ...rest]
+}
 
 const converse = (
   cwd: string,
   vault: string,
   skill: string,
   model: Option.Option<Settings.ModelName>,
-  text: string
+  thinking: Option.Option<typeof Settings.Thinking.Type>,
+  texts: Array.NonEmptyReadonlyArray<string>
 ) =>
   Effect.acquireUseRelease(
     Effect.tryPromise({
@@ -110,7 +117,8 @@ const converse = (
           cwd,
           modelRuntime,
           resourceLoader,
-          sessionManager: SessionManager.inMemory(cwd)
+          sessionManager: SessionManager.inMemory(cwd),
+          ...Option.match(thinking, { onNone: () => ({}), onSome: (thinkingLevel) => ({ thinkingLevel }) })
         })
 
         if (Option.isSome(model)) {
@@ -127,7 +135,9 @@ const converse = (
       catch: failed
     }),
     (agent) =>
-      Effect.tryPromise({ try: () => agent.prompt(text), catch: failed }).pipe(
+      Effect.forEach(texts, (text) => Effect.tryPromise({ try: () => agent.prompt(text), catch: failed }), {
+        discard: true
+      }).pipe(
         Effect.timeout("20 minutes"),
         Effect.mapError(failed),
         Effect.map(() => ({
@@ -142,7 +152,8 @@ const converse = (
 export const run = Effect.fn("EvalRun.run")(function*(
   scenario: Eval.Scenario,
   skill: string,
-  model: Option.Option<Settings.ModelName>
+  model: Option.Option<Settings.ModelName>,
+  thinking: Option.Option<typeof Settings.Thinking.Type>
 ) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
@@ -163,7 +174,8 @@ export const run = Effect.fn("EvalRun.run")(function*(
     vault,
     skill,
     model,
-    context(vault, scenario)
+    thinking,
+    turns(vault, scenario)
   )
 
   const ended = yield* Clock.currentTimeMillis

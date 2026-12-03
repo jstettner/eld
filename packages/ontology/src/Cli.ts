@@ -17,6 +17,10 @@ const evaluate = Command.make(
       Flag.optional,
       Flag.withDescription("The model to judge, as provider/id; pi's default model when left out")
     ),
+    thinking: Flag.Literals("thinking", Settings.Thinking.literals).pipe(
+      Flag.optional,
+      Flag.withDescription("The thinking level, as eld.json names it; pi's default when left out")
+    ),
     runs: Flag.Int("runs").pipe(Flag.withDefault(1), Flag.withDescription("How many times to run each scenario")),
     parallel: Flag.Int("parallel").pipe(
       Flag.withDefault(6),
@@ -31,7 +35,7 @@ const evaluate = Command.make(
       Flag.withDescription("A skill folder to judge instead of the shipped one")
     )
   },
-  Effect.fn(function*({ model, runs, only, skill, parallel }) {
+  Effect.fn(function*({ model, thinking, runs, only, skill, parallel }) {
     const path = yield* Path.Path
     const folder = EvalRun.skillOf(skill, (each) => path.resolve(each))
 
@@ -40,15 +44,15 @@ const evaluate = Command.make(
     )
 
     yield* Console.log(
-      `Judging ${folder} on ${
-        Option.getOrElse(model, () => "pi's default model")
+      `Judging ${folder} on ${Option.getOrElse(model, () => "pi's default model")}${
+        Option.match(thinking, { onNone: () => "", onSome: (level) => ` (thinking ${level})` })
       }: ${chosen.length} scenarios × ${runs}\n`
     )
 
     const results = yield* Effect.forEach(
       chosen.flatMap((scenario) => Array.from({ length: runs }, () => scenario)),
       (scenario) =>
-        EvalRun.run(scenario, folder, model).pipe(
+        EvalRun.run(scenario, folder, model, thinking).pipe(
           Effect.tap((result) =>
             Console.log(
               [

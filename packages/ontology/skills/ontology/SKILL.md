@@ -47,7 +47,7 @@ about it.
 | `people/`    | Full name                                                            | `Ben Hollis` (alias `Ben`)                                                                               | `Ben from Hollis`                                                                   |
 | `companies/` | The company's name                                                   | `Hollis & Grant` (alias `Hollis`)                                                                        | `Hollis accounting firm`                                                            |
 | `tasks/`     | The outcome, as the user would write it on a list                    | `Renew driver's license`, `Decide on the new hire`                                                       | `Reply to Ben about Wednesday`                                                      |
-| `topics/`    | The subject                                                          | `Take-home exercise`, `Book club`                                                                        | `Exercise ideas from Tuesday`                                                       |
+| `topics/`    | The subject, not the first case of it that came up                   | `Take-home exercise`, `Book club`, `Pilot's license`                                                     | `Exercise ideas from Tuesday`, `Pilot's license in the US`                          |
 
 ## Where things go
 
@@ -59,6 +59,8 @@ about it.
 | Logistics: flights, arrivals, hotels, reservations, tickets                                      | The event they serve (`New Year's Eve 2026`, `Theo's wedding September 2027`)                            |
 | Who is coming to an event                                                                        | `Attendees:` on the event, linking their people notes                                                    |
 | Something the user committed to do                                                               | One task per outcome in `tasks/`, with `Status: open`                                                    |
+| Interest the user is exploring, not yet decided ("eventually", "maybe", "someday")               | A topic for the subject, saying it's exploratory. No task until they decide to do it                     |
+| Another case of a topic the vault already has (a second place or option)                         | That topic's note, not a sibling topic per case; if its title is too narrow, offer to rename it          |
 | A reminder ("remind me Friday at 9")                                                             | `Remind:` on that task, creating the task if needed. eld texts them then                                 |
 | How one person did, said or decided something                                                    | That person's note (or the meeting's), linking the topic                                                 |
 | A change to a reusable method, list or framework                                                 | The topic note, only when the user adopts the change                                                     |
