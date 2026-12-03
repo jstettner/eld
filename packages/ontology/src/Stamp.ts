@@ -7,6 +7,12 @@ export const Stamp = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2} \d
 
 export type Stamp = typeof Stamp.Type
 
+export const Window = Schema.Struct({ from: Time.EpochMillis, to: Time.EpochMillis }).annotate({
+  identifier: "StampWindow"
+})
+
+export type Window = typeof Window.Type
+
 const LINE = /^created:[ \t]*(.*)$/m
 
 const FRONTMATTER = /^---\n[\s\S]*?\n---/
@@ -40,7 +46,7 @@ export const createdAt = (text: string): Option.Option<Time.EpochMillis> => {
 export const correct = (
   text: string,
   born: Stamp,
-  run: Time.Window
+  run: Window
 ): Option.Option<string> => {
   const frontmatter = FRONTMATTER.exec(text)
 

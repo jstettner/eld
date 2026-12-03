@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import * as Conventions from "../src/Conventions.ts"
-import * as Overview from "../src/Overview.ts"
+import * as Note from "../src/Note.ts"
 
 const known = Conventions.catalog([
   Conventions.VaultPath.make("tags/shopping.md"),
@@ -10,12 +10,10 @@ const known = Conventions.catalog([
 ])
 
 const tags = (path: string, text: string) =>
-  Conventions.problems(Conventions.VaultPath.make(path), Overview.NoteText.make(text), known).map((problem) =>
-    problem._tag
-  )
+  Conventions.problems(Conventions.VaultPath.make(path), Note.Text.make(text), known).map((problem) => problem._tag)
 
 const fixes = (text: string) =>
-  Conventions.problems(Conventions.VaultPath.make("tasks/Water the plants.md"), Overview.NoteText.make(text), known)
+  Conventions.problems(Conventions.VaultPath.make("tasks/Water the plants.md"), Note.Text.make(text), known)
     .map(Conventions.describe)
 
 const task = (header: string, body = "## Log\n") =>

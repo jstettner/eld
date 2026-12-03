@@ -3,9 +3,10 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import * as FileError from "eld/FileError"
 import { Home } from "eld/Home"
 import { Directory } from "eld/Paths"
-import { ExitCode } from "eld/Process"
 
 const GitCommand = Schema.NonEmptyString.pipe(Schema.brand("GitCommand"))
+
+const ExitCode = Schema.Int.pipe(Schema.brand("ExitCode"))
 
 class GitFailed extends Schema.TaggedError<GitFailed>()("GitFailed", {
   command: GitCommand,
@@ -34,7 +35,7 @@ export const Commit = Schema.String.check(Schema.isPattern(/^[0-9a-f]{40,64}$/))
 
 export type Commit = typeof Commit.Type
 
-const gitFailed = (args: ReadonlyArray<string>, exitCode: ExitCode) =>
+const gitFailed = (args: ReadonlyArray<string>, exitCode: typeof ExitCode.Type) =>
   new VaultError({
     reason: new GitFailed({ command: GitCommand.make(args.join(" ")), exitCode })
   })

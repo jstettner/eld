@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Schema } from "effect"
 import { Time } from "eld"
 import * as Eval from "../src/Eval.ts"
+import type * as Stamp from "../src/Stamp.ts"
 
 const vault = (files: Readonly<Record<string, string>>) => Schema.decodeSync(Eval.Snapshot)(files)
 
@@ -9,7 +10,7 @@ const why = Eval.Check.cases.Exists.fields.why.make("w")
 
 const pattern = (text: string) => Eval.Pattern.make(text)
 
-const window: Time.Window = {
+const window: Stamp.Window = {
   from: Time.EpochMillis.make(new Date(2026, 10, 23, 18, 0).getTime()),
   to: Time.EpochMillis.make(new Date(2026, 10, 23, 18, 2).getTime())
 }

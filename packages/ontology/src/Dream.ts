@@ -2,6 +2,7 @@ import { Clock, Effect, FileSystem, Path, Schema } from "effect"
 import * as FileError from "eld/FileError"
 import { Home } from "eld/Home"
 import { Directory, File } from "eld/Paths"
+import * as Note from "./Note.ts"
 import * as Overview from "./Overview.ts"
 import { checkpoint, Commit, git, isRepo, message, NotAVault, VaultError, vaultOf } from "./Vault.ts"
 
@@ -31,7 +32,7 @@ const notes = Effect.fn("Dream.notes")(function*(root: string) {
 
   return yield* Effect.forEach(markdown.toSorted(), (file) =>
     fs.readFileString(path.join(root, file)).pipe(
-      Effect.map((text) => ({ path: Overview.NotePath.make(file), text: Overview.NoteText.make(text) })),
+      Effect.map((text) => ({ path: Note.Path.make(file), text: Note.Text.make(text) })),
       Effect.mapError(FileError.unreadable(file))
     ))
 })
@@ -114,7 +115,7 @@ export const finish = Effect.fn("Dream.finish")(function*(run: Run) {
 
   const reported = yield* fs.exists(run.report).pipe(Effect.mapError(FileError.unreadable(run.report)))
 
-  const files = names.split("\n").flatMap((line) => (line === "" ? [] : [Overview.NotePath.make(line)]))
+  const files = names.split("\n").flatMap((line) => (line === "" ? [] : [Note.Path.make(line)]))
 
   return { patch, files, reported }
 })

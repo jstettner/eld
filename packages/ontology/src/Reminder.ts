@@ -1,14 +1,14 @@
 import { Option, Record, Schema } from "effect"
 import { Time } from "eld"
-import * as Overview from "./Overview.ts"
+import * as Note from "./Note.ts"
 
-export const Reminder = Schema.Struct({ path: Overview.NotePath, at: Time.EpochMillis }).annotate({
+export const Reminder = Schema.Struct({ path: Note.Path, at: Time.EpochMillis }).annotate({
   identifier: "Reminder"
 })
 
 export type Reminder = typeof Reminder.Type
 
-export const Emitted = Schema.Record(Overview.NotePath, Time.EpochMillis).annotate({ identifier: "RemindersEmitted" })
+export const Emitted = Schema.Record(Note.Path, Time.EpochMillis).annotate({ identifier: "RemindersEmitted" })
 
 export type Emitted = typeof Emitted.Type
 
@@ -16,7 +16,7 @@ const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\
 
 export const isTimestamp = (value: string): boolean => TIMESTAMP.test(value) && !Number.isNaN(Date.parse(value))
 
-export const parse = (note: Overview.Note): Option.Option<Reminder> =>
+export const parse = (note: Note.Note): Option.Option<Reminder> =>
   Option.fromNullishOr(/^Remind:[ \t]*(\S+)[ \t]*$/m.exec(note.text)?.[1]).pipe(
     Option.filter(isTimestamp),
     Option.map((value) => Date.parse(value)),
@@ -26,7 +26,7 @@ export const parse = (note: Overview.Note): Option.Option<Reminder> =>
 
 export interface Sync {
   readonly emit: ReadonlyArray<Reminder>
-  readonly cancel: ReadonlyArray<Overview.NotePath>
+  readonly cancel: ReadonlyArray<Note.Path>
   readonly emitted: Emitted
 }
 

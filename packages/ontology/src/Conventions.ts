@@ -1,7 +1,7 @@
 import { Array, Option, Record, Schema } from "effect"
 import type { Directory } from "eld/Paths"
 import { isAbsolute, relative } from "node:path"
-import * as Overview from "./Overview.ts"
+import * as Note from "./Note.ts"
 import * as Reminder from "./Reminder.ts"
 import * as Stamp from "./Stamp.ts"
 
@@ -41,7 +41,7 @@ export const catalog = (paths: ReadonlyArray<VaultPath>): Catalog => {
   const titles = new Set<Title>()
 
   for (const path of paths) {
-    if (hidden(path) || path.startsWith("templates/") || !Schema.is(Overview.NotePath)(path)) continue
+    if (hidden(path) || path.startsWith("templates/") || !Schema.is(Note.Path)(path)) continue
 
     const title = titleOf(path).toLowerCase()
 
@@ -195,12 +195,12 @@ export const report = (found: ReadonlyArray<Found>): string =>
 
 export const problems = (
   path: VaultPath,
-  text: typeof Overview.NoteText.Type,
+  text: Note.Text,
   known: Catalog
 ): ReadonlyArray<Problem> => {
   if (path.startsWith("templates/") || hidden(path)) return []
 
-  if (!Schema.is(Overview.NotePath)(path)) return [Problem.cases.NotNote.make({})]
+  if (!Schema.is(Note.Path)(path)) return [Problem.cases.NotNote.make({})]
 
   const frontmatter = /^---\n([\s\S]*?)\n?---[ \t]*(?:\n|$)/.exec(text)
 

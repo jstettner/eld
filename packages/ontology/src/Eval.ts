@@ -1,7 +1,6 @@
 import { Array, Equal, Option, Record, Schema } from "effect"
-import { Time } from "eld"
 import * as Conventions from "./Conventions.ts"
-import * as Overview from "./Overview.ts"
+import * as Note from "./Note.ts"
 import * as Stamp from "./Stamp.ts"
 
 export const Pattern = Schema.String.pipe(Schema.brand("EvalPattern"))
@@ -42,13 +41,13 @@ export const Scenario = Schema.Struct({
   name: ScenarioName,
   from: Schema.Literals(["user", "mail"]),
   says: ScenarioMessage,
-  adds: Schema.Record(RelativePath, Overview.NoteText),
+  adds: Schema.Record(RelativePath, Note.Text),
   checks: Schema.Array(Check)
 }).annotate({ identifier: "EvalScenario" })
 
 export type Scenario = typeof Scenario.Type
 
-export const Snapshot = Schema.Record(RelativePath, Overview.NoteText).annotate({ identifier: "VaultSnapshot" })
+export const Snapshot = Schema.Record(RelativePath, Note.Text).annotate({ identifier: "VaultSnapshot" })
 
 export type Snapshot = typeof Snapshot.Type
 
@@ -72,7 +71,7 @@ const withoutTags = (text: string): string => text.replace(/^Tags:.*$/m, "")
 const sections = (text: Option.Option<string>): number =>
   Option.getOrElse(text, () => "").split("\n").filter((line) => line.startsWith("## ")).length
 
-export const judge = (before: Snapshot, after: Snapshot, window: Time.Window, check: Check): Verdict => {
+export const judge = (before: Snapshot, after: Snapshot, window: Stamp.Window, check: Check): Verdict => {
   const verdict = (passed: boolean, why: typeof Why.Type) =>
     passed ? Verdict.cases.Passed.make({ why }) : Verdict.cases.Failed.make({ why })
 
@@ -131,7 +130,7 @@ export const judge = (before: Snapshot, after: Snapshot, window: Time.Window, ch
           (path) =>
             Conventions.problems(
               path,
-              Option.getOrElse(Record.get(after, path), () => Overview.NoteText.make("")),
+              Option.getOrElse(Record.get(after, path), () => Note.Text.make("")),
               known
             ).length === 0
         ),
@@ -158,7 +157,7 @@ const scenario = (
   from,
   says: ScenarioMessage.make(says),
   adds: Object.fromEntries(
-    Object.entries(adds).map(([path, text]) => [RelativePath.make(path), Overview.NoteText.make(text)])
+    Object.entries(adds).map(([path, text]) => [RelativePath.make(path), Note.Text.make(text)])
   ),
   checks: [...checks, stamped, valid]
 })
