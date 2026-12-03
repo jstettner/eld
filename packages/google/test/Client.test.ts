@@ -1,6 +1,7 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Option } from "effect"
+import { DateTime, Effect, Option } from "effect"
+import { TestClock } from "effect/testing"
 import * as Calendar from "../src/Calendar.ts"
 import * as Client from "../src/Client.ts"
 import * as Wire from "../src/Wire.ts"
@@ -83,6 +84,19 @@ describe("Client", () => {
       expect(result.next).toEqual(Option.some("s2"))
       expect(seen[0]?.path).toBe("/calendar/calendars/jack%40x.com/events")
       expect(seen[0]?.query.get("syncToken")).toBe("s1")
+    }))
+
+  it.effect("uses the clock for timeMin on an initial calendar sync", () =>
+    Effect.gen(function*() {
+      const at = DateTime.makeUnsafe("2026-12-01T10:30:00Z")
+      yield* TestClock.setTime(DateTime.toEpochMillis(at))
+
+      const { seen } = yield* withClient(
+        () => ({ status: 200, body: { items: [], nextSyncToken: "s1" } }),
+        (client) => client.sync(Wire.CalendarId.make("primary"), Option.none())
+      )
+
+      expect(seen[0]?.query.get("timeMin")).toBe(DateTime.formatIso(at))
     }))
 
   it.live("says when a calendar's sync token has expired", () =>

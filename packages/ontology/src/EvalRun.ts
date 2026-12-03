@@ -6,7 +6,7 @@ import {
   ModelRuntime,
   SessionManager
 } from "@earendil-works/pi-coding-agent"
-import { Clock, Duration, Effect, FileSystem, Option, Path, Record, Schema } from "effect"
+import { Clock, Duration, Effect, Equal, FileSystem, Option, Path, Record, Schema } from "effect"
 import { Settings, Time } from "eld"
 import { Directory } from "eld/Paths"
 import { fileURLToPath } from "node:url"
@@ -183,8 +183,7 @@ export const run = Effect.fn("EvalRun.run")(function*(
     fixesAsked,
     created: Record.keys(after).filter((file) => !Record.has(before, file)),
     changed: Record.keys(after).filter((file) =>
-      Record.has(before, file) &&
-      Option.getOrUndefined(Record.get(before, file)) !== Option.getOrUndefined(Record.get(after, file))
+      Record.has(before, file) && !Equal.equals(Record.get(before, file), Record.get(after, file))
     )
   }
 }, Effect.scoped)

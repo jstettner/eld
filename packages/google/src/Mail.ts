@@ -1,4 +1,4 @@
-import { Array, Option, Schema } from "effect"
+import { Array, Option, Schema, Struct } from "effect"
 import { Time } from "eld"
 import * as Wire from "./Wire.ts"
 
@@ -20,13 +20,13 @@ export const Summary = Schema.Struct({
   cc: Address,
   subject: Subject,
   date: Sent,
-  snippet: Schema.String.pipe(Schema.brand("MailSnippetText")),
+  snippet: Wire.Snippet,
   labels: Schema.Array(Wire.LabelId)
 }).annotate({ identifier: "MailSummary" })
 
 export type Summary = typeof Summary.Type
 
-export const Full = Schema.Struct({ ...Summary.fields, body: Body }).annotate({ identifier: "MailFull" })
+export const Full = Summary.mapFields(Struct.assign({ body: Body })).annotate({ identifier: "MailFull" })
 
 export type Full = typeof Full.Type
 
@@ -54,7 +54,7 @@ export const summary = (message: Wire.Message): Summary => ({
   cc: Address.make(header(message, "Cc")),
   subject: Subject.make(header(message, "Subject")),
   date: Sent.make(header(message, "Date")),
-  snippet: Summary.fields.snippet.make(message.snippet ?? ""),
+  snippet: message.snippet ?? Wire.Snippet.make(""),
   labels: message.labelIds ?? []
 })
 

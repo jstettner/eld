@@ -1,16 +1,16 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Option } from "effect"
 import { Time } from "eld"
-import * as Overview from "../src/Overview.ts"
+import * as Note from "../src/Note.ts"
 import * as Reminder from "../src/Reminder.ts"
 
-const task = (text: string): Overview.Note => ({
-  path: Overview.NotePath.make("tasks/Decide on the hire.md"),
-  text: Overview.NoteText.make(`# Decide on the hire\n\nTags: [[hiring]]\nStatus: open\n${text}\n`)
+const task = (text: string): Note.Note => ({
+  path: Note.Path.make("tasks/Decide on the hire.md"),
+  text: Note.Text.make(`# Decide on the hire\n\nTags: [[hiring]]\nStatus: open\n${text}\n`)
 })
 
 const reminder = (path: string, iso: string): Reminder.Reminder => ({
-  path: Overview.NotePath.make(path),
+  path: Note.Path.make(path),
   at: Time.EpochMillis.make(Date.parse(iso))
 })
 

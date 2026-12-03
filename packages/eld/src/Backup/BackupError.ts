@@ -1,9 +1,8 @@
 import { Schema } from "effect"
 import { Directory } from "../Paths.ts"
+import { ExitCode } from "../Process.ts"
 
 const Command = Schema.String.pipe(Schema.brand("BackupCommand"))
-
-const ExitCode = Schema.Int.pipe(Schema.brand("ExitCode"))
 
 class Failed extends Schema.TaggedError<Failed>()("Failed", { command: Command, exitCode: ExitCode }) {
   override get message(): string {

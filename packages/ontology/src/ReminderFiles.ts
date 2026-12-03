@@ -5,7 +5,7 @@ import { Home } from "eld/Home"
 import * as Kind from "eld/Signal/Kind"
 import * as Signal from "eld/Signal/Signal"
 import * as SignalFiles from "eld/Signal/SignalFiles"
-import * as Overview from "./Overview.ts"
+import * as Note from "./Note.ts"
 import * as Reminder from "./Reminder.ts"
 import { vaultOf } from "./Vault.ts"
 
@@ -60,9 +60,9 @@ const tasks = Effect.fn("ReminderFiles.tasks")(function*() {
     files.filter((file) => file.endsWith(".md")).toSorted(),
     (file) =>
       fs.readFileString(path.join(directory, file)).pipe(
-        Effect.map((text): Overview.Note => ({
-          path: Overview.NotePath.make(`${TASKS}/${file}`),
-          text: Overview.NoteText.make(text)
+        Effect.map((text): Note.Note => ({
+          path: Note.Path.make(`${TASKS}/${file}`),
+          text: Note.Text.make(text)
         })),
         Effect.mapError(FileError.unreadable(file))
       )

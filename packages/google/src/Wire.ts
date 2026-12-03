@@ -58,7 +58,7 @@ export const Part: Schema.Codec<Part, PartEncoded> = Schema.Struct({
   parts: Schema.optionalKey(Schema.Array(Schema.suspend((): Schema.Codec<Part, PartEncoded> => Part)))
 }).annotate({ identifier: "GmailPart" })
 
-const Snippet = Schema.String.pipe(Schema.brand("MailSnippet"))
+export const Snippet = Schema.String.pipe(Schema.brand("MailSnippet"))
 
 const InternalDate = Schema.String.check(Schema.isPattern(/^\d+$/)).pipe(Schema.brand("GmailInternalDate"))
 
@@ -155,7 +155,7 @@ export const Response = Schema.String.pipe(Schema.brand("CalendarResponse"))
 
 export const Text = Schema.String.pipe(Schema.brand("CalendarText"))
 
-const Link = Schema.String.pipe(Schema.brand("CalendarLink"))
+export const Link = Schema.String.pipe(Schema.brand("CalendarLink"))
 
 export const Transparency = Schema.String.pipe(Schema.brand("CalendarTransparency"))
 

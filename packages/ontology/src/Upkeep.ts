@@ -8,7 +8,7 @@ import { homedir } from "node:os"
 import { resolve } from "node:path"
 import * as Changes from "./Changes.ts"
 import * as Conventions from "./Conventions.ts"
-import * as Overview from "./Overview.ts"
+import * as Note from "./Note.ts"
 
 const ToolPath = Schema.String.pipe(Schema.brand("ToolPath"))
 
@@ -39,7 +39,7 @@ export const check = Effect.fn("Upkeep.check")(function*(
       Effect.mapError(FileError.unreadable(file)),
       Effect.map((text): Conventions.Found => ({
         note,
-        problems: Conventions.problems(note, Overview.NoteText.make(text), known)
+        problems: Conventions.problems(note, Note.Text.make(text), known)
       }))
     )
   })
@@ -86,7 +86,7 @@ const found = Effect.fn("Upkeep.found")(function*(vault: Directory, notes: Reado
 
   const each = yield* Effect.forEach(notes, (note) =>
     fs.readFileString(path.join(vault, note)).pipe(
-      Effect.map((text) => Conventions.problems(note, Overview.NoteText.make(text), known)),
+      Effect.map((text) => Conventions.problems(note, Note.Text.make(text), known)),
       Effect.orElseSucceed((): ReadonlyArray<Conventions.Problem> => []),
       Effect.map((problems): Conventions.Found => ({ note, problems }))
     ))

@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Schema } from "effect"
 import { Time } from "eld"
 import * as Eval from "../src/Eval.ts"
+import type * as Stamp from "../src/Stamp.ts"
 
 const vault = (files: Readonly<Record<string, string>>) => Schema.decodeSync(Eval.Snapshot)(files)
 
@@ -9,12 +10,17 @@ const why = Eval.Check.cases.Exists.fields.why.make("w")
 
 const pattern = (text: string) => Eval.Pattern.make(text)
 
-const window: Eval.Window = {
+const window: Stamp.Window = {
   from: Time.EpochMillis.make(new Date(2026, 10, 23, 18, 0).getTime()),
   to: Time.EpochMillis.make(new Date(2026, 10, 23, 18, 2).getTime())
 }
 
 const before = vault({ "people/Rosa Alvarez.md": "# Rosa Alvarez", "topics/Interview.md": "# Interview" })
+
+const wishlist = (tags: string, body = "Things to buy.") => `---\n---\nTags: ${tags}\n\n# Wishlist\n\n${body}`
+
+const task = (body: string, sections = "") =>
+  `---\ncreated: 2026-11-20 14:00\naliases: []\n---\nTags:\nStatus: done\n\n# Call\n\n${body}\n${sections}## Log\n- 2026-11-20 It still needs to reschedule.\n`
 
 describe("Eval.judge", () => {
   const after = vault({
@@ -73,7 +79,6 @@ describe("Eval.judge", () => {
 
   it("finds tags the notes share on their Tags: lines, and ignores the rest of the body", () => {
     const list = "---\ncreated: 2026-11-23 18:01\n---\nTags: [[collection]] [[shopping]]\n\n# Black Friday 2026\n"
-    const wishlist = (tags: string, body = "Things to buy.") => `---\n---\nTags: ${tags}\n\n# Wishlist\n\n${body}`
     const start = vault({ "topics/Wishlist.md": wishlist("[[collection]]") })
 
     const share = Eval.Check.cases.Share.make({
@@ -104,9 +109,6 @@ describe("Eval.judge", () => {
   })
 
   it("tells a task whose body still says it's pending, and one that grew a section, from tidy ones", () => {
-    const task = (body: string, sections = "") =>
-      `---\ncreated: 2026-11-20 14:00\naliases: []\n---\nTags:\nStatus: done\n\n# Call\n\n${body}\n${sections}## Log\n- 2026-11-20 It still needs to reschedule.\n`
-
     const start = vault({ "tasks/Call.md": task("The user needs to reschedule.") })
 
     const lacks = Eval.Check.cases.Lacks.make({

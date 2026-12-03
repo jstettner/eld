@@ -1,5 +1,18 @@
 import { getAgentDir } from "@earendil-works/pi-coding-agent"
-import { Clock, Console, Effect, FileSystem, Option, Record, Redacted, Result, Schema, Stdio, Stream } from "effect"
+import {
+  Clock,
+  Console,
+  Effect,
+  FileSystem,
+  Option,
+  Predicate,
+  Record,
+  Redacted,
+  Result,
+  Schema,
+  Stdio,
+  Stream
+} from "effect"
 import { Argument, Command, Flag, Prompt } from "effect/cli"
 import { ChildProcess } from "effect/process"
 import * as Archive from "./Backup/Archive.ts"
@@ -222,7 +235,17 @@ const agentDir = () => Directory.make(getAgentDir())
 const temporary = Effect.gen(function*() {
   const fs = yield* FileSystem.FileSystem
 
-  return Directory.make(yield* fs.makeTempDirectoryScoped({ prefix: "eld-" }).pipe(Effect.orDie))
+  return Directory.make(
+    yield* fs.makeTempDirectoryScoped({ prefix: "eld-" }).pipe(
+      Effect.mapError((error) =>
+        FileError.unwritable(
+          Predicate.hasProperty(error.reason, "pathOrDescriptor") && Predicate.isString(error.reason.pathOrDescriptor)
+            ? error.reason.pathOrDescriptor
+            : "a temporary directory"
+        )(error)
+      )
+    )
+  )
 })
 
 const tar = (args: ReadonlyArray<string>, options: ChildProcess.CommandOptions) =>

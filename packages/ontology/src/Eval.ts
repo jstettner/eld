@@ -1,7 +1,7 @@
-import { Array, Option, Record, Schema } from "effect"
-import { Time } from "eld"
+import { Array, Equal, Option, Record, Schema } from "effect"
 import * as Conventions from "./Conventions.ts"
-import * as Overview from "./Overview.ts"
+import * as Note from "./Note.ts"
+import * as Stamp from "./Stamp.ts"
 
 export const Pattern = Schema.String.pipe(Schema.brand("EvalPattern"))
 
@@ -12,8 +12,6 @@ const Why = Schema.String.pipe(Schema.brand("EvalWhy"))
 const Tag = Schema.String.pipe(Schema.brand("EvalTag"))
 
 const RelativePath = Conventions.VaultPath
-
-const Content = Schema.String.pipe(Schema.brand("VaultContent"))
 
 export const Check = Schema.TaggedUnion({
   Exists: { path: Pattern, why: Why },
@@ -27,7 +25,7 @@ export const Check = Schema.TaggedUnion({
   Share: {
     path: Pattern,
     other: RelativePath,
-    ignoring: Schema.Array(Schema.String.pipe(Schema.brand("EvalTag"))),
+    ignoring: Schema.Array(Tag),
     why: Why
   },
   Body: { path: RelativePath, why: Why }
@@ -35,17 +33,21 @@ export const Check = Schema.TaggedUnion({
 
 export type Check = typeof Check.Type
 
+const ScenarioName = Schema.String.pipe(Schema.brand("EvalName"))
+
+const ScenarioMessage = Schema.String.pipe(Schema.brand("EvalMessage"))
+
 export const Scenario = Schema.Struct({
-  name: Schema.String.pipe(Schema.brand("EvalName")),
+  name: ScenarioName,
   from: Schema.Literals(["user", "mail"]),
-  says: Schema.String.pipe(Schema.brand("EvalMessage")),
-  adds: Schema.Record(RelativePath, Content),
+  says: ScenarioMessage,
+  adds: Schema.Record(RelativePath, Note.Text),
   checks: Schema.Array(Check)
 }).annotate({ identifier: "EvalScenario" })
 
 export type Scenario = typeof Scenario.Type
 
-export const Snapshot = Schema.Record(RelativePath, Content).annotate({ identifier: "VaultSnapshot" })
+export const Snapshot = Schema.Record(RelativePath, Note.Text).annotate({ identifier: "VaultSnapshot" })
 
 export type Snapshot = typeof Snapshot.Type
 
@@ -59,24 +61,6 @@ export type Verdict = typeof Verdict.Type
 const matching = (snapshot: Snapshot, pattern: Pattern): ReadonlyArray<typeof RelativePath.Type> =>
   Record.keys(snapshot).filter((path) => new RegExp(pattern, "i").test(path))
 
-export const Window = Schema.Struct({ from: Time.EpochMillis, to: Time.EpochMillis }).annotate({
-  identifier: "EvalWindow"
-})
-
-export type Window = typeof Window.Type
-
-const createdAt = (text: string): Option.Option<number> => {
-  const match = /^---\n[\s\S]*?^created:[ \t]*(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?[ \t]*$/m.exec(text)
-
-  if (match === null) return Option.none()
-
-  const [, year, month, day, hour, minute] = match
-
-  return Option.some(
-    new Date(Number(year), Number(month) - 1, Number(day), Number(hour ?? 0), Number(minute ?? 0)).getTime()
-  )
-}
-
 const tagsOf = (text: string): ReadonlyArray<string> =>
   [...(/^Tags:(.*)$/m.exec(text)?.[1] ?? "").matchAll(/\[\[([^\]|#]+)/g)].map((match) =>
     (match[1] ?? "").trim().toLowerCase()
@@ -87,7 +71,7 @@ const withoutTags = (text: string): string => text.replace(/^Tags:.*$/m, "")
 const sections = (text: Option.Option<string>): number =>
   Option.getOrElse(text, () => "").split("\n").filter((line) => line.startsWith("## ")).length
 
-export const judge = (before: Snapshot, after: Snapshot, window: Window, check: Check): Verdict => {
+export const judge = (before: Snapshot, after: Snapshot, window: Stamp.Window, check: Check): Verdict => {
   const verdict = (passed: boolean, why: typeof Why.Type) =>
     passed ? Verdict.cases.Passed.make({ why }) : Verdict.cases.Failed.make({ why })
 
@@ -114,7 +98,7 @@ export const judge = (before: Snapshot, after: Snapshot, window: Window, check: 
       verdict(
         Record.keys(after).filter((path) => !Record.has(before, path) && !path.startsWith("tags/")).every((path) =>
           Option.exists(
-            Option.flatMap(Record.get(after, path), createdAt),
+            Option.flatMap(Record.get(after, path), Stamp.createdAt),
             (at) => at >= window.from - 3 * 60_000 && at <= window.to + 2 * 60_000
           )
         ),
@@ -132,19 +116,23 @@ export const judge = (before: Snapshot, after: Snapshot, window: Window, check: 
       ),
     Body: ({ path, why }) =>
       verdict(
-        Option.map(Record.get(before, path), withoutTags).pipe(Option.getOrUndefined)
-          === Option.map(Record.get(after, path), withoutTags).pipe(Option.getOrUndefined),
+        Equal.equals(
+          Option.map(Record.get(before, path), withoutTags),
+          Option.map(Record.get(after, path), withoutTags)
+        ),
         why
       ),
     Valid: ({ why }) => {
       const known = Conventions.catalog(Record.keys(after))
 
       return verdict(
-        Record.keys(after).filter((path) =>
-          Option.getOrUndefined(Record.get(before, path)) !== Option.getOrUndefined(Record.get(after, path))
-        ).every((path) =>
-          Conventions.problems(path, Overview.NoteText.make(Option.getOrElse(Record.get(after, path), () => "")), known)
-            .length === 0
+        Record.keys(after).filter((path) => !Equal.equals(Record.get(before, path), Record.get(after, path))).every(
+          (path) =>
+            Conventions.problems(
+              path,
+              Option.getOrElse(Record.get(after, path), () => Note.Text.make("")),
+              known
+            ).length === 0
         ),
         why
       )
@@ -152,9 +140,7 @@ export const judge = (before: Snapshot, after: Snapshot, window: Window, check: 
     Unchanged: ({ why }) =>
       verdict(
         Record.keys(before).length === Record.keys(after).length
-          && Record.keys(after).every((path) =>
-            Option.getOrUndefined(Record.get(before, path)) === Option.getOrUndefined(Record.get(after, path))
-          ),
+          && Record.keys(after).every((path) => Equal.equals(Record.get(before, path), Record.get(after, path))),
         why
       )
   })
@@ -166,14 +152,15 @@ const scenario = (
   checks: ReadonlyArray<Check>,
   adds: Readonly<Record<string, string>> = {},
   from: Scenario["from"] = "user"
-): Scenario =>
-  Schema.decodeSync(Scenario)({
-    name,
-    from,
-    says,
-    adds,
-    checks: [...checks, stamped, valid].map((each) => Schema.encodeSync(Check)(each))
-  })
+): Scenario => ({
+  name: ScenarioName.make(name),
+  from,
+  says: ScenarioMessage.make(says),
+  adds: Object.fromEntries(
+    Object.entries(adds).map(([path, text]) => [RelativePath.make(path), Note.Text.make(text)])
+  ),
+  checks: [...checks, stamped, valid]
+})
 
 const exists = (path: string, why: string) => Check.cases.Exists.make({ path: Pattern.make(path), why: Why.make(why) })
 

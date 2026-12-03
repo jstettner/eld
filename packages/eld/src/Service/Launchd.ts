@@ -4,6 +4,7 @@ import { userInfo } from "node:os"
 import { fileURLToPath } from "node:url"
 import * as FileError from "../FileError.ts"
 import { Home } from "../Home.ts"
+import { ExitCode } from "../Process.ts"
 import * as Agent from "./Agent.ts"
 
 class NotRun extends Schema.TaggedError<NotRun>()("NotRun", {
@@ -19,8 +20,6 @@ class NotStopped extends Schema.TaggedError<NotStopped>()("NotStopped", {}) {
     return "eld's old service didn't stop within 10 seconds"
   }
 }
-
-const ExitCode = Schema.Int.pipe(Schema.brand("ExitCode"))
 
 class NotStarted extends Schema.TaggedError<NotStarted>()("NotStarted", {
   exitCode: ExitCode

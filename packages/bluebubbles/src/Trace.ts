@@ -1,4 +1,4 @@
-import { Clock, Effect, Fiber, Option, Queue, Schema } from "effect"
+import { Array, Clock, Effect, Fiber, Option, Queue, Schema } from "effect"
 import { type Settings, Thread, Time } from "eld"
 import type { Directory } from "eld/Paths"
 import { basename, relative, resolve } from "node:path"
@@ -118,8 +118,11 @@ const hostOf = (raw: string): Option.Option<Item> => {
 
 const firstLine = (raw: string): string => raw.split("\n").map((line) => line.trim()).find((line) => line !== "") ?? ""
 
-const firstNonEmpty = (values: ReadonlyArray<string | undefined>): Option.Option<string> =>
-  Option.fromNullishOr(values.find((each) => each !== undefined && each.trim() !== ""))
+const nonEmpty = (value: Option.Option<string>): Option.Option<string> =>
+  Option.filter(value, (each) => each.trim() !== "")
+
+const firstNonEmpty = (values: ReadonlyArray<string>): Option.Option<string> =>
+  Array.findFirst(values, (each) => each.trim() !== "")
 
 const extractItem = (input: Thread.ToolInput, cwd: Directory): Option.Option<Item> =>
   Option.firstSomeOf([
@@ -130,15 +133,25 @@ const extractItem = (input: Thread.ToolInput, cwd: Directory): Option.Option<Ite
       return shown === "" ? Option.none() : Option.some(Item.make(shown))
     }),
     Option.flatMap(decodeQuery(input), ({ queries, query, claim }) =>
-      Option.flatMap(firstNonEmpty([...(queries ?? []), query, claim]), (raw) => {
-        const shown = truncate(raw, MAX_TEXT)
+      Option.flatMap(
+        Option.firstSomeOf([
+          firstNonEmpty(queries ?? []),
+          nonEmpty(Option.fromNullishOr(query)),
+          nonEmpty(Option.fromNullishOr(claim))
+        ]),
+        (raw) => {
+          const shown = truncate(raw, MAX_TEXT)
 
-        return shown === "" ? Option.none() : Option.some(Item.make(`"${shown}"`))
-      })),
+          return shown === "" ? Option.none() : Option.some(Item.make(`"${shown}"`))
+        }
+      )),
     Option.flatMap(
       decodeUrl(input),
       ({ urls, url }) =>
-        Option.flatMap(firstNonEmpty([...(urls ?? []), url]), hostOf)
+        Option.flatMap(
+          Option.firstSomeOf([firstNonEmpty(urls ?? []), nonEmpty(Option.fromNullishOr(url))]),
+          hostOf
+        )
     ),
     Option.flatMap(decodeTarget(input), ({ target }) => {
       const shown = truncate(target, MAX_TEXT)
@@ -166,22 +179,14 @@ const describe = (tool: Settings.ToolName, input: Thread.ToolInput, cwd: Directo
   })
 }
 
-const dedupe = <A>(items: ReadonlyArray<A>): ReadonlyArray<A> => {
-  const out: Array<A> = []
-
-  for (const item of items) if (!out.includes(item)) out.push(item)
-
-  return out
-}
-
 const summarize = (items: ReadonlyArray<string>, limit: number): string =>
   items.length <= limit ? items.join(", ") : `${items.slice(0, limit).join(", ")} (+${items.length - limit} more)`
 
 const format = (entries: ReadonlyArray<Entry>): Option.Option<Text> => {
-  const labels = dedupe(entries.map((each) => each.label))
+  const labels = Array.dedupe(entries.map((each) => each.label))
 
   const lines = labels.map((label) => {
-    const items = dedupe(
+    const items = Array.dedupe(
       entries.flatMap((each) => (each.label === label && each.item !== undefined ? [each.item] : []))
     )
 

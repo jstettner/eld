@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { NodeServices } from "@effect/platform-node"
-import { Layer, Option, Schema } from "effect"
+import { Layer, Option, Result, Schema } from "effect"
 import { Extension, Thread } from "eld"
 import { Home } from "eld/Home"
 import * as Relay from "eld/Relay"
@@ -15,7 +15,7 @@ const Call = Schema.Struct({
   about: Schema.optionalKey(Schema.Array(Signal.Subject))
 })
 
-const decodeCall = Schema.decodeUnknownSync(Call)
+const decodeCall = Schema.decodeUnknownResult(Call)
 
 export default function(pi: ExtensionAPI) {
   const runtime = Extension.runtime(pi, services)
@@ -35,7 +35,11 @@ export default function(pi: ExtensionAPI) {
     async execute(_id, params) {
       const call = decodeCall(params)
 
-      await runtime.runPromise(Relay.send(Option.fromNullishOr(call.to), call.text, call.about ?? []))
+      if (Result.isFailure(call)) throw new Error(call.failure.message)
+
+      await runtime.runPromise(
+        Relay.send(Option.fromNullishOr(call.success.to), call.success.text, call.success.about ?? [])
+      )
 
       return { content: [{ type: "text", text: "Sent." }], details: undefined }
     }

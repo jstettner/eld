@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
+import * as Note from "../src/Note.ts"
 import * as Overview from "../src/Overview.ts"
 
 const task = `---
@@ -26,9 +27,9 @@ Tags: [[advisor]]
 # Ben Hollis
 `
 
-const note = (path: string, text: string): Overview.Note => ({
-  path: Overview.NotePath.make(path),
-  text: Overview.NoteText.make(text)
+const note = (path: string, text: string): Note.Note => ({
+  path: Note.Path.make(path),
+  text: Note.Text.make(text)
 })
 
 describe("Overview", () => {

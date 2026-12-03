@@ -1,40 +1,35 @@
 import { DateTime, Option, Schema } from "effect"
 import * as Wire from "./Wire.ts"
 
-const Text = Schema.String.pipe(Schema.brand("EventText"))
-
 const Moment = Schema.String.pipe(Schema.brand("EventMoment"))
 
 export type Moment = typeof Moment.Type
-
-const Email = Schema.String.pipe(Schema.brand("AttendeeEmail"))
-
-const Response = Schema.String.pipe(Schema.brand("AttendeeResponse"))
 
 const Label = Schema.String.pipe(Schema.brand("EventLabel"))
 
 export const Summary = Schema.Struct({
   id: Wire.EventId,
   calendar: Wire.CalendarId,
-  status: Text,
-  summary: Text,
-  when: Label,
-  start: Moment,
-  end: Moment,
-  location: Text,
-  description: Text,
-  organizer: Email,
-  attendees: Schema.Array(Schema.Struct({ email: Email, response: Response })),
+  status: Schema.optional(Wire.EventStatus),
+  summary: Schema.optional(Wire.Text),
+  when: Schema.optional(Label),
+  start: Schema.optional(Moment),
+  end: Schema.optional(Moment),
+  location: Schema.optional(Wire.Text),
+  description: Schema.optional(Wire.Text),
+  organizer: Schema.optional(Wire.Email),
+  attendees: Schema.Array(Schema.Struct({
+    email: Schema.optional(Wire.Email),
+    response: Schema.optional(Wire.Response)
+  })),
   busy: Schema.Boolean.pipe(Schema.brand("EventBusy")),
-  link: Text
+  link: Schema.optional(Wire.Link)
 }).annotate({ identifier: "EventSummary" })
 
 export type Summary = typeof Summary.Type
 
-const moment = (when: Option.Option<Wire.When>): Moment =>
-  Moment.make(
-    Option.getOrElse(Option.flatMap(when, (each) => Option.fromNullishOr(each.dateTime ?? each.date)), () => "")
-  )
+const moment = (when: Option.Option<Wire.When>): Option.Option<Moment> =>
+  Option.flatMap(when, (each) => Option.map(Option.fromNullishOr(each.dateTime ?? each.date), Moment.make))
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
@@ -64,13 +59,8 @@ const spoken = (start: DateTime.Zoned, end: DateTime.Zoned, allDay: boolean): st
     : `${dayOf(start)}, ${timeOf(start)} to ${dayOf(end)}, ${timeOf(end)}`
 }
 
-const label = (start: Moment, end: Moment, zone: DateTime.TimeZone) =>
-  Label.make(
-    Option.getOrElse(
-      Option.zipWith(instant(start, zone), instant(end, zone), (from, to) => spoken(from, to, DAY.test(start))),
-      () => ""
-    )
-  )
+const label = (start: Moment, end: Moment, zone: DateTime.TimeZone): Option.Option<typeof Label.Type> =>
+  Option.zipWith(instant(start, zone), instant(end, zone), (from, to) => Label.make(spoken(from, to, DAY.test(start))))
 
 const bound = (value: Moment, zone: DateTime.TimeZone): Option.Option<Moment> =>
   DAY.test(value)
@@ -118,40 +108,40 @@ export const summary = (event: Wire.Event, calendar: Wire.CalendarId, zone: Date
   return {
     id: event.id,
     calendar,
-    status: Text.make(event.status ?? ""),
-    summary: Text.make(event.summary ?? ""),
-    when: label(start, end, zone),
-    start,
-    end,
-    location: Text.make(event.location ?? ""),
-    description: Text.make(event.description ?? ""),
-    organizer: Email.make(event.organizer?.email ?? ""),
+    status: event.status,
+    summary: event.summary,
+    when: Option.getOrUndefined(Option.flatMap(Option.all([start, end]), ([from, to]) => label(from, to, zone))),
+    start: Option.getOrUndefined(start),
+    end: Option.getOrUndefined(end),
+    location: event.location,
+    description: event.description,
+    organizer: event.organizer?.email,
     attendees: (event.attendees ?? []).map((attendee) => ({
-      email: Email.make(attendee.email ?? ""),
-      response: Response.make(attendee.responseStatus ?? "")
+      email: attendee.email,
+      response: attendee.responseStatus
     })),
     busy: Summary.fields.busy.make(event.transparency !== "transparent"),
-    link: Text.make(event.htmlLink ?? "")
+    link: event.htmlLink
   }
 }
 
 export const Changes = Schema.Struct({
-  summary: Schema.optional(Text),
-  description: Schema.optional(Text),
-  location: Schema.optional(Text),
+  summary: Schema.optional(Wire.Text),
+  description: Schema.optional(Wire.Text),
+  location: Schema.optional(Wire.Text),
   start: Schema.optional(Moment),
   end: Schema.optional(Moment),
-  attendees: Schema.optional(Schema.Array(Email)),
+  attendees: Schema.optional(Schema.Array(Wire.Email)),
   busy: Schema.optional(Summary.fields.busy)
 }).annotate({ identifier: "EventChanges" })
 
 export type Changes = typeof Changes.Type
 
-export const text = (value: string) => Text.make(value)
+export const text = (value: string) => Wire.Text.make(value)
 
 export const at = (value: string) => Moment.make(value)
 
-export const email = (value: string) => Email.make(value)
+export const email = (value: string) => Wire.Email.make(value)
 
 export const busy = (value: boolean) => Summary.fields.busy.make(value)
 
@@ -159,12 +149,12 @@ const when = (value: Moment): Wire.When =>
   DAY.test(value) ? { date: Wire.Day.make(value) } : { dateTime: Wire.Instant.make(value) }
 
 export const body = (changes: Changes): Wire.EventPatch => ({
-  summary: changes.summary === undefined ? undefined : Wire.Text.make(changes.summary),
-  description: changes.description === undefined ? undefined : Wire.Text.make(changes.description),
-  location: changes.location === undefined ? undefined : Wire.Text.make(changes.location),
+  summary: changes.summary,
+  description: changes.description,
+  location: changes.location,
   start: changes.start === undefined ? undefined : when(changes.start),
   end: changes.end === undefined ? undefined : when(changes.end),
-  attendees: changes.attendees?.map((each) => ({ email: Wire.Email.make(each) })),
+  attendees: changes.attendees?.map((each) => ({ email: each })),
   transparency: changes.busy === undefined ? undefined : Wire.Transparency.make(changes.busy ? "opaque" : "transparent")
 })
 
@@ -185,7 +175,13 @@ export const readable = (entries: ReadonlyArray<Wire.CalendarEntry>): ReadonlyAr
   entries.flatMap((entry) => READABLE.has(entry.accessRole ?? "") ? [entry.id] : [])
 
 const startOf = (each: Summary) =>
-  Option.getOrElse(Option.map(instant(each.start, utc), DateTime.toEpochMillis), () => Number.POSITIVE_INFINITY)
+  Option.getOrElse(
+    Option.flatMap(
+      Option.fromNullishOr(each.start),
+      (start) => Option.map(instant(start, utc), DateTime.toEpochMillis)
+    ),
+    () => Number.POSITIVE_INFINITY
+  )
 
 export const merged = (
   calendars: ReadonlyArray<{ readonly calendar: Wire.CalendarId; readonly events: ReadonlyArray<Wire.Event> }>,

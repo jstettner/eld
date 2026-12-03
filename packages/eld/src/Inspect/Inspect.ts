@@ -1,14 +1,12 @@
-import { Array, Option, Schema } from "effect"
+import { Array, Option, Schema, Struct } from "effect"
 import { isAbsolute, join, relative, sep } from "node:path"
 import * as Job from "../Job/Job.ts"
 import * as Trigger from "../Job/Trigger.ts"
 import * as Declaration from "../Package/Declaration.ts"
-import { Directory, File } from "../Paths.ts"
+import { absolute, Directory, File } from "../Paths.ts"
 import * as Settings from "../Settings/Settings.ts"
 import * as Calibration from "../Signal/Calibration.ts"
 import type * as Kind from "../Signal/Kind.ts"
-
-const absolute = Schema.makeFilter((path: string) => isAbsolute(path) || "an absolute path")
 
 export const Location = Schema.String.check(absolute).pipe(Schema.brand("InspectLocation"))
 
@@ -50,11 +48,26 @@ const LocalFile = Schema.Struct({
 
 type LocalFile = typeof LocalFile.Type
 
-export const SessionSummary = Schema.Struct({
+export const Session = Schema.Struct({
   name: Job.SessionName,
   configured: Configured,
-  settings: Settings.Session
-}).annotate({ identifier: "InspectSessionSummary" })
+  home: Directory,
+  config: LocalFile,
+  soul: LocalFile,
+  skill: Directory,
+  settings: Settings.Session,
+  extensions: Schema.Array(Resource),
+  skills: Schema.Array(Resource),
+  listeners: Schema.Array(Resource),
+  jobs: Schema.Array(Job.Job),
+  calibration: Schema.optional(Calibration.Calibration)
+}).annotate({ identifier: "InspectSession" })
+
+export type Session = typeof Session.Type
+
+export const SessionSummary = Session.mapFields(Struct.pick(["name", "configured", "settings"])).annotate({
+  identifier: "InspectSessionSummary"
+})
 
 export type SessionSummary = typeof SessionSummary.Type
 
@@ -76,23 +89,6 @@ export const Overview = Schema.Struct({
 }).annotate({ identifier: "InspectOverview" })
 
 export type Overview = typeof Overview.Type
-
-export const Session = Schema.Struct({
-  name: Job.SessionName,
-  configured: Configured,
-  home: Directory,
-  config: LocalFile,
-  soul: LocalFile,
-  skill: Directory,
-  settings: Settings.Session,
-  extensions: Schema.Array(Resource),
-  skills: Schema.Array(Resource),
-  listeners: Schema.Array(Resource),
-  jobs: Schema.Array(Job.Job),
-  calibration: Schema.optional(Calibration.Calibration)
-}).annotate({ identifier: "InspectSession" })
-
-export type Session = typeof Session.Type
 
 export class UnknownSession extends Schema.TaggedError<UnknownSession>()("UnknownSession", {
   session: Job.SessionName,

@@ -35,12 +35,12 @@ export const Commit = Schema.String.check(Schema.isPattern(/^[0-9a-f]{40,64}$/))
 
 export type Commit = typeof Commit.Type
 
-const gitFailed = (args: ReadonlyArray<string>, exitCode: number) =>
+const gitFailed = (args: ReadonlyArray<string>, exitCode: typeof ExitCode.Type) =>
   new VaultError({
-    reason: new GitFailed({ command: GitCommand.make(args.join(" ")), exitCode: ExitCode.make(exitCode) })
+    reason: new GitFailed({ command: GitCommand.make(args.join(" ")), exitCode })
   })
 
-export const git = Effect.fn("Vault.git")(function*(cwd: string, args: ReadonlyArray<string>) {
+export const git = Effect.fn("Vault.git")(function*(cwd: Directory, args: ReadonlyArray<string>) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const handle = yield* spawner.spawn(ChildProcess.make("git", ["-C", cwd, ...args]))
 
@@ -49,11 +49,11 @@ export const git = Effect.fn("Vault.git")(function*(cwd: string, args: ReadonlyA
     { concurrency: "unbounded" }
   )
 
-  return exitCode === 0 ? output.trim() : yield* gitFailed(args, exitCode)
+  return exitCode === 0 ? output.trim() : yield* gitFailed(args, ExitCode.make(exitCode))
 }, (effect, _cwd, args) =>
   effect.pipe(
     Effect.scoped,
-    Effect.catchTag("PlatformError", () => Effect.fail(gitFailed(args, -1)))
+    Effect.catchTag("PlatformError", () => Effect.fail(gitFailed(args, ExitCode.make(-1))))
   ))
 
 export const vaultOf = Effect.gen(function*() {

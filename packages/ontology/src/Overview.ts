@@ -1,14 +1,5 @@
 import { Array, Option, Schema } from "effect"
-
-export const NotePath = Schema.String.check(Schema.isPattern(/\.md$/)).pipe(Schema.brand("NotePath"))
-
-export type NotePath = typeof NotePath.Type
-
-export const NoteText = Schema.String.pipe(Schema.brand("NoteText"))
-
-export const Note = Schema.Struct({ path: NotePath, text: NoteText }).annotate({ identifier: "Note" })
-
-export type Note = typeof Note.Type
+import * as Note from "./Note.ts"
 
 const TaskStatus = Schema.NonEmptyString.pipe(Schema.brand("TaskStatus"))
 
@@ -21,7 +12,7 @@ const Links = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.bra
 const Kilobytes = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("Kilobytes"))
 
 export const Row = Schema.Struct({
-  path: NotePath,
+  path: Note.Path,
   status: Schema.optional(TaskStatus),
   created: Schema.optional(Day),
   lastLog: Schema.optional(Day),
@@ -33,7 +24,7 @@ export const Row = Schema.Struct({
 
 export type Row = typeof Row.Type
 
-const titleOf = (path: NotePath): string => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "")
+const titleOf = (path: Note.Path): string => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "")
 
 const linksIn = (text: string): ReadonlyArray<string> =>
   Array.dedupe([...text.matchAll(/\[\[([^\]|#\n]+?)(?:\\?\|[^\]\n]*|#[^\]\n]*)?\]\]/g)].flatMap((match) => {
@@ -59,7 +50,7 @@ type Day = typeof Day.Type
 
 const decodeDay = Schema.decodeUnknownOption(Day)
 
-export const rows = (notes: ReadonlyArray<Note>): ReadonlyArray<Row> => {
+export const rows = (notes: ReadonlyArray<Note.Note>): ReadonlyArray<Row> => {
   const outgoing = new Map(notes.map((note) => [note.path, linksIn(note.text)]))
   const inbound = new Map<string, number>()
 

@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Option, Path, Record, Schema } from "effect"
+import { Array, Effect, FileSystem, Option, Path, Record, Schema } from "effect"
 import { Directory, File } from "../Paths.ts"
 import * as Kind from "../Signal/Kind.ts"
 
@@ -111,11 +111,10 @@ export const owner = Effect.fn("Declaration.owner")(function*(target: string) {
 const declared = Effect.fn("Declaration.declared")(function*(paths: ReadonlyArray<string>) {
   const path = yield* Path.Path
   const files = yield* Effect.forEach(paths, (each) => packageFileOf(path.dirname(path.resolve(each))))
-  const unique = Array.from(new Set(files.flatMap(Option.toArray)))
+  const unique = Array.dedupe(Array.getSomes(files))
   const each = yield* Effect.forEach(unique, declaredIn)
-  const found = each.flatMap(Option.toArray)
 
-  return found.filter((one, index) => found.findIndex((other) => other.name === one.name) === index)
+  return Array.dedupeWith(Array.getSomes(each), (one, other) => one.name === other.name)
 })
 
 export const backups = Effect.fn("Declaration.backups")(function*(

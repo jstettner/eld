@@ -1,4 +1,4 @@
-import { Effect, Option, Redacted, Schedule, Schema } from "effect"
+import { DateTime, Effect, Option, Redacted, Schedule, Schema } from "effect"
 import { HttpClient, type HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Auth, Endpoints } from "./Auth.ts"
 import * as Calendar from "./Calendar.ts"
@@ -82,6 +82,12 @@ const Updates = Schema.Literals(["all", "externalOnly", "none"])
 
 export type Updates = typeof Updates.Type
 
+const paged = (request: HttpClientRequest.HttpClientRequest, token: Option.Option<Wire.PageToken>) =>
+  Option.match(token, {
+    onNone: () => request,
+    onSome: (each) => HttpClientRequest.setUrlParam(request, "pageToken", each)
+  })
+
 export const make = Effect.gen(function*() {
   const auth = yield* Auth
   const endpoints = yield* Endpoints
@@ -102,12 +108,6 @@ export const make = Effect.gen(function*() {
   const writing = signed.pipe(HttpClient.timeout("60 seconds"))
 
   const gmail = (path: string) => `${endpoints.gmail}${path}`
-
-  const paged = (request: HttpClientRequest.HttpClientRequest, token: Option.Option<Wire.PageToken>) =>
-    Option.match(token, {
-      onNone: () => request,
-      onSome: (each) => HttpClientRequest.setUrlParam(request, "pageToken", each)
-    })
 
   const gone = (call: typeof Call.Type, status: number) => ({
     HttpClientError: (error: HttpClientError.HttpClientError) =>
@@ -297,10 +297,9 @@ export const make = Effect.gen(function*() {
     let token = Option.none<Wire.PageToken>()
     let next = Option.none<Wire.SyncToken>()
 
-    const from = Option.match(since, {
-      onNone: () => HttpClientRequest.setUrlParam("timeMin", new Date().toISOString()),
-      onSome: (each) => HttpClientRequest.setUrlParam("syncToken", each)
-    })
+    const from = Option.isSome(since)
+      ? HttpClientRequest.setUrlParam("syncToken", since.value)
+      : HttpClientRequest.setUrlParam("timeMin", DateTime.formatIso(yield* DateTime.now))
 
     do {
       const request = HttpClientRequest.get(calendar(id)).pipe(HttpClientRequest.setUrlParam("maxResults", "250"), from)

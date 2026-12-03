@@ -238,6 +238,8 @@ const configure = Effect.fn("Pi.configure")(function*(
   }
 })
 
+const runningKey = (name: Job.SessionName, thread: Thread.Name) => `${name}/${thread}`
+
 export class Pi extends Context.Service<Pi, {
   readonly run: (
     job: Job.Job,
@@ -274,7 +276,6 @@ export class Pi extends Context.Service<Pi, {
       const path = yield* Path.Path
       const files = yield* Effect.context<FileSystem.FileSystem | Path.Path | Home>()
       const running = new Map<string, AgentSession>()
-      const runningKey = (name: Job.SessionName, thread: Thread.Name) => `${name}/${thread}`
 
       const open = (
         conversation: Conversation,
