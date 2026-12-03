@@ -17,19 +17,19 @@ const launch = Schema.decodeSync(Agent.Launch)({
   environment: { PATH: "/usr/bin:/bin", ELD_HOME: "/Users/eld/.eld" }
 })
 
-describe.skipIf(process.platform !== "darwin")("Agent.plist", () => {
-  const service = asLaunchdReads(Agent.plist(launch))
+const service = () => asLaunchdReads(Agent.plist(launch))
 
+describe.skipIf(process.platform !== "darwin")("Agent.plist", () => {
   it("runs `eld start` with whichever node its PATH finds, so a node upgrade doesn't break it", () => {
-    expect(service["ProgramArguments"]).toEqual(["/usr/bin/env", "node", launch.bin, "start"])
+    expect(service()["ProgramArguments"]).toEqual(["/usr/bin/env", "node", launch.bin, "start"])
   })
 
   it("passes the environment eld was installed with", () => {
-    expect(service["EnvironmentVariables"]).toEqual(launch.environment)
+    expect(service()["EnvironmentVariables"]).toEqual(launch.environment)
   })
 
   it("keeps eld running and logs to eld's home", () => {
-    expect(service).toMatchObject({
+    expect(service()).toMatchObject({
       RunAtLoad: true,
       KeepAlive: true,
       WorkingDirectory: launch.cwd,
