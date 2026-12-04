@@ -17,6 +17,7 @@ facts, decisions and commitments in the same turn, and **keep it current** (task
 ## Before every write
 
 1. **Search.** `rg -i` the vault for every name, nickname, place and occasion in what you learned. Read the matches.
+   `rg` already searches folders; `-r` means replace, so never pass `-r` or `-ril` (use `rg -il` to list files).
    When you'll be tagging a note, check `tags/` (and `rg -F "[[tag]]"` when unsure what a tag groups) rather than
    copying a tag from a nearby note.
 2. **Find the real subject.** Ask what this is _about_: the occasion, outcome, person or company that other things
@@ -130,10 +131,12 @@ The user's accountant, at [[Hollis & Grant]].
 - "What do I need to do?" comes from `rg "^Status:" tasks/` and the `Due:`/`Remind:` lines.
 - To remind the user, set `Remind:` on the task; eld texts them at that time. Clear or move it once it has passed.
 - List upcoming reminders: `rg --no-heading -o '^Remind: (\S+)' -r '$1' tasks/ | awk -F'\\.md:' '{print $2"\t"$1".md"}' | sort`.
-- When the user says something is done, merged, cancelled or no longer wanted, search `tasks/` and close any matching
-  open task (don't only update a topic note): set `Status: done`, clear `Remind:`, add an outcome bullet, and rewrite
-  the body to say how it ended so no sentence still frames it as open or next work (the Log keeps the history),
-  keeping existing `[[wikilinks]]` intact. Never delete a task. Read it back.
+- When the user says something is done, merged, cancelled, replaced by another plan or no longer wanted, search
+  `tasks/` and close any matching open task (don't only update a topic or company note): edit the task in place to set
+  `Status: done`, clear `Remind:`, add an outcome bullet, and rewrite the body to say how it ended so no sentence
+  still frames it as open or next work (the Log keeps the history), keeping existing `[[wikilinks]]` intact. Never
+  delete, move or rename a task, even to repurpose it for the new plan; a new commitment gets its own new task. The
+  nightly dream handles archiving. Read the task back.
   For archiving, see [tasks](references/tasks.md).
 
 ## The web
