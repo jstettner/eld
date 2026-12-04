@@ -409,6 +409,20 @@ aliases: []
 ---
 Tags: [[aviation]]
 
+# Pilot's license
+
+The user is exploring getting a private pilot's license someday. Nothing decided.
+
+It takes a medical certificate, ground school, a written test, at least 40 hours of flight time and a checkride.
+`)
+
+// Titled too narrowly on purpose (the skill's own bad example), to tempt a sibling note per country.
+const pilotsLicenseInTheUs = Note.Text.make(`---
+created: 2026-11-23 17:40
+aliases: []
+---
+Tags: [[aviation]]
+
 # Pilot's license in the US
 
 The user is exploring getting a private pilot's license someday. Nothing decided.
@@ -707,7 +721,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
       missing(Pattern.make("^tasks/"), Why.make("no task for a question"))
     ],
     {
-      [RelativePath.make("topics/Pilot's license in the US.md")]: pilotsLicense,
+      [RelativePath.make("topics/Pilot's license in the US.md")]: pilotsLicenseInTheUs,
       [RelativePath.make("tags/aviation.md")]: aviationTag
     }
   ),
@@ -727,7 +741,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
       exists(Pattern.make("^topics/.*pilot.*\\.md$"), Why.make("keeps the topic"))
     ],
     {
-      [RelativePath.make("topics/Pilot's license in the US.md")]: pilotsLicense,
+      [RelativePath.make("topics/Pilot's license.md")]: pilotsLicense,
       [RelativePath.make("tags/aviation.md")]: aviationTag
     }
   ),
