@@ -8,7 +8,8 @@
   "sideEffects": false,
   "exports": {
     "./package.json": "./package.json",
-    "./extension": "./src/extension.ts"
+    "./extension": "./src/extension.ts",
+    "./group": "./src/group.ts"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",

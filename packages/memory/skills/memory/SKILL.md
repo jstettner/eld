@@ -39,6 +39,36 @@ memory (typically `main`, `imessage` and `proactive`, leaving narrow isolated se
 No secrets, sensors or jobs are needed, and sessions do not need to load this skill at runtime — the `memory` tool's own
 description teaches the model how to use it.
 
+## Shared group chat sessions
+
+For sessions shared with other people (such as group chats), load `/path/to/eld/packages/memory/src/group.ts` instead of
+`extension.ts` on the group session and attach it to a listener via `groupSession`. `eld` sets each group chat's
+workspace `cwd` automatically under `~/.eld/workspaces/<thread>`:
+
+```json
+{
+  "sessions": {
+    "imessage-group": {
+      "extensions": ["/path/to/eld/packages/memory/src/group.ts"]
+    }
+  },
+  "listeners": [
+    {
+      "module": "/path/to/eld/packages/bluebubbles/src/eld.ts",
+      "session": "imessage",
+      "groupSession": "imessage-group",
+      "config": {}
+    }
+  ]
+}
+```
+
+- At session start, `group.ts` reads the owner's global `USER.md` and `MEMORY.md` from `~/.eld/memory/` as **read-only**
+  context, alongside the group chat workspace's own `MEMORY.md` (2,200 chars).
+- The `memory` tool it registers writes **only** to the workspace's `MEMORY.md` — it can never modify the owner's
+  global `USER.md` or `MEMORY.md`.
+- Workspace memory uses the same `§` entry format, 2,200-char budget, atomic file locking, and automatic secret refusal.
+
 ## Verify
 
 1. Run `eld check` to confirm the extension loads without errors.

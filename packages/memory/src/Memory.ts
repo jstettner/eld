@@ -1,9 +1,18 @@
 import { Array, Record, Result, Schema } from "effect"
 
-const stores = {
+const personal = {
   memory: { file: "MEMORY.md", limit: 2200, title: "MEMORY (your personal notes)" },
   user: { file: "USER.md", limit: 1375, title: "USER PROFILE (who the user is)" }
 }
+
+const stores = {
+  ...personal,
+  group: { file: "MEMORY.md", limit: 2200, title: "GROUP MEMORY (this chat's notes)" }
+}
+
+export const PersonalTarget = Schema.Literals(Record.keys(personal))
+
+export type PersonalTarget = typeof PersonalTarget.Type
 
 export const Target = Schema.Literals(Record.keys(stores))
 
@@ -153,3 +162,19 @@ const block = (target: Target, entries: ReadonlyArray<Entry>): ReadonlyArray<str
 
 export const section = (memory: ReadonlyArray<Entry>, user: ReadonlyArray<Entry>): string =>
   [...block("user", user), ...block("memory", memory)].join("\n\n")
+
+const OWNER_HEADER =
+  "OWNER CONTEXT (read-only here; this is the owner's profile and personal notes — save facts about this chat to group memory)"
+
+export const groupSection = (
+  group: ReadonlyArray<Entry>,
+  memory: ReadonlyArray<Entry>,
+  user: ReadonlyArray<Entry>
+): string => {
+  const owner = section(memory, user)
+
+  return [
+    ...(owner === "" ? [] : [`${OWNER_HEADER}\n\n${owner}`]),
+    ...block("group", group)
+  ].join("\n\n")
+}

@@ -13,12 +13,22 @@ const Patch = Schema.Struct({
 
 const Remove = Schema.Struct({ action: Schema.Literal("remove"), old_text: Memory.Excerpt })
 
+const Changes = Schema.Array(Schema.Union([Add, Patch, Remove]))
+
 export const Call = Schema.Struct({
-  target: Memory.Target,
-  operations: Schema.Array(Schema.Union([Add, Patch, Remove]))
+  target: Memory.PersonalTarget,
+  operations: Changes
 }).annotate({ identifier: "MemoryCall" })
 
 export type Call = typeof Call.Type
+
+const GroupCall = Schema.Struct({
+  operations: Changes
+}).annotate({ identifier: "MemoryGroupCall" })
+
+type GroupCall = typeof GroupCall.Type
+
+export const decodeGroupCall = Schema.decodeUnknownResult(GroupCall, { onExcessProperty: "error" })
 
 const decodeEntry = Schema.decodeUnknownResult(Memory.Entry)
 
@@ -34,5 +44,5 @@ const operation = Match.type<Call["operations"][number]>().pipe(
   })
 )
 
-export const operations = (call: Call): Result.Result<ReadonlyArray<Memory.Operation>, string> =>
+export const operations = (call: Call | GroupCall): Result.Result<ReadonlyArray<Memory.Operation>, string> =>
   Result.all(call.operations.map(operation))

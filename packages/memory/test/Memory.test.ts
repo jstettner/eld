@@ -84,4 +84,35 @@ describe("Memory", () => {
     expect(Memory.section(entries(), entries())).toBe("")
     expect(Memory.section(entries("a note"), entries())).not.toContain("USER")
   })
+
+  it("enforces the budget and secret checks on group memory", () => {
+    const big = "x".repeat(2150)
+    const full = entries(big)
+
+    expect(reasonOf(Memory.apply("group", full, [add("y".repeat(100))]))).toBe("OverBudget")
+    expect(reasonOf(Memory.apply("group", full, [remove(big.slice(0, 20)), add("y".repeat(100))]))).toBe("applied")
+    expect(reasonOf(Memory.apply("group", entries(), [add("token ghp_abcdefghijklmnopqrstuvwxyz0123456789")]))).toBe(
+      "Refused"
+    )
+  })
+
+  it("renders group memory after read-only owner context and leaves out empty blocks", () => {
+    const combined = Memory.groupSection(entries("weekly standup"), entries("owner note"), entries("Jack"))
+
+    expect(combined.toLowerCase()).toContain("read-only")
+    expect(combined.indexOf("Jack")).toBeLessThan(combined.indexOf("owner note"))
+    expect(combined.indexOf("owner note")).toBeLessThan(combined.indexOf("weekly standup"))
+
+    expect(Memory.groupSection(entries(), entries(), entries())).toBe("")
+
+    const groupOnly = Memory.groupSection(entries("weekly standup"), entries(), entries())
+
+    expect(groupOnly).toContain("weekly standup")
+    expect(groupOnly.toLowerCase()).not.toContain("read-only")
+
+    const ownerOnly = Memory.groupSection(entries(), entries("owner note"), entries("Jack"))
+
+    expect(ownerOnly.toLowerCase()).toContain("read-only")
+    expect(ownerOnly).not.toContain("GROUP MEMORY")
+  })
 })

@@ -37,7 +37,29 @@ describe("Wire", () => {
     expect(Result.isFailure(operationsOf({ target: "memory", operations: [change] }))).toBe(true)
   })
 
-  it("refuses an unknown target", () => {
+  it("refuses an unknown or group target on personal calls", () => {
     expect(Result.isFailure(operationsOf({ target: "notes", operations: [] }))).toBe(true)
+    expect(Result.isFailure(operationsOf({ target: "group", operations: [] }))).toBe(true)
+  })
+
+  it("decodes group calls without a target", () => {
+    const result = Result.flatMap(
+      Result.mapError(
+        Wire.decodeGroupCall({
+          operations: [
+            { action: "add", content: "  group convention  " },
+            { action: "remove", old_text: "stale" }
+          ]
+        }),
+        String
+      ),
+      Wire.operations
+    )
+
+    expect(Result.getOrThrow(result).map((operation) => operation._tag)).toEqual(["Add", "Remove"])
+  })
+
+  it("refuses excess properties like target on group calls", () => {
+    expect(Result.isFailure(Wire.decodeGroupCall({ target: "user", operations: [] }))).toBe(true)
   })
 })
