@@ -35,7 +35,23 @@ Before editing `eld.json` for a package:
      asks for one, running `eld check`, and running `eld restart` once the service is installed.
 3. Verify each package works before moving on (each package's setup skill gives its verify command).
 
-## 4. Service and backups
+## 4. Set up the proactive loop (optional)
+
+Once the person has a channel (such as iMessage) and at least one context or sensor package (such as notes, tasks, mail
+or calendar), offer to wire up the proactive loop described in [proactive](proactive.md):
+
+1. A **signal triage job** (`jobs/proactive.md`, `fresh: true`) waking on the signals from the packages they enabled
+   plus `eld/held`, using a `proactive` session with their context skills and send tool.
+2. A **morning and evening brief** (`jobs/brief.md`, `fresh: true`) covering today's schedule and prep in the morning
+   and tomorrow's full lookahead (including all-day events, open tasks and cross-note prep) in the evening.
+3. Ask explicitly whether they want any **opt-in standing rules** in a local skill — for instance, letting eld
+   proactively hold focus blocks on their calendar when a task with a deadline matches a free slot (confirming which
+   calendar or invitee, working hours, block length and daily cap). Leave autonomous calendar edits off unless they opt
+   in.
+
+Run `eld check` after adding jobs or local skills.
+
+## 5. Service and backups
 
 Once the person has at least one job, listener or sensor configured:
 
