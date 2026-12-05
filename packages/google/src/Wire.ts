@@ -30,31 +30,60 @@ export type Header = typeof Header.Type
 
 export const MimeType = Schema.String.pipe(Schema.brand("MimeType"))
 
+export type MimeType = typeof MimeType.Type
+
 export const Encoded = Schema.String.pipe(Schema.brand("Base64UrlData"))
+
+export type Encoded = typeof Encoded.Type
 
 export const Filename = Schema.String.pipe(Schema.brand("MimeFilename"))
 
+export type Filename = typeof Filename.Type
+
+export const PartId = Schema.String.pipe(Schema.brand("GmailPartId"))
+
+export type PartId = typeof PartId.Type
+
+export const AttachmentId = Schema.NonEmptyString.pipe(Schema.brand("GmailAttachmentId"))
+
+export type AttachmentId = typeof AttachmentId.Type
+
+export const ByteSize = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("ByteSize"))
+
+export type ByteSize = typeof ByteSize.Type
+
+export const PartBody = Schema.Struct({
+  attachmentId: Schema.optionalKey(AttachmentId),
+  size: Schema.optionalKey(ByteSize),
+  data: Schema.optionalKey(Encoded)
+}).annotate({ identifier: "GmailPartBody" })
+
+export type PartBody = typeof PartBody.Type
+
 export interface Part {
-  readonly mimeType?: typeof MimeType.Type
-  readonly filename?: typeof Filename.Type
+  readonly partId?: PartId
+  readonly mimeType?: MimeType
+  readonly filename?: Filename
   readonly headers?: ReadonlyArray<Header>
-  readonly body?: { readonly data?: typeof Encoded.Type }
+  readonly body?: PartBody
   readonly parts?: ReadonlyArray<Part>
 }
 
 interface PartEncoded {
+  readonly partId?: typeof PartId.Encoded
   readonly mimeType?: string
   readonly filename?: string
   readonly headers?: ReadonlyArray<typeof Header.Encoded>
-  readonly body?: { readonly data?: string }
+  readonly body?: typeof PartBody.Encoded
   readonly parts?: ReadonlyArray<PartEncoded>
 }
 
 export const Part: Schema.Codec<Part, PartEncoded> = Schema.Struct({
+  partId: Schema.optionalKey(PartId),
   mimeType: Schema.optionalKey(MimeType),
   filename: Schema.optionalKey(Filename),
   headers: Schema.optionalKey(Schema.Array(Header)),
-  body: Schema.optionalKey(Schema.Struct({ data: Schema.optionalKey(Encoded) })),
+  body: Schema.optionalKey(PartBody),
   parts: Schema.optionalKey(Schema.Array(Schema.suspend((): Schema.Codec<Part, PartEncoded> => Part)))
 }).annotate({ identifier: "GmailPart" })
 

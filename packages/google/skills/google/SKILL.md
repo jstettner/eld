@@ -11,18 +11,22 @@ was refused, tell the person: they fix that, not you.
 
 ## Mail
 
-| Command                                                                 | Prints                                                                                |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `eld-google mail search '<query>' [--max 20]`                           | Matches: `id`, `threadId`, `from`, `to`, `cc`, `subject`, `date`, `snippet`, `labels` |
-| `eld-google mail get <id>`                                              | One message with its plain-text `body`                                                |
-| `eld-google mail thread <threadId>`                                     | Every message in the thread, oldest first, with bodies                                |
-| `eld-google mail send --to a,b [--cc] [--bcc] --subject '…' --body '…'` | `{ action: "sent", id, threadId }`. Or pipe the body on stdin instead of `--body`.    |
-| `eld-google mail reply <id> --body '…' [--to] [--cc]`                   | Replies in the thread, to the sender unless `--to` says otherwise                     |
-| `eld-google mail labels`                                                | Labels and their ids                                                                  |
-| `eld-google mail label <id> [--add A,B] [--remove C]`                   | Changes labels by name or id. Archive is `--remove INBOX`; read is `--remove UNREAD`. |
+| Command                                                                 | Prints                                                                                                                   |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `eld-google mail search '<query>' [--max 20]`                           | Matches: `id`, `threadId`, `from`, `to`, `cc`, `subject`, `date`, `snippet`, `labels`                                    |
+| `eld-google mail get <id>`                                              | One message with its plain-text `body` and `attachments` (`id`, `filename`, `mimeType`, `size`, `inline`)                |
+| `eld-google mail thread <threadId>`                                     | Every message in the thread, oldest first, with bodies and `attachments`                                                 |
+| `eld-google mail attachment <id> <part> [--out <path>]`                 | Reads one attachment by its `id` from `get`/`thread`: `text` for text, PDF, and documents; `path` for binaries / `--out` |
+| `eld-google mail send --to a,b [--cc] [--bcc] --subject '…' --body '…'` | `{ action: "sent", id, threadId }`. Or pipe the body on stdin instead of `--body`.                                       |
+| `eld-google mail reply <id> --body '…' [--to] [--cc]`                   | Replies in the thread, to the sender unless `--to` says otherwise                                                        |
+| `eld-google mail labels`                                                | Labels and their ids                                                                                                     |
+| `eld-google mail label <id> [--add A,B] [--remove C]`                   | Changes labels by name or id. Archive is `--remove INBOX`; read is `--remove UNREAD`.                                    |
 
 Queries use Gmail's search syntax: see [gmail-search](references/gmail-search.md). Keep searches narrow (`newer_than:2d`,
 `from:`, `in:inbox`) and read only the messages you need.
+
+When `mail attachment` returns a `path` (for images, scanned PDFs, other binaries, `--out`, or `truncated: true` text),
+use `read` on that `path` to view images or page through large text.
 
 ## Calendar
 

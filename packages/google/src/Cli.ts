@@ -1,12 +1,21 @@
-import { Console, DateTime, Effect, Option, Schema, Stdio, Stream } from "effect"
+import { Console, DateTime, Effect, Option, Path, Schema, Stdio, Stream } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
+import * as Paths from "eld/Paths"
+import * as Attachment from "./Attachment.ts"
 import * as Calendar from "./Calendar.ts"
 import * as Client from "./Client.ts"
 import * as Mail from "./Mail.ts"
 import * as Wire from "./Wire.ts"
 
-const out = (value: Schema.Json | Calendar.Summary | ReadonlyArray<Calendar.Summary>) =>
-  Console.log(JSON.stringify(value, null, 2))
+const out = (
+  value:
+    | Schema.Json
+    | Calendar.Summary
+    | ReadonlyArray<Calendar.Summary>
+    | Mail.Full
+    | ReadonlyArray<Mail.Full>
+    | Attachment.Read
+) => Console.log(JSON.stringify(value, null, 2))
 
 const list = (value: Option.Option<string>): ReadonlyArray<string> =>
   Option.match(value, {
@@ -29,6 +38,18 @@ class EventNotFound extends Schema.TaggedError<EventNotFound>()("EventNotFound",
 }) {
   override get message(): string {
     return `event ${this.event} wasn't found on the ${this.calendar} calendar (HTTP 404); if it's on a shared calendar, pass --calendar <address>`
+  }
+}
+
+class AttachmentNotFound extends Schema.TaggedError<AttachmentNotFound>()("AttachmentNotFound", {
+  messageId: Wire.MessageId,
+  part: Wire.PartId,
+  available: Schema.Array(Wire.PartId)
+}) {
+  override get message(): string {
+    return this.available.length === 0
+      ? `message ${this.messageId} has no attachments`
+      : `message ${this.messageId} has no attachment ${this.part} (available: ${this.available.join(", ")})`
   }
 }
 
@@ -75,7 +96,7 @@ const get = Command.make(
 
     yield* out(Mail.full(yield* client.message(id, "full")))
   })
-).pipe(Command.withDescription("One message, with its plain-text body"))
+).pipe(Command.withDescription("One message, with its plain-text body and attachments"))
 
 const thread = Command.make(
   "thread",
@@ -90,7 +111,51 @@ const thread = Command.make(
 
     yield* out((yield* client.thread(id)).map(Mail.full))
   })
-).pipe(Command.withDescription("Every message in a thread, oldest first, with bodies"))
+).pipe(Command.withDescription("Every message in a thread, oldest first, with bodies and attachments"))
+
+const attachment = Command.make(
+  "attachment",
+  {
+    id: messageId,
+    part: Argument.String("part").pipe(
+      Argument.withSchema(Wire.PartId),
+      Argument.withDescription("An attachment id from mail get or mail thread")
+    ),
+    out: Flag.String("out").pipe(
+      Flag.optional,
+      Flag.withDescription("Save the raw attachment to this file or directory instead of extracting text")
+    )
+  },
+  Effect.fn(function*({ id, part, out: destination }) {
+    const client = yield* Client.make
+    const path = yield* Path.Path
+    const message = yield* client.message(id, "full")
+
+    const found = yield* Effect.fromOption(Mail.attachmentPart(message, part)).pipe(
+      Effect.mapError(() =>
+        new AttachmentNotFound({
+          messageId: id,
+          part,
+          available: Mail.attachments(message).map((each) => each.id)
+        })
+      )
+    )
+
+    const bytes = yield* Mail.AttachmentSource.match(found.source, {
+      Inline: ({ data }) => Effect.succeed(Mail.decodeBytes(data)),
+      External: ({ attachmentId }) =>
+        Effect.map(
+          client.attachment(id, attachmentId),
+          (body) => body.data === undefined ? new Uint8Array(0) : Mail.decodeBytes(body.data)
+        ),
+      Empty: () => Effect.succeed(new Uint8Array(0))
+    })
+
+    const target = Option.map(destination, (each) => Paths.File.make(path.resolve(each)))
+
+    yield* out(yield* Attachment.read(found, bytes, target))
+  })
+).pipe(Command.withDescription("Read or save an email attachment"))
 
 const recipients = {
   to: Flag.String("to").pipe(Flag.optional, Flag.withDescription("Comma-separated addresses")),
@@ -189,7 +254,7 @@ const label = Command.make(
 
 const mail = Command.make("mail").pipe(
   Command.withDescription("Gmail for the account eld signs in as"),
-  Command.withSubcommands([search, get, thread, send, reply, labels, label])
+  Command.withSubcommands([search, get, thread, attachment, send, reply, labels, label])
 )
 
 const calendarFlag = Flag.String("calendar").pipe(

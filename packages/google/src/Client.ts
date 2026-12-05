@@ -1,4 +1,4 @@
-import { DateTime, Effect, Option, Redacted, Schedule, Schema } from "effect"
+import { DateTime, Effect, Option, Record, Redacted, Schedule, Schema } from "effect"
 import { HttpClient, type HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Auth, Endpoints } from "./Auth.ts"
 import * as Calendar from "./Calendar.ts"
@@ -9,6 +9,7 @@ const calls = {
   search: "search Gmail",
   get: "read a message from Gmail",
   thread: "read a thread from Gmail",
+  attachment: "read an attachment from Gmail",
   send: "send mail through Gmail",
   labels: "list Gmail's labels",
   label: "change a message's labels",
@@ -23,23 +24,7 @@ const calls = {
   sync: "read calendar changes"
 }
 
-const Call = Schema.Literals([
-  "search",
-  "get",
-  "thread",
-  "send",
-  "labels",
-  "label",
-  "profile",
-  "history",
-  "calendars",
-  "events",
-  "event",
-  "create",
-  "update",
-  "remove",
-  "sync"
-])
+const Call = Schema.Literals(Record.keys(calls))
 
 const Status = Schema.Int.pipe(Schema.brand("HttpStatus"))
 
@@ -139,6 +124,12 @@ export const make = Effect.gen(function*() {
       Effect.map((each) => each.messages ?? []),
       Effect.mapError(failed("thread"))
     )
+  })
+
+  const attachment = Effect.fn("Client.attachment")(function*(id: Wire.MessageId, attachmentId: Wire.AttachmentId) {
+    return yield* reading.get(
+      gmail(`/messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`)
+    ).pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(Wire.PartBody)), Effect.mapError(failed("attachment")))
   })
 
   const send = Effect.fn("Client.send")(function*(draft: Mail.Draft, threadId: Option.Option<Wire.ThreadId>) {
@@ -321,6 +312,7 @@ export const make = Effect.gen(function*() {
     message,
     search,
     thread,
+    attachment,
     send,
     labels,
     label,

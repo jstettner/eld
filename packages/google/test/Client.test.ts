@@ -129,4 +129,18 @@ describe("Client", () => {
       })
       expect(seen[0]?.query.get("sendUpdates")).toBe("none")
     }))
+
+  it.live("fetches an attachment body by message and attachment id", () =>
+    Effect.gen(function*() {
+      const data = Buffer.from("hello", "utf8").toString("base64url")
+
+      const { result, seen } = yield* withClient(
+        () => ({ status: 200, body: { size: 5, data } }),
+        (client) => client.attachment(Wire.MessageId.make("m1"), Wire.AttachmentId.make("att/1"))
+      )
+
+      expect(result).toEqual({ size: 5, data })
+      expect(seen[0]?.path).toBe("/gmail/messages/m1/attachments/att%2F1")
+      expect(seen[0]?.authorization).toBe("Bearer access")
+    }))
 })

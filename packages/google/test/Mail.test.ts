@@ -161,3 +161,142 @@ describe("Mail.clampedAt", () => {
     expect(Mail.clampedAt(Option.none(), ms(1000))).toBe(1000)
   })
 })
+
+describe("Mail.attachments", () => {
+  it("lists external and inline attachments from nested multiparts while skipping text bodies", () => {
+    const mail = message({
+      partId: Wire.PartId.make(""),
+      mimeType: Wire.MimeType.make("multipart/mixed"),
+      parts: [
+        {
+          partId: Wire.PartId.make("0"),
+          mimeType: Wire.MimeType.make("multipart/related"),
+          parts: [
+            {
+              partId: Wire.PartId.make("0.0"),
+              mimeType: Wire.MimeType.make("text/plain"),
+              headers: headers({ "Content-Disposition": "inline" }),
+              body: { data: encoded("Hello") }
+            },
+            {
+              partId: Wire.PartId.make("0.1"),
+              mimeType: Wire.MimeType.make("image/png"),
+              filename: Wire.Filename.make("logo.png"),
+              headers: headers({ "Content-Disposition": "inline; filename=\"logo.png\"", "Content-ID": "<logo>" }),
+              body: { attachmentId: Wire.AttachmentId.make("att-logo"), size: Wire.ByteSize.make(1200) }
+            }
+          ]
+        },
+        {
+          partId: Wire.PartId.make("1"),
+          mimeType: Wire.MimeType.make("application/pdf"),
+          filename: Wire.Filename.make("invoice.pdf"),
+          headers: headers({ "Content-Disposition": "attachment; filename=\"invoice.pdf\"" }),
+          body: { attachmentId: Wire.AttachmentId.make("att-pdf"), size: Wire.ByteSize.make(42_000) }
+        },
+        {
+          partId: Wire.PartId.make("2"),
+          mimeType: Wire.MimeType.make("text/plain"),
+          filename: Wire.Filename.make("notes.txt"),
+          headers: headers({ "Content-Type": "text/plain; charset=\"iso-8859-1\"" }),
+          body: { data: encoded("attached") }
+        }
+      ]
+    })
+
+    const full = Mail.full(mail)
+
+    expect(full.body).toBe("Hello")
+    expect(full.attachments).toEqual([
+      { id: "0.1", filename: "logo.png", mimeType: "image/png", size: 1200, inline: true },
+      { id: "1", filename: "invoice.pdf", mimeType: "application/pdf", size: 42_000, inline: false },
+      { id: "2", filename: "notes.txt", mimeType: "text/plain", size: 8, inline: false }
+    ])
+
+    const inlinePart = Mail.attachmentPart(mail, Wire.PartId.make("2"))
+
+    expect(Option.isSome(inlinePart)).toBe(true)
+
+    if (Option.isSome(inlinePart)) {
+      expect(inlinePart.value.charset).toBe("iso-8859-1")
+      expect(Mail.AttachmentSource.guards.Inline(inlinePart.value.source)).toBe(true)
+    }
+
+    expect(Mail.attachmentPart(mail, Wire.PartId.make("99"))).toEqual(Option.none())
+  })
+
+  it("extracts RFC 5987 and header filenames, unnamed calendar invites, and attachment-disposition text", () => {
+    const mail = message({
+      mimeType: Wire.MimeType.make("multipart/mixed"),
+      parts: [
+        {
+          mimeType: Wire.MimeType.make("text/plain"),
+          headers: headers({ "Content-Disposition": "attachment; filename*=UTF-8''caf%C3%A9.txt" }),
+          body: { data: encoded("menu") }
+        },
+        {
+          mimeType: Wire.MimeType.make("text/calendar"),
+          body: { data: encoded("BEGIN:VCALENDAR") }
+        },
+        {
+          mimeType: Wire.MimeType.make("application/octet-stream"),
+          headers: headers({ "Content-Type": "application/octet-stream; name=\"data.bin\"" }),
+          body: { size: Wire.ByteSize.make(0) }
+        }
+      ]
+    })
+
+    expect(Mail.body(mail)).toBe("")
+    expect(Mail.attachments(mail)).toEqual([
+      { id: "0", filename: "café.txt", mimeType: "text/plain", size: 4, inline: false },
+      { id: "1", filename: undefined, mimeType: "text/calendar", size: 15, inline: false },
+      { id: "2", filename: "data.bin", mimeType: "application/octet-stream", size: 0, inline: false }
+    ])
+
+    const empty = Mail.attachmentPart(mail, Wire.PartId.make("2"))
+
+    expect(Option.isSome(empty) && Mail.AttachmentSource.guards.Empty(empty.value.source)).toBe(true)
+  })
+
+  it("keeps expanded message/rfc822 text out of the outer body while surfacing its attachments", () => {
+    const mail = message({
+      mimeType: Wire.MimeType.make("multipart/mixed"),
+      parts: [
+        {
+          partId: Wire.PartId.make("0"),
+          mimeType: Wire.MimeType.make("text/html"),
+          body: { data: encoded("<p>Outer body</p>") }
+        },
+        {
+          partId: Wire.PartId.make("1"),
+          mimeType: Wire.MimeType.make("message/rfc822"),
+          filename: Wire.Filename.make("forwarded.eml"),
+          parts: [
+            {
+              partId: Wire.PartId.make("1.0"),
+              mimeType: Wire.MimeType.make("text/plain"),
+              body: { data: encoded("Inner body") }
+            },
+            {
+              partId: Wire.PartId.make("1.1"),
+              mimeType: Wire.MimeType.make("application/pdf"),
+              filename: Wire.Filename.make("inner.pdf"),
+              body: { attachmentId: Wire.AttachmentId.make("att-inner"), size: Wire.ByteSize.make(500) }
+            }
+          ]
+        }
+      ]
+    })
+
+    expect(Mail.body(mail)).toBe("Outer body")
+    expect(Mail.attachments(mail)).toEqual([
+      { id: "1.1", filename: "inner.pdf", mimeType: "application/pdf", size: 500, inline: false }
+    ])
+  })
+
+  it("decodes base64url payloads into plain byte arrays", () => {
+    const bytes = Mail.decodeBytes(encoded("hello?"))
+
+    expect(new TextDecoder().decode(bytes)).toBe("hello?")
+  })
+})
