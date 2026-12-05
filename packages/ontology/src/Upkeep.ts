@@ -97,9 +97,35 @@ const found = Effect.fn("Upkeep.found")(function*(vault: Directory, notes: Reado
 const target = (input: string, cwd: string): string =>
   resolve(cwd, input.replace(/^@/, "").replace(/^~(?=\/|$)/, homedir()))
 
+const SECTION = "ontology"
+
+const Section = Schema.String.pipe(Schema.brand("OntologySection"))
+
+type Section = typeof Section.Type
+
+const guidance = (vault: Directory): Section =>
+  Section.make(
+    [
+      `The ontology vault at ${vault} is the user's durable store for their world (people, companies, topics, events, meetings, tasks).`,
+      "Check it before answering about anyone, anything, or any product or topic the user may already track.",
+      "Whenever the user mentions a durable fact about their life — a plan, purchase, date, interest, preference, decision, person or commitment — capture it to the vault in the same turn, even when it came up in passing inside an unrelated question. Follow the ontology skill (read its SKILL.md before writing).",
+      "Skip pure general questions with no personal detail, small talk, promos and cold outreach."
+    ].join("\n\n")
+  )
+
 export const watch = (pi: ExtensionAPI, vault: Effect.Effect<Directory>) => {
   const runtime = Extension.runtime(pi, NodeServices.layer)
   const before = new Map<string, Changes.Snapshot>()
+  let section = Option.none<Section>()
+
+  pi.on("before_agent_start", async (event) => {
+    const resolved = Option.isSome(section)
+      ? section.value
+      : guidance(await runtime.runPromise(vault))
+
+    section = Option.some(resolved)
+    event.systemPromptOptions.sections[SECTION] = resolved
+  })
 
   pi.on("tool_call", async (event) => {
     if (event.toolName !== "bash") return

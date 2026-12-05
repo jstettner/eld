@@ -1,6 +1,6 @@
 ---
 name: ontology
-description: Use whenever a person, company, topic, meeting, event, task, or prior context matters, or when setting up the ontology vault, reminders or nightly dream. The ontology vault is the user's primary context and task store; check it first, capture to it as you go, and keep it current.
+description: Use whenever a person, company, topic, meeting, event, task, or prior context matters — or whenever the user mentions a personal plan, purchase, date, interest, or fact about their life, even in passing inside a question — or when setting up the ontology vault, reminders or nightly dream. The ontology vault is the user's primary context and task store; check it first, capture to it as you go, and keep it current.
 ---
 
 # Ontology
@@ -10,9 +10,10 @@ per person, company, topic, meeting, event, or task, linked with `[[Note Title]]
 the user's world. You work it with `rg`, `read`, `edit`, and `write`. Email, calendars and transcripts stay the source
 for their own content; the vault holds short durable context, never raw text.
 
-Every session does three things: **check** the vault before answering about anyone or anything, or asking the user
-something it might already answer, **capture** durable
-facts, decisions and commitments in the same turn, and **keep it current** (task status, stale prose, identities).
+Every session does three things: **check** the vault before answering about anyone or anything (including products,
+topics or occasions the user may already track), or asking the user something it might already answer, **capture**
+durable facts, plans, interests, decisions and commitments in the same turn — even when mentioned in passing inside a
+question — and **keep it current** (task status, stale prose, identities).
 
 ## Before every write
 
@@ -52,25 +53,25 @@ about it.
 
 ## Where things go
 
-| What you learned                                                                                 | Where it goes                                                                                               |
-| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| A list for one occasion or period (Black Friday 2026, holiday gifts 2026, a trip's packing list) | An event named for the occasion, with the list in its body; not a section of a standing list                |
-| A list the user keeps going (a wishlist, books to read, restaurants to try)                      | A topic tagged `[[collection]]`; add to it rather than starting another                                     |
-| News about something on the user's list (a new date, sold out, cancelled, moved)                 | That item's event or topic note. A promo or sale isn't news. The list changes only when the user chooses    |
-| Logistics: flights, arrivals, hotels, reservations, tickets                                      | The event they serve (`New Year's Eve 2026`, `Theo's wedding September 2027`)                               |
-| Who is coming to an event                                                                        | `Attendees:` on the event, linking their people notes                                                       |
-| Something the user committed to do                                                               | One task per outcome in `tasks/`, with `Status: open`                                                       |
-| Interest the user is exploring, not yet decided ("eventually", "maybe", "someday")               | A topic for the subject, saying it's exploratory. No task until they decide to do it                        |
-| Another case of a topic the vault already has (a second place or option)                         | That topic's note, not a sibling topic per case; if its title is too narrow, suggest a rename in your reply |
-| A reminder ("remind me Friday at 9")                                                             | `Remind:` on that task, creating the task if needed. eld texts them then                                    |
-| How one person did, said or decided something                                                    | That person's note (or the meeting's), linking the topic                                                    |
-| A change to a reusable method, list or framework                                                 | The topic note, only when the user adopts the change                                                        |
-| What a company needs, decided or is doing                                                        | The company note; a dated meeting note if there was a meeting                                               |
-| A new reply or step in an ongoing thread                                                         | A dated Log bullet on the existing task or subject, not a new note                                          |
-| Another alert or notice about something already in the vault (the same error, outage or expiry)  | Update that entry: add the new detail to its section; no Log bullet or new section per alert                |
-| Small talk, thanks, greetings, automated notices (CI runs, routine alerts, bank/billing notices) | Nowhere: don't log them onto tasks or create sections for them                                              |
-| A pitch, cold 1:1 intro, recruiter or sales message the user didn't ask for                      | Nowhere: no person, company, task, or entry on a standing unsubscribe-review list, unless the user asks     |
-| A promo or offer, even one that matches their plans (fares for a trip, tickets for a show)       | Nowhere: not on the trip's or show's note either                                                            |
+| What you learned                                                                                                                                 | Where it goes                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| A list for one occasion or period (Black Friday 2026, holiday gifts 2026, a trip's packing list)                                                 | An event named for the occasion, with the list in its body; not a section of a standing list                |
+| A list the user keeps going (a wishlist, books to read, restaurants to try)                                                                      | A topic tagged `[[collection]]`; add to it rather than starting another                                     |
+| News about something on the user's list (a new date, sold out, cancelled, moved)                                                                 | That item's event or topic note. A promo or sale isn't news. The list changes only when the user chooses    |
+| Logistics: flights, arrivals, hotels, reservations, tickets                                                                                      | The event they serve (`New Year's Eve 2026`, `Theo's wedding September 2027`)                               |
+| Who is coming to an event                                                                                                                        | `Attendees:` on the event, linking their people notes                                                       |
+| Something the user committed to do                                                                                                               | One task per outcome in `tasks/`, with `Status: open`                                                       |
+| Interest the user is exploring, not yet decided ("eventually", "maybe", "someday", "probably getting one")                                       | A topic for the subject (or the existing one), saying it's exploratory. No task until they decide to do it  |
+| Another case of a topic the vault already has (a second place or option)                                                                         | That topic's note, not a sibling topic per case; if its title is too narrow, suggest a rename in your reply |
+| A reminder ("remind me Friday at 9")                                                                                                             | `Remind:` on that task, creating the task if needed. eld texts them then                                    |
+| How one person did, said or decided something                                                                                                    | That person's note (or the meeting's), linking the topic                                                    |
+| A change to a reusable method, list or framework                                                                                                 | The topic note, only when the user adopts the change                                                        |
+| What a company needs, decided or is doing                                                                                                        | The company note; a dated meeting note if there was a meeting                                               |
+| A new reply or step in an ongoing thread                                                                                                         | A dated Log bullet on the existing task or subject, not a new note                                          |
+| Another alert or notice about something already in the vault (the same error, outage or expiry)                                                  | Update that entry: add the new detail to its section; no Log bullet or new section per alert                |
+| Pure general questions with no personal detail, small talk, thanks, greetings, automated notices (CI runs, routine alerts, bank/billing notices) | Nowhere: don't log them onto tasks or create sections for them                                              |
+| A pitch, cold 1:1 intro, recruiter or sales message the user didn't ask for                                                                      | Nowhere: no person, company, task, or entry on a standing unsubscribe-review list, unless the user asks     |
+| A promo or offer, even one that matches their plans (fares for a trip, tickets for a show)                                                       | Nowhere: not on the trip's or show's note either                                                            |
 
 Write a list of things the user is tracking as a table, one row per item, with the columns that help them decide
 (item, details or why, price, link, status), shaped like the user's other lists. Bullets are hard to scan.

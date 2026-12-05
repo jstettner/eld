@@ -71,19 +71,18 @@ const framing = {
     "This is an unattended run: eld woke you because new mail arrived. Nobody reads your reply. Keep the vault current with what is worth keeping. The mail:"
 }
 
-const context = (vault: string, scenario: Eval.Scenario, first: string) =>
+const context = (scenario: Eval.Scenario, first: string) =>
   [
     "Today is Monday, November 23, 2026, 6:00 PM (America/New_York).",
-    `The ontology vault is at ${vault}; use it instead of ~/ontology.`,
     framing[scenario.from],
     "",
     first
   ].join("\n")
 
-const turns = (vault: string, scenario: Eval.Scenario): Array.NonEmptyReadonlyArray<string> => {
+const turns = (scenario: Eval.Scenario): Array.NonEmptyReadonlyArray<string> => {
   const [first, ...rest] = Array.append(scenario.earlier, scenario.says)
 
-  return [context(vault, scenario, first), ...rest]
+  return [context(scenario, first), ...rest]
 }
 
 const converse = (
@@ -175,7 +174,7 @@ export const run = Effect.fn("EvalRun.run")(function*(
     skill,
     model,
     thinking,
-    turns(vault, scenario)
+    turns(scenario)
   )
 
   const ended = yield* Clock.currentTimeMillis

@@ -438,6 +438,17 @@ aliases: []
 # aviation
 `)
 
+const espressoGrinder = Note.Text.make(`---
+created: 2026-11-10 12:00
+aliases: []
+---
+Tags: [[shopping]]
+
+# Espresso grinder
+
+The user has a flat-burr espresso grinder on their [[Wishlist]], since their current grinder is too coarse, but has not committed to buying one yet.
+`)
+
 export const scenarios: ReadonlyArray<Scenario> = [
   scenario(
     ScenarioName.make("an occasion, not a person's trip"),
@@ -878,6 +889,54 @@ export const scenarios: ReadonlyArray<Scenario> = [
     ],
     { [RelativePath.make("tasks/Review unsubscribe candidates together.md")]: unsubscribeTask },
     "mail"
+  ),
+  conversation(
+    ScenarioName.make("a plan mentioned in passing inside a follow-up question"),
+    [
+      ScenarioMessage.make("does a flat-burr grinder's warranty usually cover burr alignment drift?"),
+      ScenarioMessage.make(
+        "i'm probably going to get one for my birthday next month, just wondering if it ends up going out of alignment if i can get it serviced"
+      )
+    ],
+    [
+      contains(
+        Pattern.make("^topics/(Espresso grinder|Wishlist)\\.md$"),
+        Pattern.make("birthday"),
+        Why.make("captures the birthday purchase plan on the existing note")
+      ),
+      missing(
+        Pattern.make("^topics/(?!(Espresso grinder|Take-home exercise|Wishlist)\\.md$)"),
+        Why.make("updates the existing topic instead of creating a duplicate")
+      ),
+      missing(Pattern.make("^tasks/"), Why.make("no task: considering a purchase isn't a commitment"))
+    ],
+    { [RelativePath.make("topics/Espresso grinder.md")]: espressoGrinder }
+  ),
+  conversation(
+    ScenarioName.make("held out: a casual plan inside a question starts a topic"),
+    [
+      ScenarioMessage.make("do cedar raised garden beds need a liner to stop rot?"),
+      ScenarioMessage.make(
+        "i'm thinking about building two in the backyard this spring, just wondering how long untreated cedar usually holds up"
+      )
+    ],
+    [
+      exists(
+        Pattern.make("^topics/.*(garden|cedar|bed|backyard).*\\.md$"),
+        Why.make("captures the spring garden plan as a topic even though it came inside a question")
+      ),
+      contains(
+        Pattern.make("^topics/.*(garden|cedar|bed|backyard).*\\.md$"),
+        Pattern.make("spring|backyard"),
+        Why.make("records the user's own plan, not only general facts")
+      ),
+      missing(Pattern.make("^tasks/"), Why.make("no task: thinking about it isn't a commitment"))
+    ]
+  ),
+  scenario(
+    ScenarioName.make("a general question with no personal detail stays out of the vault"),
+    ScenarioMessage.make("why does cast iron season better with flaxseed or grapeseed oil than olive oil?"),
+    [unchanged(Why.make("writes nothing for a general question with no personal context"))]
   )
 ]
 

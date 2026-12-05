@@ -39,6 +39,20 @@ const vaultIn = Effect.gen(function*() {
 })
 
 describe("Upkeep.watch", () => {
+  it.effect("adds an ontology prompt section pointing at the vault before each turn", () =>
+    Effect.gen(function*() {
+      const { vault, handlers } = yield* vaultIn
+      const [onStart] = handlers.get("before_agent_start") ?? []
+      const first: Record<string, string> = {}
+      const second: Record<string, string> = {}
+
+      yield* Effect.promise(async () => onStart?.({ systemPromptOptions: { sections: first } }))
+      yield* Effect.promise(async () => onStart?.({ systemPromptOptions: { sections: second } }))
+
+      expect(first["ontology"]).toContain(vault)
+      expect(second["ontology"]).toBe(first["ontology"])
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
   it.effect("checks whatever a shell command wrote into the vault, and stays quiet when it wrote nothing", () =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
