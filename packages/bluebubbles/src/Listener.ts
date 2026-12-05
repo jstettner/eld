@@ -19,7 +19,7 @@ type Answer = typeof Inbound.Decision.cases.Answer.Type
 interface Arrived {
   readonly chat: Wire.ChatGuid
   readonly thread: Thread.Name
-  readonly text: Thread.Text
+  readonly message: Thread.Message
 }
 
 const decodeMessage = Schema.decodeUnknownOption(Wire.Message)
@@ -45,27 +45,31 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
       )
     )
 
-  const runTurn = (thread: Thread.Name, chat: Wire.ChatGuid, text: Thread.Text) =>
+  const runTurn = (thread: Thread.Name, chat: Wire.ChatGuid, message: Thread.Message) =>
     config.trace
       ? Effect.scoped(
         Effect.gen(function*() {
           const trace = yield* Trace.watch(home.cwd, sendTrace(thread, chat))
-          const reply = yield* Effect.result(eld.turn(thread, text, Option.some(trace.observe)))
+          const reply = yield* Effect.result(eld.turn(thread, message, Option.some(trace.observe)))
 
           yield* Result.isSuccess(reply) ? trace.finish : trace.discard
 
           return reply
         })
       )
-      : Effect.result(eld.turn(thread, text, Option.none()))
+      : Effect.result(eld.turn(thread, message, Option.none()))
 
   const answer = Effect.fn("Listener.answer")(function*(thread: Thread.Name, batch: ReadonlyArray<Arrived>) {
     const last = batch.at(-1)
 
     if (last === undefined) return
 
-    const text = Thread.Text.make(batch.map((each) => each.text).join("\n"))
-    const reply = yield* runTurn(thread, last.chat, text)
+    const message: Thread.Message = {
+      text: Thread.Text.make(batch.map((each) => each.message.text).join("\n")),
+      images: batch.flatMap((each) => each.message.images)
+    }
+
+    const reply = yield* runTurn(thread, last.chat, message)
 
     yield* Result.match(reply, {
       onSuccess: (said) => (said === "" ? Effect.void : send(last.chat, said)),
@@ -95,19 +99,46 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
       )
     )
 
+  const downloadOne = Effect.fn("Listener.downloadOne")(function*(attachment: Wire.Attachment) {
+    if (!Inbound.withinLimit(attachment)) {
+      yield* Effect.logWarning("skipped an image that was too large")
+
+      return Option.none<Thread.Image>()
+    }
+
+    return yield* client.attachment(attachment.guid).pipe(
+      Effect.flatMap(({ bytes, contentType }) => {
+        const decoded = Inbound.decodeImage(bytes, contentType, attachment)
+
+        if (Option.isSome(decoded)) return Effect.succeed(decoded)
+
+        return Effect.logWarning("couldn't read a downloaded image").pipe(Effect.as(Option.none<Thread.Image>()))
+      }),
+      Effect.catch((error) =>
+        Effect.logWarning("couldn't download an image").pipe(
+          Effect.annotateLogs({ reason: error.message }),
+          Effect.as(Option.none<Thread.Image>())
+        )
+      )
+    )
+  })
+
   const arrived = Effect.fn("Listener.arrived")(function*(decided: Answer) {
     const to = yield* Option.match(Inbound.original(decided.said), {
       onNone: () => Effect.succeedNone,
       onSome: lookUp
     })
 
-    return { chat: decided.chat, thread: decided.thread, text: Inbound.text(decided.said, to) }
+    const downloaded = (yield* Effect.forEach(Inbound.attachments(decided.said), downloadOne, { concurrency: 4 }))
+      .flatMap(Option.toArray)
+
+    return { chat: decided.chat, thread: decided.thread, message: Inbound.message(decided.said, to, downloaded) }
   })
 
   const deliver = Effect.fn("Listener.deliver")(function*(decided: Answer) {
     const next = yield* arrived(decided)
 
-    if (yield* eld.steer(next.thread, next.text)) return
+    if (yield* eld.steer(next.thread, next.message)) return
 
     const mailbox = mailboxes.get(next.thread) ?? (yield* Queue.unbounded<Arrived>())
 

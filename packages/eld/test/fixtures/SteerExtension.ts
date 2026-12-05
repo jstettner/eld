@@ -14,7 +14,7 @@ export default Extension.make({
         continue
       }
 
-      const did = yield* eld.steer(Thread.nameOf("a"), Thread.Text.make(text))
+      const did = yield* eld.steer(Thread.nameOf("a"), { text: Thread.Text.make(text), images: [] })
 
       steered.push(`${text}: ${did}`)
     }

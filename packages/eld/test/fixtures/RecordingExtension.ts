@@ -23,7 +23,7 @@ export default Extension.make({
       (thread) =>
         eld.turn(
           Thread.nameOf(thread),
-          Thread.Text.make(`hi from ${thread}`),
+          { text: Thread.Text.make(`hi from ${thread}`), images: [] },
           Option.some((event) => {
             observed.push(`${thread}:${event._tag}:${event.tool}`)
           })

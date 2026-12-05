@@ -48,16 +48,16 @@ const countingPi = Effect.gen(function*() {
   const peaks = yield* Ref.make(new Map<string, number>())
   const sessions = yield* Ref.make<ReadonlyArray<string>>([])
   const chats = yield* Ref.make<ReadonlyArray<string>>([])
-  const turned = yield* Ref.make<ReadonlyArray<string>>([])
+  const turned = yield* Ref.make<ReadonlyArray<Thread.Message>>([])
   const fresh = yield* Ref.make<ReadonlyArray<string>>([])
   const compacted = yield* Ref.make<ReadonlyArray<string>>([])
-  const steered = yield* Ref.make<ReadonlyArray<string>>([])
+  const steered = yield* Ref.make<ReadonlyArray<Thread.Message>>([])
 
   const pi = Pi.of({
-    steer: Effect.fn("Pi.steer")(function*(_name, _thread, text) {
-      yield* Ref.update(steered, (all) => [...all, text])
+    steer: Effect.fn("Pi.steer")(function*(_name, _thread, message) {
+      yield* Ref.update(steered, (all) => [...all, message])
 
-      return Thread.Steered.make(text.startsWith("also"))
+      return Thread.Steered.make(message.text.startsWith("also"))
     }),
     compact: Effect.fn("Pi.compact")(function*(_name, _session, { thread }) {
       yield* Ref.update(compacted, (all) => [...all, thread])
@@ -84,8 +84,8 @@ const countingPi = Effect.gen(function*() {
         messages: Command.Messages.make(34)
       })
     ),
-    turn: Effect.fn("Pi.turn")(function*(name, session, { listener, thread, channel }, _zone, text, onEvent) {
-      yield* Ref.update(turned, (all) => [...all, text])
+    turn: Effect.fn("Pi.turn")(function*(name, session, { listener, thread, channel }, _zone, message, onEvent) {
+      yield* Ref.update(turned, (all) => [...all, message])
       yield* Ref.update(sessions, (all) => [...all, `${name}:${session.model}`])
       yield* Ref.update(chats, (all) => [...all, `${listener}|${thread}|${channel}`])
 
@@ -184,12 +184,40 @@ describe("Listeners", () => {
       yield* waitFor(() => replies.includes("done"))
 
       expect(yield* Ref.get(fresh)).toEqual(["a"])
-      expect(yield* Ref.get(turned)).toEqual(["/new please"])
+      expect((yield* Ref.get(turned)).map((each) => each.text)).toEqual(["/new please"])
       expect(replies[0]).toBe("Started a new conversation.")
       expect(replies[1]).toContain("21,000 of 262,144 tokens (8%)")
       expect(replies[1]).toContain("34 messages")
       expect(replies[2]).toBe("Compacted the conversation: 54,000 tokens down to about 8,000.")
       expect(yield* Ref.get(compacted)).toEqual(["a"])
+    }).pipe(Effect.scoped, Effect.provide(services)))
+
+  it.live("passes images through to the model and doesn't treat captioned images as commands", () =>
+    Effect.gen(function*() {
+      replies.length = 0
+
+      const photo = { data: Thread.ImageData.make("AQID"), mimeType: Thread.MimeType.make("image/jpeg") }
+
+      const settings = {
+        sessions: { imessage: {} },
+        listeners: [{
+          module: fileURLToPath(new URL("./fixtures/CommandExtension.ts", import.meta.url)),
+          session: "imessage",
+          config: { texts: ["/new"], images: [photo] }
+        }]
+      }
+
+      const home = yield* homeIn(settings)
+      const { pi, turned, fresh } = yield* countingPi
+
+      yield* Listeners.start(decodeSettings(settings)).pipe(
+        Effect.provideService(Home, home),
+        Effect.provideService(Pi, pi)
+      )
+      yield* waitFor(() => replies.includes("done"))
+
+      expect(yield* Ref.get(fresh)).toEqual([])
+      expect(yield* Ref.get(turned)).toEqual([{ text: "/new", images: [photo] }])
     }).pipe(Effect.scoped, Effect.provide(services)))
 
   it.live("steers a text into the running turn, but never a command", () =>
@@ -215,7 +243,7 @@ describe("Listeners", () => {
       yield* waitFor(() => steeredTexts.includes("done"))
 
       expect(steeredTexts).toEqual(["also bring the charger: true", "/status: false", "never mind: false", "done"])
-      expect(yield* Ref.get(steered)).toEqual(["also bring the charger", "never mind"])
+      expect((yield* Ref.get(steered)).map((each) => each.text)).toEqual(["also bring the charger", "never mind"])
     }).pipe(Effect.scoped, Effect.provide(services)))
 
   it.live("leaves a text for a turn of its own when another session texted them since the turn began", () =>
@@ -241,7 +269,7 @@ describe("Listeners", () => {
       yield* waitFor(() => steeredTexts.includes("done"))
 
       expect(steeredTexts).toEqual(["also check the pr: true", "also skip that one: false", "done"])
-      expect(yield* Ref.get(steered)).toEqual(["also check the pr"])
+      expect((yield* Ref.get(steered)).map((each) => each.text)).toEqual(["also check the pr"])
     }).pipe(Effect.scoped, Effect.provide(services)))
 
   it.live("compacts a conversation left idle, once, and leaves busy ones alone", () =>

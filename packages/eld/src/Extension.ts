@@ -61,10 +61,10 @@ export interface Sensing {
 export interface Eld extends Notes, Sensing {
   readonly turn: (
     thread: Thread.Name,
-    text: Thread.Text,
+    message: Thread.Message,
     onEvent: Option.Option<Thread.TurnObserver>
   ) => Effect.Effect<Thread.Reply, Pi.RunError | FileError.FileError>
-  readonly steer: (thread: Thread.Name, text: Thread.Text) => Effect.Effect<Thread.Steered>
+  readonly steer: (thread: Thread.Name, message: Thread.Message) => Effect.Effect<Thread.Steered>
 }
 
 const Issue = Schema.String.pipe(Schema.brand("ConfigIssue"))

@@ -32,7 +32,7 @@ export default Extension.make({
   name: "my-channel",
   channel: "Your reply is sent as …",
   config: MyConfig,
-  run: (config, eld) => /* listen, and call eld.turn(thread, text, Option.none()) for each message */,
+  run: (config, eld) => /* listen, and call eld.turn(thread, { text, images }, Option.none()) for each message */,
   send: (config, notes, to, text) => /* send text to someone, then notes.note(thread, text) */
 })
 ```

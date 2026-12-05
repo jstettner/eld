@@ -1,4 +1,4 @@
-import { Effect, flow, Record, Redacted, Schedule, Schema } from "effect"
+import { Effect, flow, Option, Record, Redacted, Schedule, Schema } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Time } from "eld"
 import { randomUUID } from "node:crypto"
@@ -13,7 +13,8 @@ const calls = {
   remove: "remove an old webhook from BlueBubbles",
   send: "send a message through BlueBubbles",
   since: "ask BlueBubbles for messages eld missed",
-  find: "ask BlueBubbles for the message a text points to"
+  find: "ask BlueBubbles for the message a text points to",
+  attachment: "download an attachment from BlueBubbles"
 }
 
 export class ClientError extends Schema.TaggedError<ClientError>()("BlueBubblesError", {
@@ -33,7 +34,7 @@ const Query = Schema.Struct({
   after: Time.EpochMillis,
   sort: Schema.Literal("ASC"),
   limit: Limit,
-  with: Schema.Array(Schema.Literal("chat"))
+  with: Schema.Array(Schema.Literals(["chat", "attachment"]))
 })
 
 const TempGuid = Schema.String.pipe(Schema.brand("TempGuid"))
@@ -51,18 +52,24 @@ export const make = Effect.fn("Client.make")(function*(config: Config.Config) {
   const base = (yield* HttpClient.HttpClient).pipe(
     HttpClient.mapRequest(flow(
       HttpClientRequest.prependUrl(config.server),
-      HttpClientRequest.setUrlParam("password", Redacted.value(config.password)),
-      HttpClientRequest.acceptJson
+      HttpClientRequest.setUrlParam("password", Redacted.value(config.password))
     )),
     HttpClient.filterStatusOk
   )
 
-  const idempotent = base.pipe(
+  const json = base.pipe(HttpClient.mapRequest(HttpClientRequest.acceptJson))
+
+  const idempotent = json.pipe(
     HttpClient.timeout("15 seconds"),
     HttpClient.retryTransient({ schedule: Schedule.exponential("200 millis"), times: 3 })
   )
 
-  const sending = base.pipe(HttpClient.timeout("90 seconds"))
+  const downloads = base.pipe(
+    HttpClient.timeout("10 seconds"),
+    HttpClient.retryTransient({ schedule: Schedule.exponential("300 millis"), times: 3 })
+  )
+
+  const sending = json.pipe(HttpClient.timeout("90 seconds"))
 
   const ping = idempotent.get("/api/v1/ping").pipe(Effect.asVoid, Effect.mapError(failed("ping")))
 
@@ -105,7 +112,12 @@ export const make = Effect.fn("Client.make")(function*(config: Config.Config) {
 
   const since = Effect.fn("Client.since")(function*(after: Time.EpochMillis) {
     return yield* HttpClientRequest.post("/api/v1/message/query").pipe(
-      HttpClientRequest.schemaBodyJson(Query)({ after, sort: "ASC", limit: Limit.make(500), with: ["chat"] }),
+      HttpClientRequest.schemaBodyJson(Query)({
+        after,
+        sort: "ASC",
+        limit: Limit.make(500),
+        with: ["chat", "attachment"]
+      }),
       Effect.flatMap(idempotent.execute),
       Effect.flatMap(HttpClientResponse.schemaBodyJson(Wire.Found)),
       Effect.map((answer) => answer.data),
@@ -114,12 +126,28 @@ export const make = Effect.fn("Client.make")(function*(config: Config.Config) {
   })
 
   const find = Effect.fn("Client.find")(function*(guid: Wire.MessageGuid) {
-    return yield* idempotent.get(`/api/v1/message/${encodeURIComponent(guid)}`).pipe(
+    return yield* HttpClientRequest.get(`/api/v1/message/${encodeURIComponent(guid)}`).pipe(
+      HttpClientRequest.setUrlParam("with", "attachment"),
+      idempotent.execute,
       Effect.flatMap(HttpClientResponse.schemaBodyJson(Wire.Fetched)),
       Effect.map((answer) => answer.data),
       Effect.mapError(failed("find"))
     )
   })
 
-  return { ping, webhooks, register, remove, send, since, find }
+  const attachment = Effect.fn("Client.attachment")(function*(guid: Wire.AttachmentGuid) {
+    return yield* downloads.get(`/api/v1/attachment/${encodeURIComponent(guid)}/download`).pipe(
+      Effect.flatMap((response) =>
+        response.arrayBuffer.pipe(
+          Effect.map((buffer) => ({
+            bytes: new Uint8Array(buffer),
+            contentType: Option.map(Option.fromNullishOr(response.headers["content-type"]), Wire.MimeType.make)
+          }))
+        )
+      ),
+      Effect.mapError(failed("attachment"))
+    )
+  })
+
+  return { ping, webhooks, register, remove, send, since, find, attachment }
 })

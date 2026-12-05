@@ -12,11 +12,20 @@ import * as Config from "../src/Config.ts"
 import * as Listener from "../src/Listener.ts"
 import { fakeShortcuts } from "./fakeShortcuts.ts"
 
+interface FakeAttachment {
+  readonly bytes: Buffer
+  readonly contentType: string
+}
+
 interface FakeBlueBubbles {
   readonly url: string
   readonly webhooks: Map<number, string>
   readonly sent: Array<{ readonly chatGuid: string; readonly message: string }>
   readonly history: Array<Sent>
+  readonly files: Map<string, FakeAttachment>
+  readonly downloaded: Array<string>
+  readonly queryWith: Array<ReadonlyArray<string>>
+  readonly findWith: Array<string>
   readonly registered: Promise<string>
   readonly delivered: (count: number) => Promise<void>
 }
@@ -42,13 +51,24 @@ const freePort = () =>
 
 type Hook = { readonly id: number; readonly url: string }
 
+interface WireAttachment {
+  readonly guid: string
+  readonly mimeType?: string | null
+  readonly uti?: string | null
+  readonly transferName?: string | null
+  readonly totalBytes?: number | null
+  readonly hideAttachment?: boolean | null
+  readonly isSticker?: boolean | null
+}
+
 interface Sent {
   readonly guid: string
-  readonly text: string
+  readonly text: string | null
   readonly isFromMe: boolean
   readonly dateCreated: number
   readonly handle: { readonly address: string }
   readonly chats: ReadonlyArray<{ readonly guid: string }>
+  readonly attachments?: ReadonlyArray<WireAttachment>
   readonly threadOriginatorGuid?: string
   readonly associatedMessageType?: string
   readonly associatedMessageGuid?: string
@@ -74,6 +94,10 @@ const fakeBlueBubbles = Effect.acquireRelease(
     const webhooks = new Map<number, string>()
     const sent: Array<{ chatGuid: string; message: string }> = []
     const history: Array<Sent> = []
+    const files = new Map<string, FakeAttachment>()
+    const downloaded: Array<string> = []
+    const queryWith: Array<ReadonlyArray<string>> = []
+    const findWith: Array<string> = []
     let nextId = 1
 
     const server: Server = createServer(async (request, response) => {
@@ -107,7 +131,9 @@ const fakeBlueBubbles = Effect.acquireRelease(
       }
 
       if (url.pathname === "/api/v1/message/query" && request.method === "POST") {
-        const { after } = JSON.parse(await bodyOf(request))
+        const { after, with: included } = JSON.parse(await bodyOf(request))
+
+        queryWith.push(included ?? [])
 
         return answer(history.filter((each) => each.dateCreated > after))
       }
@@ -116,7 +142,23 @@ const fakeBlueBubbles = Effect.acquireRelease(
         const guid = decodeURIComponent(url.pathname.split("/").at(-1) ?? "")
         const known = history.find((each) => each.guid === guid)
 
+        findWith.push(url.searchParams.get("with") ?? "")
+
         return known === undefined ? response.writeHead(404).end() : answer(known)
+      }
+
+      const attachmentMatch = /^\/api\/v1\/attachment\/([^/]+)\/download$/.exec(url.pathname)
+
+      if (attachmentMatch !== null && request.method === "GET") {
+        const guid = decodeURIComponent(attachmentMatch[1] ?? "")
+
+        downloaded.push(guid)
+
+        const file = files.get(guid)
+
+        if (file === undefined) return response.writeHead(404).end()
+
+        return response.writeHead(200, { "content-type": file.contentType }).end(file.bytes)
       }
 
       if (url.pathname === "/api/v1/message/text") {
@@ -142,7 +184,18 @@ const fakeBlueBubbles = Effect.acquireRelease(
 
     return {
       server,
-      fake: { url: `http://127.0.0.1:${port}`, webhooks, sent, history, registered, delivered }
+      fake: {
+        url: `http://127.0.0.1:${port}`,
+        webhooks,
+        sent,
+        history,
+        files,
+        downloaded,
+        queryWith,
+        findWith,
+        registered,
+        delivered
+      }
     }
   }),
   ({ server }) => Effect.promise(() => new Promise<void>((resolve) => server.close(() => resolve())))
@@ -170,13 +223,17 @@ const text = (hook: string, from: string, body: string) => deliverHook(hook, mes
 const scriptedEld = (
   reply: (
     thread: Thread.Name,
-    text: Thread.Text,
+    message: Thread.Message,
     onEvent: Option.Option<Thread.TurnObserver>
   ) => Effect.Effect<Thread.Reply>,
-  steers: (text: Thread.Text) => boolean = () => false
+  steers: (message: Thread.Message) => boolean = () => false
 ) =>
   Effect.gen(function*() {
-    const turns = yield* Ref.make<ReadonlyArray<{ readonly thread: string; readonly text: string }>>([])
+    const turns = yield* Ref.make<
+      ReadonlyArray<{ readonly thread: string; readonly text: string; readonly images: ReadonlyArray<Thread.Image> }>
+    >([])
+
+    const steered = yield* Ref.make<ReadonlyArray<Thread.Message>>([])
 
     const fs = yield* FileSystem.FileSystem
     const storage = Directory.make(yield* fs.makeTempDirectoryScoped())
@@ -185,16 +242,22 @@ const scriptedEld = (
       storage,
       note: () => Effect.void,
       emit: () => Effect.die("no signals in these tests"),
-      steer: (_, said) => Effect.succeed(Thread.Steered.make(steers(said))),
+      steer: Effect.fn("steer")(function*(_, said) {
+        const ok = steers(said)
+
+        if (ok) yield* Ref.update(steered, (all) => [...all, said])
+
+        return Thread.Steered.make(ok)
+      }),
       cancel: () => Effect.die("no signals in these tests"),
       turn: Effect.fn("turn")(function*(thread, said, onEvent) {
-        yield* Ref.update(turns, (all) => [...all, { thread, text: said }])
+        yield* Ref.update(turns, (all) => [...all, { thread, text: said.text, images: said.images }])
 
         return yield* reply(thread, said, onEvent)
       })
     }
 
-    return { eld, turns }
+    return { eld, turns, steered }
   })
 
 const listening = (
@@ -255,7 +318,7 @@ describe("Listener", () => {
       yield* Effect.promise(() => text(hook, "+15551234567", "hello"))
       yield* Effect.promise(() => fake.delivered(1))
 
-      expect(yield* Ref.get(turns)).toEqual([{ thread: "+15551234567", text: "hello" }])
+      expect(yield* Ref.get(turns)).toEqual([{ thread: "+15551234567", text: "hello", images: [] }])
       expect(fake.sent).toEqual([{ chatGuid: "iMessage;-;+15551234567", message: "hi there" }])
     })))
 
@@ -290,7 +353,7 @@ describe("Listener", () => {
       yield* listening(fake, eld)
       yield* Effect.promise(() => fake.delivered(1))
 
-      expect(yield* Ref.get(turns)).toEqual([{ thread: "+15551234567", text: "while you were out" }])
+      expect(yield* Ref.get(turns)).toEqual([{ thread: "+15551234567", text: "while you were out", images: [] }])
     })))
 
   it.live("answers a text once, even if it arrives by catch-up and by webhook", () =>
@@ -363,7 +426,7 @@ describe("Listener", () => {
       const gate = yield* Latch.make(false)
 
       const { eld, turns } = yield* scriptedEld((_, said) =>
-        said === "first"
+        said.text === "first"
           ? gate.await.pipe(Effect.as(Thread.Reply.make("one")))
           : Effect.succeed(Thread.Reply.make("two"))
       )
@@ -386,10 +449,10 @@ describe("Listener", () => {
 
       const { eld, turns } = yield* scriptedEld(
         (_, said) =>
-          said === "first"
+          said.text === "first"
             ? gate.await.pipe(Effect.as(Thread.Reply.make("one")))
             : Effect.succeed(Thread.Reply.make("two")),
-        (said) => said === "actually, make it tuesday"
+        (said) => said.text === "actually, make it tuesday"
       )
 
       const { hook } = yield* listening(fake, eld)
@@ -523,6 +586,153 @@ describe("Listener", () => {
       yield* settle
 
       expect(fake.sent).toEqual([{ chatGuid: "iMessage;-;+15551234567", message: "Added oat milk." }])
+    })))
+
+  it.live("downloads image attachments from BlueBubbles and passes them to the model", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0])
+
+      fake.files.set("at_0/photo", { bytes: jpeg, contentType: "image/jpeg" })
+
+      const { eld, turns } = yield* scriptedEld(() => Effect.succeed(Thread.Reply.make("that's a monstera")))
+      const { hook } = yield* listening(fake, eld)
+
+      yield* Effect.promise(() =>
+        deliverHook(hook, {
+          ...message("+15551234567", "", 0),
+          text: "\ufffc",
+          attachments: [{ guid: "at_0/photo", mimeType: "image/heic", uti: "public.heic", totalBytes: jpeg.length }]
+        })
+      )
+      yield* Effect.promise(() => fake.delivered(1))
+
+      expect(yield* Ref.get(turns)).toEqual([
+        {
+          thread: "+15551234567",
+          text: "[Sent an image]",
+          images: [{ data: jpeg.toString("base64"), mimeType: "image/jpeg" }]
+        }
+      ])
+      expect(fake.sent).toEqual([{ chatGuid: "iMessage;-;+15551234567", message: "that's a monstera" }])
+    })))
+
+  it.live("batches images with queued messages and steers with images mid-turn", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const gate = yield* Latch.make(false)
+      const one = Buffer.from([1, 2, 3])
+      const two = Buffer.from([4, 5, 6])
+
+      fake.files.set("a1", { bytes: one, contentType: "image/png" })
+      fake.files.set("a2", { bytes: two, contentType: "image/webp" })
+
+      const { eld, turns, steered } = yield* scriptedEld(
+        (_, said) =>
+          said.text === "first"
+            ? gate.await.pipe(Effect.as(Thread.Reply.make("one")))
+            : Effect.succeed(Thread.Reply.make("two")),
+        (said) => said.text === "steer photo"
+      )
+
+      const { hook } = yield* listening(fake, eld)
+
+      yield* Effect.promise(() => text(hook, "+15551234567", "first"))
+      yield* Effect.promise(() =>
+        deliverHook(hook, {
+          ...message("+15551234567", "steer photo", 0),
+          attachments: [{ guid: "a1", mimeType: "image/png" }]
+        })
+      )
+      yield* Effect.promise(() =>
+        deliverHook(hook, {
+          ...message("+15551234567", "queued caption", 0),
+          attachments: [{ guid: "a2", mimeType: "image/webp" }]
+        })
+      )
+      yield* gate.open
+      yield* Effect.promise(() => fake.delivered(2))
+
+      expect(yield* Ref.get(steered)).toEqual([
+        { text: "steer photo", images: [{ data: one.toString("base64"), mimeType: "image/png" }] }
+      ])
+      expect(yield* Ref.get(turns)).toEqual([
+        { thread: "+15551234567", text: "first", images: [] },
+        {
+          thread: "+15551234567",
+          text: "queued caption",
+          images: [{ data: two.toString("base64"), mimeType: "image/webp" }]
+        }
+      ])
+    })))
+
+  it.live("catches up on missed image messages and handles missing or oversized attachments gracefully", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const png = Buffer.from([0x89, 0x50, 0x4e, 0x47])
+
+      fake.files.set("good", { bytes: png, contentType: "image/png" })
+      fake.files.set("huge", { bytes: png, contentType: "image/png" })
+
+      const { eld, turns } = yield* scriptedEld(() => Effect.succeed(Thread.Reply.make("noted")))
+
+      yield* remember(eld, 60)
+      fake.history.push({
+        ...message("+15551234567", "missed photo", 10, "missed-img"),
+        attachments: [{ guid: "good", mimeType: "image/png" }]
+      })
+
+      const { hook } = yield* listening(fake, eld)
+
+      yield* Effect.promise(() => fake.delivered(1))
+      yield* Effect.promise(() =>
+        deliverHook(hook, {
+          ...message("+15551234567", "", 0),
+          text: null,
+          attachments: [
+            { guid: "missing", mimeType: "image/jpeg" },
+            { guid: "huge", mimeType: "image/jpeg", totalBytes: 30 * 1024 * 1024 }
+          ]
+        })
+      )
+      yield* Effect.promise(() => fake.delivered(2))
+
+      expect(fake.queryWith).toEqual([["chat", "attachment"]])
+      expect(fake.downloaded).toEqual(["good", "missing"])
+      expect(yield* Ref.get(turns)).toEqual([
+        {
+          thread: "+15551234567",
+          text: "missed photo",
+          images: [{ data: png.toString("base64"), mimeType: "image/png" }]
+        },
+        {
+          thread: "+15551234567",
+          text: "[They sent 2 images, but eld couldn't download them]",
+          images: []
+        }
+      ])
+    })))
+
+  it.live("asks BlueBubbles for attachments when quoting an image-only message", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const { eld, turns } = yield* scriptedEld(() => Effect.succeed(Thread.Reply.make("got it")))
+      const { hook } = yield* listening(fake, eld)
+
+      fake.history.push({
+        ...message("+15551234567", "", 5, "img-msg"),
+        text: null,
+        isFromMe: false,
+        attachments: [{ guid: "at_img", mimeType: "image/jpeg" }]
+      })
+
+      yield* Effect.promise(() =>
+        deliverHook(hook, { ...message("+15551234567", "this one", 0), threadOriginatorGuid: "img-msg" })
+      )
+      yield* Effect.promise(() => fake.delivered(1))
+
+      expect(fake.findWith).toEqual(["attachment"])
+      expect((yield* Ref.get(turns)).map((turn) => turn.text)).toEqual(["[Replying to their image]\n\nthis one"])
     })))
 
   it.live("removes its webhook when it stops", () =>

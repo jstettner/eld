@@ -89,6 +89,8 @@ const notesFor = Effect.fn("Listeners.notesFor")(function*(session: Job.SessionN
   return notes
 })
 
+const commandOf = (message: Thread.Message) => message.images.length > 0 ? Option.none() : Command.parse(message.text)
+
 const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, settings: Settings.Settings) {
   const pi = yield* Pi
   const fs = yield* FileSystem.FileSystem
@@ -124,9 +126,9 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
       channel: Option.getOrUndefined(extension.channel)
     })
 
-  const answer = (thread: Thread.Name, text: Thread.Text, onEvent: Option.Option<Thread.TurnObserver>) =>
-    Option.match(Command.parse(text), {
-      onNone: () => pi.turn(listener.session, session, chatWith(thread), person, text, onEvent),
+  const answer = (thread: Thread.Name, message: Thread.Message, onEvent: Option.Option<Thread.TurnObserver>) =>
+    Option.match(commandOf(message), {
+      onNone: () => pi.turn(listener.session, session, chatWith(thread), person, message, onEvent),
       onSome: Command.Command.match({
         New: () => pi.fresh(listener.session, thread).pipe(Effect.as(Command.started)),
         Status: () => pi.status(listener.session, session, chatWith(thread), person).pipe(Effect.map(Command.describe)),
@@ -146,18 +148,18 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
     ...(yield* notesFor(listener.session)),
     storage,
     ...(yield* Extension.signals(extension.name)),
-    steer: (thread, text) =>
-      Option.isSome(Command.parse(text))
+    steer: (thread, message) =>
+      Option.isSome(commandOf(message))
         ? Effect.succeed(Thread.Steered.make(false))
         : ThreadFiles.waiting(listener.session, thread).pipe(
           Effect.provide(files),
           Effect.orElseSucceed(() => true),
           Effect.flatMap((sentSince) =>
-            sentSince ? Effect.succeed(Thread.Steered.make(false)) : pi.steer(listener.session, thread, text)
+            sentSince ? Effect.succeed(Thread.Steered.make(false)) : pi.steer(listener.session, thread, message)
           )
         ),
-    turn: (thread, text, onEvent) =>
-      Effect.flatMap(lockFor(thread), (lock) => lock.withPermits(1)(answer(thread, text, onEvent)))
+    turn: (thread, message, onEvent) =>
+      Effect.flatMap(lockFor(thread), (lock) => lock.withPermits(1)(answer(thread, message, onEvent)))
   }
 
   const compactIdle = (idle: Time.Minutes) =>

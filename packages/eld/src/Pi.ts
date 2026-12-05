@@ -6,6 +6,7 @@ import {
   DefaultResourceLoader,
   getAgentDir,
   ModelRuntime,
+  type PromptOptions,
   SessionManager
 } from "@earendil-works/pi-coding-agent"
 import { Context, Effect, FileSystem, Layer, Option, Path, Record, Schema } from "effect"
@@ -148,9 +149,16 @@ const observe = (session: AgentSession, onEvent: Option.Option<Thread.TurnObserv
       ).pipe(Effect.asVoid)
   })
 
-const prompt = (text: Job.Prompt | Thread.Text, session: AgentSession) =>
+const imageContents = (images: ReadonlyArray<Thread.Image>): NonNullable<PromptOptions["images"]> =>
+  images.map(({ data, mimeType }) => ({ type: "image", data, mimeType }))
+
+const prompt = (
+  text: Job.Prompt | Thread.Text,
+  images: ReadonlyArray<Thread.Image>,
+  session: AgentSession
+) =>
   Effect.tryPromise({
-    try: () => session.prompt(text),
+    try: () => session.prompt(text, images.length === 0 ? undefined : { images: imageContents(images) }),
     catch: failed("prompt")
   }).pipe(
     Effect.filterOrFail(
@@ -251,10 +259,14 @@ export class Pi extends Context.Service<Pi, {
     session: Settings.Session,
     chat: Environment.Chat,
     person: Settings.Person,
-    text: Thread.Text,
+    message: Thread.Message,
     onEvent: Option.Option<Thread.TurnObserver>
   ) => Effect.Effect<Thread.Reply, RunError | FileError.FileError>
-  readonly steer: (name: Job.SessionName, thread: Thread.Name, text: Thread.Text) => Effect.Effect<Thread.Steered>
+  readonly steer: (
+    name: Job.SessionName,
+    thread: Thread.Name,
+    message: Thread.Message
+  ) => Effect.Effect<Thread.Steered>
   readonly fresh: (name: Job.SessionName, thread: Thread.Name) => Effect.Effect<void, FileError.FileError>
   readonly status: (
     name: Job.SessionName,
@@ -349,7 +361,7 @@ export class Pi extends Context.Service<Pi, {
         Effect.acquireUseRelease(
           open(conversation, cwd, session, run, person),
           ({ agent, modelRuntime }) =>
-            configure(agent, modelRuntime, session).pipe(Effect.andThen(prompt(text, agent))),
+            configure(agent, modelRuntime, session).pipe(Effect.andThen(prompt(text, [], agent))),
           ({ agent }) => Effect.sync(() => agent.dispose())
         )
 
@@ -379,7 +391,7 @@ export class Pi extends Context.Service<Pi, {
           session: Settings.Session,
           chat: Environment.Chat,
           person: Settings.Person,
-          text: Thread.Text,
+          message: Thread.Message,
           onEvent: Option.Option<Thread.TurnObserver>
         ) {
           const directory = yield* ThreadFiles.directory(name, chat.thread)
@@ -392,7 +404,11 @@ export class Pi extends Context.Service<Pi, {
             ({ agent, modelRuntime }) =>
               configure(agent, modelRuntime, session).pipe(
                 Effect.andThen(Effect.sync(() => running.set(key, agent))),
-                Effect.andThen(Effect.scoped(observe(agent, onEvent).pipe(Effect.andThen(prompt(text, agent)))))
+                Effect.andThen(
+                  Effect.scoped(
+                    observe(agent, onEvent).pipe(Effect.andThen(prompt(message.text, message.images, agent)))
+                  )
+                )
               ),
             ({ agent }) =>
               Effect.sync(() => {
@@ -401,7 +417,11 @@ export class Pi extends Context.Service<Pi, {
               })
           )
         }, Effect.provide(files)),
-        steer: Effect.fn("Pi.steer")(function*(name: Job.SessionName, thread: Thread.Name, text: Thread.Text) {
+        steer: Effect.fn("Pi.steer")(function*(
+          name: Job.SessionName,
+          thread: Thread.Name,
+          message: Thread.Message
+        ) {
           const agent = Option.filter(
             Option.fromNullishOr(running.get(runningKey(name, thread))),
             (each) => each.isStreaming
@@ -409,7 +429,9 @@ export class Pi extends Context.Service<Pi, {
 
           if (Option.isNone(agent)) return Thread.Steered.make(false)
 
-          return yield* Effect.tryPromise(() => agent.value.steer(text)).pipe(
+          const images = message.images.length === 0 ? undefined : imageContents(message.images)
+
+          return yield* Effect.tryPromise(() => agent.value.steer(message.text, images)).pipe(
             Effect.map((disposition) => Thread.Steered.make(disposition === "queued")),
             Effect.orElseSucceed(() => Thread.Steered.make(false))
           )

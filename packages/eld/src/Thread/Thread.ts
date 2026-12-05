@@ -12,6 +12,30 @@ export const Text = Schema.NonEmptyString.pipe(Schema.brand("TurnText"))
 
 export type Text = typeof Text.Type
 
+export const ImageData = Schema.NonEmptyString.pipe(Schema.brand("ImageData"))
+
+export type ImageData = typeof ImageData.Type
+
+export const MimeType = Schema.String.check(Schema.isPattern(/^image\/[a-z0-9.+-]+$/i)).pipe(
+  Schema.brand("ImageMimeType")
+)
+
+export type MimeType = typeof MimeType.Type
+
+export const Image = Schema.Struct({
+  data: ImageData,
+  mimeType: MimeType
+}).annotate({ identifier: "ThreadImage" })
+
+export type Image = typeof Image.Type
+
+export const Message = Schema.Struct({
+  text: Text,
+  images: Schema.Array(Image)
+}).annotate({ identifier: "ThreadMessage" })
+
+export type Message = typeof Message.Type
+
 export const Reply = Schema.String.pipe(Schema.brand("Reply"))
 
 export type Reply = typeof Reply.Type

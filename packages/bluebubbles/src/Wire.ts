@@ -31,6 +31,36 @@ const ReactionType = Schema.Union([Schema.String, Schema.Finite]).pipe(Schema.br
 
 const SentAt = Schema.Int.pipe(Schema.brand("MessageSentAt"))
 
+export const AttachmentGuid = Schema.NonEmptyString.pipe(Schema.brand("AttachmentGuid"))
+
+export type AttachmentGuid = typeof AttachmentGuid.Type
+
+export const MimeType = Schema.String.pipe(Schema.brand("AttachmentMimeType"))
+
+export type MimeType = typeof MimeType.Type
+
+const Uti = Schema.String.pipe(Schema.brand("AttachmentUti"))
+
+const TransferName = Schema.String.pipe(Schema.brand("AttachmentTransferName"))
+
+const AttachmentBytes = Schema.Int.pipe(Schema.brand("AttachmentBytes"))
+
+const HiddenAttachment = Schema.Boolean.pipe(Schema.brand("HiddenAttachment"))
+
+const IsSticker = Schema.Boolean.pipe(Schema.brand("IsSticker"))
+
+export const Attachment = Schema.Struct({
+  guid: AttachmentGuid,
+  mimeType: Schema.optionalKey(Schema.NullOr(MimeType)),
+  uti: Schema.optionalKey(Schema.NullOr(Uti)),
+  transferName: Schema.optionalKey(Schema.NullOr(TransferName)),
+  totalBytes: Schema.optionalKey(Schema.NullOr(AttachmentBytes)),
+  hideAttachment: Schema.optionalKey(Schema.NullOr(HiddenAttachment)),
+  isSticker: Schema.optionalKey(Schema.NullOr(IsSticker))
+}).annotate({ identifier: "BlueBubblesAttachment" })
+
+export type Attachment = typeof Attachment.Type
+
 export const Message = Schema.Struct({
   guid: MessageGuid,
   dateCreated: Schema.optionalKey(Schema.NullOr(SentAt)),
@@ -38,6 +68,7 @@ export const Message = Schema.Struct({
   isFromMe: FromMe,
   handle: Schema.optionalKey(Schema.NullOr(Schema.Struct({ address: Address }))),
   chats: Schema.optionalKey(Schema.Array(Schema.Struct({ guid: ChatGuid }))),
+  attachments: Schema.optionalKey(Schema.NullOr(Schema.Array(Attachment))),
   associatedMessageType: Schema.optionalKey(Schema.NullOr(ReactionType)),
   associatedMessageGuid: Schema.optionalKey(Schema.NullOr(AssociatedGuid)),
   threadOriginatorGuid: Schema.optionalKey(Schema.NullOr(MessageGuid))
