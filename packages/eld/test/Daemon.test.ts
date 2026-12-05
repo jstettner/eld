@@ -285,10 +285,12 @@ describe("Daemon.tick", () => {
     Effect.gen(function*() {
       const home = yield* homeWith(hourly)
       const { started, pi } = yield* recordingPi(yield* Latch.make(true))
+      const before = yield* Daemon.runs
 
-      yield* tickWith(home, pi, yield* Daemon.runs)
+      yield* tickWith(home, pi, before)
       yield* TestClock.adjust("60 minutes")
-      yield* tickWith(home, pi, yield* Daemon.runs)
+      yield* tickWith(home, pi, before)
+      yield* FiberMap.awaitEmpty(before.running)
       yield* TestClock.adjust("1 minute")
 
       const restarted = yield* Daemon.runs

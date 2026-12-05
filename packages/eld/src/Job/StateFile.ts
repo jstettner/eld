@@ -1,4 +1,5 @@
 import { Effect, FileSystem, Schema } from "effect"
+import { randomUUID } from "node:crypto"
 import * as FileError from "../FileError.ts"
 import { Home } from "../Home.ts"
 import * as State from "./State.ts"
@@ -22,7 +23,7 @@ export const write = Effect.fn("StateFile.write")(function*(state: State.State) 
   const fs = yield* FileSystem.FileSystem
   const home = yield* Home
   const text = yield* Schema.encodeEffect(Json)(state).pipe(Effect.orDie)
-  const staged = `${home.state}.tmp`
+  const staged = `${home.state}.${randomUUID()}.tmp`
 
   yield* fs.writeFileString(staged, text).pipe(
     Effect.andThen(fs.rename(staged, home.state)),
