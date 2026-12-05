@@ -12,3 +12,7 @@ A timed event's scheduled end passed.
   on evidence.
 - A short "that's done" text is worth it only when the event resolved something you were actively tracking for them.
   Otherwise stay silent.
+- If the event was a focus or work block eld created itself: if the person declined or never accepted it, stay silent
+  (and remove a declined block if it's still around). If they accepted it, check for evidence the task finished and
+  close it quietly if so; otherwise leave open work for the next brief rather than nagging after every block, unless a
+  deadline is imminent.

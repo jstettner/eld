@@ -78,16 +78,23 @@ The sensor emits four signals (each has a guide in `packages/google/signals/`):
 | `google/upcoming` | A timed event starts in four hours                              |
 | `google/ended`    | A timed event's scheduled end passes                            |
 
-Example job at `~/.eld/jobs/google.md`:
+Example job at `~/.eld/jobs/proactive.md` (combine with any other signals you use, such as `ontology/remind`, plus
+`eld/held`):
 
 ```markdown
 ---
-on: [google/mail, google/calendar, google/upcoming, google/ended]
+on: [google/mail, google/calendar, google/upcoming, google/ended, eld/held]
 session: proactive
+fresh: true
 ---
 
-Handle the incoming Google signals following their guides and the eld proactive reference.
+Something arrived or came due. Read what woke you, follow it into your notes, open tasks, calendar and recent mail for
+context and cross-source connections, and decide following the eld skill's proactive reference whether to text the
+person now. Record a decision for each subject with `decide`.
 ```
+
+See the `eld` skill's `proactive` reference for pairing this with morning and evening briefs (including next-day prep)
+and optional standing rules such as proactive focus blocks.
 
 ## 5. Verify
 

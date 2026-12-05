@@ -9,4 +9,6 @@ An event was created, changed or cancelled on a calendar eld watches.
   about the event before shows here.
 - A change only says the calendar changed: not that a meeting happened, or that anyone agreed to it.
 - An event eld created or changed itself comes back as a signal too. Recognize it (organizer, a matching note or
-  task) and don't report your own change back.
+  task) and don't report your own change back or ask the person to RSVP to your own proposal. If the person declined a
+  tentative block eld created, follow their calendar rules (typically remove the declined block quietly and don't
+  re-propose the same slot).
