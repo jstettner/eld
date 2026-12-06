@@ -6,8 +6,10 @@ description: Use whenever a person, company, topic, meeting, event, task, or pri
 # Ontology
 
 The ontology is a vault of plain Markdown notes at `~/ontology` (unless your instructions name another path), one note
-per person, company, topic, meeting, event, or task, linked with `[[Note Title]]`. It is the only durable store for
-the user's world. You work it with `rg`, `read`, `edit`, and `write`. Email, calendars and transcripts stay the source
+per person, company, topic, meeting, event, or task, linked with `[[Note Title]]`. In a shared group workspace (where
+`cwd` is `~/.eld/workspaces/<thread>/`), the vault lives at `ontology/` inside that workspace. It is the only durable
+store for the user's world. You work it with `rg`, `read`, `edit`, and `write` — or with the built-in file tools
+(`grep`, `find`, `ls`, `read`, `edit`, `write`) when there is no shell. Email, calendars and transcripts stay the source
 for their own content; the vault holds short durable context, never raw text.
 
 Every session does three things: **check** the vault before answering about anyone or anything (including products,
