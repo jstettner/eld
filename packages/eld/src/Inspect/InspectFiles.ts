@@ -67,7 +67,8 @@ export const overview = Effect.fn("InspectFiles.overview")(function*(agentDir: D
     (listener) =>
       Effect.map(classifyPath(listener.module), (resource): Inspect.Listener => ({
         resource,
-        session: listener.session
+        session: listener.session,
+        groupSession: listener.groupSession
       }))
   )
 
@@ -126,7 +127,7 @@ export const session = Effect.fn("InspectFiles.session")(function*(name: Job.Ses
   const skills = yield* Effect.forEach(chosen.skills, classifyPath)
 
   const listeners = yield* Effect.forEach(
-    settings.listeners.filter((listener) => listener.session === name),
+    settings.listeners.filter((listener) => listener.session === name || listener.groupSession === name),
     (listener) => classifyPath(listener.module)
   )
 

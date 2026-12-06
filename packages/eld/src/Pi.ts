@@ -23,6 +23,7 @@ import * as Skill from "./Skill.ts"
 import * as Command from "./Thread/Command.ts"
 import * as Thread from "./Thread/Thread.ts"
 import * as ThreadFiles from "./Thread/ThreadFiles.ts"
+import { extension as workspaceGuard } from "./Workspace/extension.ts"
 
 const stages = {
   load: "load the session's extensions and skills",
@@ -175,26 +176,37 @@ const Conversation = Schema.TaggedUnion({
 
 const recordSent = (sessionManager: SessionManager, sent: ReadonlyArray<Thread.Note>): SessionManager => {
   for (const note of sent) {
-    sessionManager.appendMessage({
-      role: "assistant",
-      content: [{
-        type: "text",
-        text:
-          `[You sent this to the chat from another of your sessions, such as a scheduled job, not as a reply to a text. If they react to it, that's feedback on what deserves their attention: follow the eld skill's proactive reference.]\n\n${note.text}`
-      }],
-      api: "openai-completions",
-      provider: "eld",
-      model: "sent-from-elsewhere",
-      usage: {
-        input: 0,
-        output: 0,
-        cacheRead: 0,
-        cacheWrite: 0,
-        totalTokens: 0,
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
+    Thread.Note.match(note, {
+      Sent: ({ at, text }) => {
+        sessionManager.appendMessage({
+          role: "assistant",
+          content: [{
+            type: "text",
+            text:
+              `[You sent this to the chat from another of your sessions, such as a scheduled job, not as a reply to a text. If they react to it, that's feedback on what deserves their attention: follow the eld skill's proactive reference.]\n\n${text}`
+          }],
+          api: "openai-completions",
+          provider: "eld",
+          model: "sent-from-elsewhere",
+          usage: {
+            input: 0,
+            output: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+            totalTokens: 0,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
+          },
+          stopReason: "stop",
+          timestamp: at
+        })
       },
-      stopReason: "stop",
-      timestamp: note.at
+      Heard: ({ at, text }) => {
+        sessionManager.appendMessage({
+          role: "user",
+          content: [{ type: "text", text }],
+          timestamp: at
+        })
+      }
     })
   }
 
@@ -284,10 +296,29 @@ export class Pi extends Context.Service<Pi, {
   static readonly layer = Layer.effect(
     Pi,
     Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
       const home = yield* Home
       const path = yield* Path.Path
       const files = yield* Effect.context<FileSystem.FileSystem | Path.Path | Home>()
       const running = new Map<string, AgentSession>()
+
+      const chatCwd = Effect.fn("Pi.chatCwd")(function*(chat: Environment.Chat) {
+        if (chat.group === undefined) return home.cwd
+
+        yield* fs.makeDirectory(chat.group.workspace, { recursive: true }).pipe(
+          Effect.mapError(FileError.unwritable(chat.group.workspace))
+        )
+
+        return chat.group.workspace
+      })
+
+      const extensionFactoriesFor = (run: Environment.Run, person: Settings.Person, index: Skill.Index) => {
+        const base = environment(run, home.root, person, index, Environment.Fresh.make(false))
+
+        return Environment.Run.guards.Chat(run) && run.group !== undefined
+          ? [base, workspaceGuard(run.group.workspace)]
+          : [base, decisions(run, home)]
+      }
 
       const open = (
         conversation: Conversation,
@@ -301,17 +332,17 @@ export class Pi extends Context.Service<Pi, {
             try: async () => {
               const loaded = Settings.under(session, home.root)
 
+              const isGroup = Environment.Run.guards.Chat(run) && run.group !== undefined
+
               const resourceLoader = new DefaultResourceLoader({
                 cwd,
                 agentDir: getAgentDir(),
                 noExtensions: true,
                 noSkills: true,
+                noContextFiles: isGroup,
                 additionalExtensionPaths: [...loaded.extensions],
-                additionalSkillPaths: [Skill.directory, ...loaded.skills],
-                extensionFactories: [
-                  environment(run, home.root, person, index, Environment.Fresh.make(false)),
-                  decisions(run, home)
-                ]
+                additionalSkillPaths: isGroup ? [...loaded.skills] : [Skill.directory, ...loaded.skills],
+                extensionFactories: extensionFactoriesFor(run, person, index)
               })
 
               await resourceLoader.reload()
@@ -396,11 +427,12 @@ export class Pi extends Context.Service<Pi, {
         ) {
           const directory = yield* ThreadFiles.directory(name, chat.thread)
           const sent = yield* ThreadFiles.take(name, chat.thread)
+          const cwd = yield* chatCwd(chat)
           const conversation = Conversation.cases.Continued.make({ directory, sent })
           const key = runningKey(name, chat.thread)
 
           return yield* Effect.acquireUseRelease(
-            open(conversation, home.cwd, session, chat, person),
+            open(conversation, cwd, session, chat, person),
             ({ agent, modelRuntime }) =>
               configure(agent, modelRuntime, session).pipe(
                 Effect.andThen(Effect.sync(() => running.set(key, agent))),
@@ -446,10 +478,11 @@ export class Pi extends Context.Service<Pi, {
           person: Settings.Person
         ) {
           const directory = yield* ThreadFiles.directory(name, chat.thread)
+          const cwd = yield* chatCwd(chat)
           const conversation = Conversation.cases.Continued.make({ directory, sent: [] })
 
           return yield* Effect.acquireUseRelease(
-            open(conversation, home.cwd, session, chat, person),
+            open(conversation, cwd, session, chat, person),
             ({ agent, modelRuntime }) =>
               configure(agent, modelRuntime, session).pipe(Effect.map(() => statusOf(agent))),
             ({ agent }) => Effect.sync(() => agent.dispose())
@@ -462,10 +495,11 @@ export class Pi extends Context.Service<Pi, {
           person: Settings.Person
         ) {
           const directory = yield* ThreadFiles.directory(name, chat.thread)
+          const cwd = yield* chatCwd(chat)
           const conversation = Conversation.cases.Continued.make({ directory, sent: [] })
 
           return yield* Effect.acquireUseRelease(
-            open(conversation, home.cwd, session, chat, person),
+            open(conversation, cwd, session, chat, person),
             ({ agent, modelRuntime }) =>
               configure(agent, modelRuntime, session).pipe(
                 Effect.andThen(

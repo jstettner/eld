@@ -5,6 +5,7 @@ import { Job, Settings } from "eld"
 import * as Check from "eld/Check"
 import { Home } from "eld/Home"
 import * as JobFiles from "eld/Job/JobFiles"
+import { File } from "eld/Paths"
 import { account } from "./Backup/account.ts"
 
 const job = (name: string, session?: string): Job.Job =>
@@ -21,6 +22,43 @@ describe("Check.sessions", () => {
 
     expect(problems.map((problem) => problem.file)).toEqual(["lost.md"])
     expect(problems[0]?.message).toContain("ghost")
+  })
+})
+
+const listener = (session: string, groupSession?: string): Settings.Listener => ({
+  module: Settings.ResourcePath.make("extensions/channel.ts"),
+  session: Job.SessionName.make(session),
+  groupSession: groupSession === undefined ? undefined : Job.SessionName.make(groupSession),
+  config: Settings.ExtensionConfig.make({})
+})
+
+const settingsWith = (
+  sessions: ReadonlyArray<string>,
+  listeners: ReadonlyArray<Settings.Listener>
+): Settings.Settings => ({
+  ...Settings.empty,
+  sessions: Object.fromEntries(sessions.map((name) => [Job.SessionName.make(name), { extensions: [], skills: [] }])),
+  listeners
+})
+
+describe("Check.listenerSessions", () => {
+  const file = File.make("/Users/eld/.eld/eld.json")
+
+  it("accepts listeners whose session and optional groupSession are defined", () => {
+    const ok = settingsWith(["direct", "groups"], [listener("direct", "groups"), listener("direct")])
+
+    expect(Check.listenerSessions(file, ok)).toEqual([])
+  })
+
+  it("reports missing listener session and missing groupSession", () => {
+    const broken = settingsWith(["direct"], [listener("missing-direct", "missing-group"), listener("direct", "ghost")])
+    const problems = Check.listenerSessions(file, broken)
+
+    expect(problems).toHaveLength(3)
+    expect(problems.map((problem) => problem.file)).toEqual([file, file, file])
+    expect(problems[0]?.message).toContain("missing-direct")
+    expect(problems[1]?.message).toContain("missing-group")
+    expect(problems[2]?.message).toContain("ghost")
   })
 })
 

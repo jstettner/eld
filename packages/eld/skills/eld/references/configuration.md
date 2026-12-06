@@ -18,10 +18,23 @@ being ignored.
       "model": "openai-codex/gpt-6.2-astra",
       "thinking": "high",
       "tools": ["read", "grep", "find", "ls", "send_message"]
+    },
+    "imessage": {
+      "compactAfterIdle": 120,
+      "extensions": ["/opt/eld/packages/memory/src/extension.ts"],
+      "skills": ["/opt/eld/packages/ontology/skills/ontology"]
     }
   },
   "listeners": [
-    { "module": "/opt/eld/packages/bluebubbles/src/eld.ts", "session": "imessage", "config": {} }
+    {
+      "module": "/opt/eld/packages/bluebubbles/src/eld.ts",
+      "session": "imessage",
+      "config": {
+        "password": { "secret": "bluebubbles-password" },
+        "allow": ["+15551234567"],
+        "owner": "+15551234567"
+      }
+    }
   ],
   "sensors": [
     { "module": "/opt/eld/packages/google/src/eld.ts", "config": { "calendars": ["primary"] } }
@@ -31,14 +44,14 @@ being ignored.
 
 ## Top level
 
-| Key         |                                                                                                                                            |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `person`    | Who eld works for: `{ "name": "..." }`. Every run is told the name; without it, the terminal and chats ask for it.                         |
-| `zone`      | The person's IANA time zone. You're told the time in it, and cron jobs without their own `zone` run in it. Defaults to the machine's zone. |
-| `sessions`  | Named sessions, below.                                                                                                                     |
-| `listeners` | Channels eld answers on. See [listeners](listeners.md).                                                                                    |
-| `sensors`   | eld extensions that watch something outside eld and emit signals, such as Google's. Each has a `module` and its `config`, from its README. |
-| `backup`    | Where and how often eld backs itself up. See [backup](backup.md).                                                                          |
+| Key         |                                                                                                                                                                                                                                                                                                        |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `person`    | Who eld works for: `{ "name": "..." }`. Every run is told the name; without it, the terminal and chats ask for it.                                                                                                                                                                                     |
+| `zone`      | The person's IANA time zone. You're told the time in it, and cron jobs without their own `zone` run in it. Defaults to the machine's zone.                                                                                                                                                             |
+| `sessions`  | Named sessions, below.                                                                                                                                                                                                                                                                                 |
+| `listeners` | Channels eld answers on. Each entry names `module`, `session`, an optional `groupSession` for shared group chats, and `config`. Group threads get isolated per-group workspaces under `~/.eld/workspaces/<thread>/`, which are backed up automatically with eld's home. See [listeners](listeners.md). |
+| `sensors`   | eld extensions that watch something outside eld and emit signals, such as Google's. Each has a `module` and its `config`, from its README.                                                                                                                                                             |
+| `backup`    | Where and how often eld backs itself up. See [backup](backup.md).                                                                                                                                                                                                                                      |
 
 ## A session
 

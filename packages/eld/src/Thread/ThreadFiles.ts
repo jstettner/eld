@@ -23,21 +23,46 @@ const notesFile = Effect.fn("ThreadFiles.notesFile")(function*(session: Job.Sess
   return path.join(yield* directory(session, thread), NOTES)
 })
 
-export const note = Effect.fn("ThreadFiles.note")(function*(
+const append = Effect.fn("ThreadFiles.append")(function*(
   session: Job.SessionName,
   thread: Thread.Name,
-  text: Thread.Text
+  entry: Thread.Note
 ) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const file = yield* notesFile(session, thread)
-  const at = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
-  const line = yield* Schema.encodeEffect(NoteLine)({ at, text }).pipe(Effect.orDie)
+  const line = yield* Schema.encodeEffect(NoteLine)(entry).pipe(Effect.orDie)
 
   yield* fs.makeDirectory(path.dirname(file), { recursive: true }).pipe(
     Effect.andThen(fs.writeFileString(file, `${line}\n`, { flag: "a" })),
     Effect.mapError(FileError.unwritable(file))
   )
+})
+
+const decodeLines = (text: string) =>
+  Effect.forEach(
+    text.split("\n").filter((line) => line.trim() !== ""),
+    (line) => Schema.decodeEffect(NoteLine)(line).pipe(Effect.orDie)
+  )
+
+export const note = Effect.fn("ThreadFiles.note")(function*(
+  session: Job.SessionName,
+  thread: Thread.Name,
+  text: Thread.Text
+) {
+  const at = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
+
+  yield* append(session, thread, Thread.Note.cases.Sent.make({ at, text }))
+})
+
+export const hear = Effect.fn("ThreadFiles.hear")(function*(
+  session: Job.SessionName,
+  thread: Thread.Name,
+  text: Thread.Text
+) {
+  const at = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
+
+  yield* append(session, thread, Thread.Note.cases.Heard.make({ at, text }))
 })
 
 export const waiting = Effect.fn("ThreadFiles.waiting")(function*(session: Job.SessionName, thread: Thread.Name) {
@@ -46,7 +71,10 @@ export const waiting = Effect.fn("ThreadFiles.waiting")(function*(session: Job.S
 
   if (!(yield* fs.exists(file).pipe(Effect.mapError(FileError.unreadable(file))))) return false
 
-  return (yield* fs.readFileString(file).pipe(Effect.mapError(FileError.unreadable(file)))).trim() !== ""
+  const text = yield* fs.readFileString(file).pipe(Effect.mapError(FileError.unreadable(file)))
+  const notes = yield* decodeLines(text)
+
+  return notes.some(Thread.Note.guards.Sent)
 })
 
 export const take = Effect.fn("ThreadFiles.take")(function*(session: Job.SessionName, thread: Thread.Name) {
@@ -59,10 +87,7 @@ export const take = Effect.fn("ThreadFiles.take")(function*(session: Job.Session
 
   yield* fs.remove(file).pipe(Effect.mapError(FileError.unwritable(file)))
 
-  return yield* Effect.forEach(
-    text.split("\n").filter((line) => line !== ""),
-    (line) => Schema.decodeEffect(NoteLine)(line).pipe(Effect.orDie)
-  )
+  return yield* decodeLines(text)
 })
 
 export const retire = Effect.fn("ThreadFiles.retire")(function*(session: Job.SessionName, thread: Thread.Name) {

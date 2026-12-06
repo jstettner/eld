@@ -97,4 +97,19 @@ describe("Settings", () => {
       id: "gpt-6.2-astra"
     })
   })
+
+  it("decodes a listener's optional groupSession", () => {
+    const decode = Schema.decodeUnknownSync(Settings.Settings)
+
+    const withGroup = decode({
+      listeners: [{ module: "ext/bb.ts", session: "imessage", groupSession: "imessage-group", config: {} }]
+    })
+
+    const withoutGroup = decode({
+      listeners: [{ module: "ext/bb.ts", session: "imessage", config: {} }]
+    })
+
+    expect(withGroup.listeners[0]?.groupSession).toBe("imessage-group")
+    expect(withoutGroup.listeners[0]?.groupSession).toBeUndefined()
+  })
 })

@@ -151,6 +151,49 @@ describe("Inspect", () => {
     expect(localPart).toContain("/Users/rosa/.eld/calibration/tasks/due.md (not written yet)")
   })
 
+  it("formats overview listeners with groupSession when configured", () => {
+    const overview: Inspect.Overview = {
+      home,
+      agentDir: Directory.make("/Users/rosa/.pi/agent"),
+      config: { file: File.make("/Users/rosa/.eld/eld.json"), present: Inspect.Present.make(true) },
+      person: {},
+      soul: { file: File.make("/Users/rosa/.pi/agent/APPEND_SYSTEM.md"), present: Inspect.Present.make(false) },
+      models: { file: File.make("/Users/rosa/.pi/agent/models.json"), present: Inspect.Present.make(false) },
+      skill: Directory.make("/opt/eld/packages/eld/skills/eld"),
+      listeners: [
+        {
+          resource: Inspect.classify(
+            home,
+            Inspect.Location.make("/opt/eld/packages/tasks/src/listener.ts"),
+            Option.some(pkg)
+          ),
+          session: Job.SessionName.make("imessage"),
+          groupSession: Job.SessionName.make("imessage-group")
+        },
+        {
+          resource: Inspect.classify(
+            home,
+            Inspect.Location.make("/Users/rosa/.eld/extensions/local.ts"),
+            Option.none()
+          ),
+          session: Job.SessionName.make("direct")
+        }
+      ],
+      sensors: [],
+      packages: [pkg],
+      guides: [],
+      sessions: [],
+      jobs: [],
+      calibration: []
+    }
+
+    const rendered = Inspect.formatOverview(overview)
+
+    expect(rendered).toContain("-> session: imessage, groups: imessage-group")
+    expect(rendered).toContain("-> session: direct")
+    expect(rendered).not.toContain("-> session: direct, groups:")
+  })
+
   it("formats UnknownSession with configured session names", () => {
     const error = new Inspect.UnknownSession({
       session: Job.SessionName.make("ghost"),
@@ -264,5 +307,44 @@ describe("InspectFiles", () => {
       )
 
       expect(missing._tag).toBe("UnknownSession")
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("includes a listener in both its session and its groupSession views", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const home = yield* account()
+      const agentDir = Directory.make(yield* fs.makeTempDirectoryScoped())
+      const listenerPath = fixture("RecordingExtension.ts")
+
+      yield* fs.makeDirectory(home.root, { recursive: true })
+      yield* fs.writeFileString(
+        home.settings,
+        JSON.stringify({
+          sessions: { imessage: {}, "imessage-group": {}, other: {} },
+          listeners: [{ module: listenerPath, session: "imessage", groupSession: "imessage-group", config: {} }]
+        })
+      )
+
+      const overview = yield* InspectFiles.overview(agentDir).pipe(Effect.provideService(Home, home))
+
+      expect(overview.listeners[0]?.session).toBe("imessage")
+      expect(overview.listeners[0]?.groupSession).toBe("imessage-group")
+      expect(Inspect.formatOverview(overview)).toContain("-> session: imessage, groups: imessage-group")
+
+      const direct = yield* InspectFiles.session(Job.SessionName.make("imessage"), agentDir).pipe(
+        Effect.provideService(Home, home)
+      )
+
+      const group = yield* InspectFiles.session(Job.SessionName.make("imessage-group"), agentDir).pipe(
+        Effect.provideService(Home, home)
+      )
+
+      const other = yield* InspectFiles.session(Job.SessionName.make("other"), agentDir).pipe(
+        Effect.provideService(Home, home)
+      )
+
+      expect(direct.listeners.map((each) => each.path)).toEqual([listenerPath])
+      expect(group.listeners.map((each) => each.path)).toEqual([listenerPath])
+      expect(other.listeners).toEqual([])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })

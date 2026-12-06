@@ -102,39 +102,59 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
     Effect.mapError(() => new NoSession({ session: listener.session }))
   )
 
-  const files = yield* Effect.context<FileSystem.FileSystem | Path.Path | Home>()
-  const locks = new Map<Thread.Name, Semaphore.Semaphore>()
+  const group = yield* Option.match(Option.fromNullishOr(listener.groupSession), {
+    onNone: () => Effect.succeed(Option.none<{ readonly name: Job.SessionName; readonly session: Settings.Session }>()),
+    onSome: (name) =>
+      Effect.fromOption(Settings.named(settings, name)).pipe(
+        Effect.map((found) => Option.some({ name, session: found })),
+        Effect.mapError(() => new NoSession({ session: name }))
+      )
+  })
 
-  const lockFor = Effect.fn("Listeners.lockFor")(function*(thread: Thread.Name) {
-    const existing = locks.get(thread)
+  const files = yield* Effect.context<FileSystem.FileSystem | Path.Path | Home>()
+  const locks = new Map<string, Semaphore.Semaphore>()
+
+  const lockFor = (sessionName: Job.SessionName, thread: Thread.Name): Semaphore.Semaphore => {
+    const key = `${sessionName}/${thread}`
+    const existing = locks.get(key)
 
     if (existing !== undefined) return existing
 
-    const made = yield* Semaphore.make(1)
+    const made = Semaphore.makeUnsafe(1)
 
-    locks.set(thread, made)
+    locks.set(key, made)
 
     return made
-  })
+  }
 
   const person = Settings.personOf(settings)
 
-  const chatWith = (thread: Thread.Name) =>
+  const workspaceFor = (thread: Thread.Name) => Directory.make(path.join(home.root, "workspaces", thread))
+
+  const chatWith = (thread: Thread.Name, groupInfo: Option.Option<Environment.Group>) =>
     Environment.Run.cases.Chat.make({
       listener: extension.name,
       thread,
-      channel: Option.getOrUndefined(extension.channel)
+      channel: Option.getOrUndefined(extension.channel),
+      group: Option.getOrUndefined(groupInfo)
     })
 
-  const answer = (thread: Thread.Name, message: Thread.Message, onEvent: Option.Option<Thread.TurnObserver>) =>
-    Option.match(commandOf(message), {
-      onNone: () => pi.turn(listener.session, session, chatWith(thread), person, message, onEvent),
+  const answer = (
+    sessionName: Job.SessionName,
+    target: Settings.Session,
+    chat: Environment.Chat,
+    message: Thread.Message,
+    commands: Thread.Commands,
+    onEvent: Option.Option<Thread.TurnObserver>
+  ) =>
+    Option.match(commands === "allowed" ? commandOf(message) : Option.none(), {
+      onNone: () => pi.turn(sessionName, target, chat, person, message, onEvent),
       onSome: Command.Command.match({
-        New: () => pi.fresh(listener.session, thread).pipe(Effect.as(Command.started)),
-        Status: () => pi.status(listener.session, session, chatWith(thread), person).pipe(Effect.map(Command.describe)),
+        New: () => pi.fresh(sessionName, chat.thread).pipe(Effect.as(Command.started)),
+        Status: () => pi.status(sessionName, target, chat, person).pipe(Effect.map(Command.describe)),
         Compact: () =>
-          pi.compact(listener.session, session, chatWith(thread), person).pipe(
-            Effect.tap(() => ThreadFiles.markCompacted(listener.session, thread).pipe(Effect.provide(files))),
+          pi.compact(sessionName, target, chat, person).pipe(
+            Effect.tap(() => ThreadFiles.markCompacted(sessionName, chat.thread).pipe(Effect.provide(files))),
             Effect.map(Command.compacted)
           )
       })
@@ -159,25 +179,63 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
           )
         ),
     turn: (thread, message, onEvent) =>
-      Effect.flatMap(lockFor(thread), (lock) => lock.withPermits(1)(answer(thread, message, onEvent)))
+      lockFor(listener.session, thread).withPermits(1)(
+        answer(listener.session, session, chatWith(thread, Option.none()), message, "allowed", onEvent)
+      ),
+    groupTurn: (request, onEvent) =>
+      Option.match(group, {
+        onNone: () => Effect.fail(new Extension.NoGroupSession({ extension: extension.name })),
+        onSome: ({ name, session: target }) =>
+          lockFor(name, request.thread).withPermits(1)(
+            answer(
+              name,
+              target,
+              chatWith(
+                request.thread,
+                Option.some({ members: request.members, workspace: workspaceFor(request.thread) })
+              ),
+              request.message,
+              request.commands,
+              onEvent
+            )
+          )
+      }),
+    groupSteer: (thread, message) =>
+      Option.match(group, {
+        onNone: () => Effect.succeed(Thread.Steered.make(false)),
+        onSome: ({ name }) =>
+          Option.isSome(commandOf(message))
+            ? Effect.succeed(Thread.Steered.make(false))
+            : pi.steer(name, thread, message)
+      }),
+    hear: (thread, text) =>
+      Option.match(group, {
+        onNone: () => Effect.void,
+        onSome: ({ name }) => ThreadFiles.hear(name, thread, text).pipe(Effect.provide(files))
+      })
   }
 
-  const compactIdle = (idle: Time.Minutes) =>
+  const compactIdle = (
+    sessionName: Job.SessionName,
+    target: Settings.Session,
+    chatFor: (thread: Thread.Name) => Environment.Chat,
+    idle: Time.Minutes
+  ) =>
     Effect.gen(function*() {
       const now = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
 
-      yield* Effect.forEach(yield* ThreadFiles.threads(listener.session), (thread) =>
+      yield* Effect.forEach(yield* ThreadFiles.threads(sessionName), (thread) =>
         Effect.gen(function*() {
-          const last = yield* ThreadFiles.activity(listener.session, thread)
-          const compacted = yield* ThreadFiles.compactedAt(listener.session, thread)
+          const last = yield* ThreadFiles.activity(sessionName, thread)
+          const compacted = yield* ThreadFiles.compactedAt(sessionName, thread)
 
           if (Option.isNone(last) || !Idle.due(last.value, compacted, idle, now)) return
 
-          const lock = yield* lockFor(thread)
+          const lock = lockFor(sessionName, thread)
 
           const outcome = yield* lock.withPermits(1)(
-            pi.compact(listener.session, session, chatWith(thread), person).pipe(
-              Effect.tap(() => ThreadFiles.markCompacted(listener.session, thread))
+            pi.compact(sessionName, target, chatFor(thread), person).pipe(
+              Effect.tap(() => ThreadFiles.markCompacted(sessionName, thread))
             )
           )
 
@@ -192,7 +250,22 @@ const run = Effect.fn("Listeners.run")(function*(listener: Settings.Listener, se
     )
 
   if (session.compactAfterIdle !== undefined) {
-    yield* compactIdle(session.compactAfterIdle).pipe(
+    yield* compactIdle(listener.session, session, (thread) => chatWith(thread, Option.none()), session.compactAfterIdle)
+      .pipe(
+        Effect.repeat(Schedule.spaced("10 minutes")),
+        Effect.forkScoped
+      )
+  }
+
+  if (
+    Option.isSome(group) && group.value.session.compactAfterIdle !== undefined && group.value.name !== listener.session
+  ) {
+    yield* compactIdle(
+      group.value.name,
+      group.value.session,
+      (thread) => chatWith(thread, Option.some({ members: [], workspace: workspaceFor(thread) })),
+      group.value.session.compactAfterIdle
+    ).pipe(
       Effect.repeat(Schedule.spaced("10 minutes")),
       Effect.forkScoped
     )

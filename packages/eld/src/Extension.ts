@@ -58,6 +58,14 @@ export interface Sensing {
   readonly cancel: (kind: Kind.Kind, key: Signal.Key) => Effect.Effect<void, FileError.FileError | ForeignKind>
 }
 
+export class NoGroupSession extends Schema.TaggedError<NoGroupSession>()("NoGroupSession", {
+  extension: Name
+}) {
+  override get message(): string {
+    return `${this.extension} received a group message, but its listener in eld.json has no groupSession`
+  }
+}
+
 export interface Eld extends Notes, Sensing {
   readonly turn: (
     thread: Thread.Name,
@@ -65,6 +73,12 @@ export interface Eld extends Notes, Sensing {
     onEvent: Option.Option<Thread.TurnObserver>
   ) => Effect.Effect<Thread.Reply, Pi.RunError | FileError.FileError>
   readonly steer: (thread: Thread.Name, message: Thread.Message) => Effect.Effect<Thread.Steered>
+  readonly groupTurn: (
+    request: Thread.GroupTurn,
+    onEvent: Option.Option<Thread.TurnObserver>
+  ) => Effect.Effect<Thread.Reply, Pi.RunError | FileError.FileError | NoGroupSession>
+  readonly groupSteer: (thread: Thread.Name, message: Thread.Message) => Effect.Effect<Thread.Steered>
+  readonly hear: (thread: Thread.Name, text: Thread.Text) => Effect.Effect<void, FileError.FileError>
 }
 
 const Issue = Schema.String.pipe(Schema.brand("ConfigIssue"))

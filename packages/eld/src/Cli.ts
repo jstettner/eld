@@ -155,6 +155,7 @@ const problems = Effect.gen(function*() {
 
   return [
     ...Check.missing(home.settings, absent),
+    ...Check.listenerSessions(home.settings, settings.success),
     ...unreadable,
     ...Check.sessions(settings.success, loaded),
     ...sessions.flat()

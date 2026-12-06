@@ -11,6 +11,7 @@ import * as Command from "eld/Thread/Command"
 import * as ThreadFiles from "eld/Thread/ThreadFiles"
 import { fileURLToPath } from "node:url"
 import { replies } from "./fixtures/CommandExtension.ts"
+import { outcomes as groupOutcomes, Step as GroupStep } from "./fixtures/GroupExtension.ts"
 import { attempts, observed, seen } from "./fixtures/RecordingExtension.ts"
 import { steered as steeredTexts } from "./fixtures/SteerExtension.ts"
 
@@ -48,19 +49,26 @@ const countingPi = Effect.gen(function*() {
   const peaks = yield* Ref.make(new Map<string, number>())
   const sessions = yield* Ref.make<ReadonlyArray<string>>([])
   const chats = yield* Ref.make<ReadonlyArray<string>>([])
+  const groups = yield* Ref.make<ReadonlyArray<string>>([])
   const turned = yield* Ref.make<ReadonlyArray<Thread.Message>>([])
   const fresh = yield* Ref.make<ReadonlyArray<string>>([])
   const compacted = yield* Ref.make<ReadonlyArray<string>>([])
   const steered = yield* Ref.make<ReadonlyArray<Thread.Message>>([])
+  const steeredSessions = yield* Ref.make<ReadonlyArray<string>>([])
 
   const pi = Pi.of({
-    steer: Effect.fn("Pi.steer")(function*(_name, _thread, message) {
+    steer: Effect.fn("Pi.steer")(function*(name, thread, message) {
       yield* Ref.update(steered, (all) => [...all, message])
+      yield* Ref.update(steeredSessions, (all) => [...all, `${name}/${thread}`])
 
       return Thread.Steered.make(message.text.startsWith("also"))
     }),
-    compact: Effect.fn("Pi.compact")(function*(_name, _session, { thread }) {
+    compact: Effect.fn("Pi.compact")(function*(name, _session, { thread, group }) {
       yield* Ref.update(compacted, (all) => [...all, thread])
+
+      if (group !== undefined) {
+        yield* Ref.update(groups, (all) => [...all, `compact:${name}:${group.workspace}`])
+      }
 
       return Command.Compaction.cases.Compacted.make({
         before: Command.Tokens.make(54_000),
@@ -84,10 +92,14 @@ const countingPi = Effect.gen(function*() {
         messages: Command.Messages.make(34)
       })
     ),
-    turn: Effect.fn("Pi.turn")(function*(name, session, { listener, thread, channel }, _zone, message, onEvent) {
+    turn: Effect.fn("Pi.turn")(function*(name, session, { listener, thread, channel, group }, _zone, message, onEvent) {
       yield* Ref.update(turned, (all) => [...all, message])
       yield* Ref.update(sessions, (all) => [...all, `${name}:${session.model}`])
       yield* Ref.update(chats, (all) => [...all, `${listener}|${thread}|${channel}`])
+
+      if (group !== undefined) {
+        yield* Ref.update(groups, (all) => [...all, `${name}|${group.members.join(",")}|${group.workspace}`])
+      }
 
       const now = (yield* Ref.get(running)).get(thread) ?? 0
 
@@ -112,7 +124,7 @@ const countingPi = Effect.gen(function*() {
     })
   })
 
-  return { pi, peaks, sessions, chats, turned, fresh, compacted, steered }
+  return { pi, peaks, sessions, chats, groups, turned, fresh, compacted, steered, steeredSessions }
 })
 
 const decodeSettings = Schema.decodeUnknownSync(Settings.Settings)
@@ -376,5 +388,170 @@ describe("Listeners", () => {
       )
 
       expect(error.message).toContain("doesn't export an eld extension")
+    }).pipe(Effect.scoped, Effect.provide(services)))
+
+  it.live("fails groupTurn with NoGroupSession and makes hear/groupSteer no-ops when groupSession is absent", () =>
+    Effect.gen(function*() {
+      groupOutcomes.length = 0
+
+      const settings = {
+        sessions: { imessage: {} },
+        listeners: [{
+          module: fileURLToPath(new URL("./fixtures/GroupExtension.ts", import.meta.url)),
+          session: "imessage",
+          config: {
+            steps: [
+              GroupStep.cases.Turn.make({
+                thread: Thread.Name.make("chat-1"),
+                members: [Settings.PersonName.make("Rosa"), Settings.PersonName.make("Ben")],
+                text: Thread.Text.make("hello"),
+                commands: "denied"
+              }),
+              GroupStep.cases.Steer.make({
+                thread: Thread.Name.make("chat-1"),
+                text: Thread.Text.make("also this")
+              }),
+              GroupStep.cases.Hear.make({
+                thread: Thread.Name.make("chat-1"),
+                text: Thread.Text.make("[Ben] hi")
+              })
+            ]
+          }
+        }]
+      }
+
+      const home = yield* homeIn(settings)
+      const { pi, steered, turned } = yield* countingPi
+
+      yield* Listeners.start(decodeSettings(settings)).pipe(
+        Effect.provideService(Home, home),
+        Effect.provideService(Pi, pi)
+      )
+      yield* waitFor(() => groupOutcomes.includes("done"))
+
+      expect(groupOutcomes[0]).toContain("error:NoGroupSession:")
+      expect(groupOutcomes[0]).toContain("groupSession")
+      expect(groupOutcomes[1]).toBe("steer:also this:false")
+      expect(groupOutcomes[2]).toBe("hear:[Ben] hi")
+      expect(yield* Ref.get(turned)).toEqual([])
+      expect(yield* Ref.get(steered)).toEqual([])
+    }).pipe(Effect.scoped, Effect.provide(services)))
+
+  it.live("routes groupTurn, groupSteer and hear to groupSession and restricts slash commands by commands flag", () =>
+    Effect.gen(function*() {
+      groupOutcomes.length = 0
+
+      const settings = {
+        sessions: { imessage: {}, "imessage-group": { model: "openai/gpt-6" } },
+        listeners: [{
+          module: fileURLToPath(new URL("./fixtures/GroupExtension.ts", import.meta.url)),
+          session: "imessage",
+          groupSession: "imessage-group",
+          config: {
+            steps: [
+              GroupStep.cases.Turn.make({
+                thread: Thread.Name.make("chat-1"),
+                members: [Settings.PersonName.make("Rosa"), Settings.PersonName.make("Ben")],
+                text: Thread.Text.make("/new"),
+                commands: "denied"
+              }),
+              GroupStep.cases.Turn.make({
+                thread: Thread.Name.make("chat-1"),
+                members: [Settings.PersonName.make("Rosa"), Settings.PersonName.make("Ben")],
+                text: Thread.Text.make("/new"),
+                commands: "allowed"
+              }),
+              GroupStep.cases.Turn.make({
+                thread: Thread.Name.make("chat-1"),
+                members: [Settings.PersonName.make("Rosa"), Settings.PersonName.make("Ben")],
+                text: Thread.Text.make("/status"),
+                commands: "allowed"
+              }),
+              GroupStep.cases.Steer.make({
+                thread: Thread.Name.make("chat-1"),
+                text: Thread.Text.make("also bring snacks")
+              }),
+              GroupStep.cases.Steer.make({
+                thread: Thread.Name.make("chat-1"),
+                text: Thread.Text.make("/compact")
+              }),
+              GroupStep.cases.Hear.make({
+                thread: Thread.Name.make("chat-1"),
+                text: Thread.Text.make("[Ben] sounds good")
+              })
+            ]
+          }
+        }]
+      }
+
+      const home = yield* homeIn(settings)
+      const path = yield* Path.Path
+      const { pi, groups, turned, fresh, steered, steeredSessions } = yield* countingPi
+
+      yield* Listeners.start(decodeSettings(settings)).pipe(
+        Effect.provideService(Home, home),
+        Effect.provideService(Pi, pi)
+      )
+      yield* waitFor(() => groupOutcomes.includes("done"))
+
+      expect(groupOutcomes[0]).toBe("turn:ok")
+      expect(groupOutcomes[1]).toBe("turn:Started a new conversation.")
+      expect(groupOutcomes[2]).toContain("21,000 of 262,144 tokens")
+      expect(groupOutcomes[3]).toBe("steer:also bring snacks:true")
+      expect(groupOutcomes[4]).toBe("steer:/compact:false")
+      expect(groupOutcomes[5]).toBe("hear:[Ben] sounds good")
+      expect((yield* Ref.get(turned)).map((each) => each.text)).toEqual(["/new"])
+      expect(yield* Ref.get(fresh)).toEqual(["chat-1"])
+      expect(yield* Ref.get(groups)).toEqual([
+        `imessage-group|Rosa,Ben|${path.join(home.root, "workspaces", "chat-1")}`
+      ])
+      expect((yield* Ref.get(steered)).map((each) => each.text)).toEqual(["also bring snacks"])
+      expect(yield* Ref.get(steeredSessions)).toEqual(["imessage-group/chat-1"])
+
+      const notes = yield* ThreadFiles.take(Job.SessionName.make("imessage-group"), Thread.Name.make("chat-1")).pipe(
+        Effect.provideService(Home, home)
+      )
+
+      expect(notes.map((entry) => [entry._tag, entry.text])).toEqual([["Heard", "[Ben] sounds good"]])
+    }).pipe(Effect.scoped, Effect.provide(services)))
+
+  it.live("compacts idle groupSession conversations using their group workspace", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+
+      const settings = {
+        sessions: { imessage: {}, "imessage-group": { compactAfterIdle: 60 } },
+        listeners: [{
+          module: fileURLToPath(new URL("./fixtures/CommandExtension.ts", import.meta.url)),
+          session: "imessage",
+          groupSession: "imessage-group",
+          config: { texts: [] }
+        }]
+      }
+
+      const home = yield* homeIn(settings)
+      const folder = path.join(home.sessions, "imessage-group", "chat-9")
+      const file = path.join(folder, "conversation.jsonl")
+      const at = new Date(Date.now() - 3 * 3_600_000)
+
+      yield* fs.makeDirectory(folder, { recursive: true })
+      yield* fs.writeFileString(file, "{}\n")
+      yield* fs.utimes(file, at, at)
+
+      const { pi, compacted, groups } = yield* countingPi
+
+      yield* Effect.scoped(
+        Listeners.start(decodeSettings(settings)).pipe(
+          Effect.provideService(Home, home),
+          Effect.provideService(Pi, pi),
+          Effect.andThen(Effect.sleep("300 millis"))
+        )
+      )
+
+      expect(yield* Ref.get(compacted)).toEqual(["chat-9"])
+      expect(yield* Ref.get(groups)).toEqual([
+        `compact:imessage-group:${path.join(home.root, "workspaces", "chat-9")}`
+      ])
     }).pipe(Effect.scoped, Effect.provide(services)))
 })

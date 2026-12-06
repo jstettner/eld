@@ -36,7 +36,8 @@ export type Resource = typeof Resource.Type
 
 export const Listener = Schema.Struct({
   resource: Resource,
-  session: Job.SessionName
+  session: Job.SessionName,
+  groupSession: Schema.optional(Job.SessionName)
 }).annotate({ identifier: "InspectListener" })
 
 export type Listener = typeof Listener.Type
@@ -224,6 +225,11 @@ const personNote = (person: Settings.Person): Option.Option<string> => {
   return parts.length === 0 ? Option.none() : Option.some(parts.join(", "))
 }
 
+const listenerNote = (listener: Listener): string =>
+  listener.groupSession === undefined
+    ? `-> session: ${listener.session}`
+    : `-> session: ${listener.session}, groups: ${listener.groupSession}`
+
 export const formatOverview = (report: Overview): string => {
   const runtimeListeners = report.listeners.filter(({ resource }) => isRuntime(resource))
   const localListeners = report.listeners.filter(({ resource }) => isLocal(resource))
@@ -234,7 +240,7 @@ export const formatOverview = (report: Overview): string => {
     ...coreLines(report.skill),
     ...subsection(
       "listeners",
-      runtimeListeners.map(({ resource, session }) => resourceRow(resource, Option.some(`-> session: ${session}`)))
+      runtimeListeners.map((listener) => resourceRow(listener.resource, Option.some(listenerNote(listener))))
     ),
     ...subsection("sensors", runtimeSensors.map((resource) => resourceRow(resource, Option.none()))),
     ...subsection("packages", report.packages.map((pkg): readonly [string, string] => [pkg.name, pkg.directory])),
@@ -257,7 +263,7 @@ export const formatOverview = (report: Overview): string => {
     ...aligned("  ", localTop),
     ...subsection(
       "listeners",
-      localListeners.map(({ resource, session }) => resourceRow(resource, Option.some(`-> session: ${session}`)))
+      localListeners.map((listener) => resourceRow(listener.resource, Option.some(listenerNote(listener))))
     ),
     ...subsection("sensors", localSensors.map((resource) => resourceRow(resource, Option.none()))),
     ...subsection(

@@ -5,15 +5,26 @@ A listener is a channel eld answers on, such as iMessage through BlueBubbles. Ea
 
 ```json
 "listeners": [
-  { "module": "/opt/eld/packages/bluebubbles/src/eld.ts", "session": "imessage", "config": { } }
+  {
+    "module": "/opt/eld/packages/bluebubbles/src/eld.ts",
+    "session": "imessage",
+    "groupSession": "imessage-group",
+    "config": {
+      "password": { "secret": "bluebubbles-password" },
+      "allow": ["+15551234567"],
+      "owner": "+15551234567",
+      "trusted": ["+15557654321"]
+    }
+  }
 ]
 ```
 
-| Key       |                                                                                                                                    |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `module`  | The eld extension's module.                                                                                                        |
-| `session` | The session from `eld.json` its chats use: model, extensions, skills.                                                              |
-| `config`  | The extension's own settings, checked by the extension. A bad config stops that listener, and the service retries it with backoff. |
+| Key            |                                                                                                                                    |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `module`       | The eld extension's module.                                                                                                        |
+| `session`      | The session from `eld.json` its 1:1 chats use: model, extensions, skills.                                                          |
+| `groupSession` | Optional session from `eld.json` for shared group chats. Leave it out to disable group chats on this listener.                     |
+| `config`       | The extension's own settings, checked by the extension. A bad config stops that listener, and the service retries it with backoff. |
 
 ## Threads
 
@@ -28,9 +39,27 @@ A listener is a channel eld answers on, such as iMessage through BlueBubbles. Ea
 - A message sent to them from somewhere else, such as a job or `eld send`, appears in their thread as yours,
   marked as sent from another session, so you know they've seen it.
 
+## Group chats
+
+When a listener sets `groupSession`, group chats run in that session (typically narrower than the 1:1 `session`) under
+`sessions/<groupSession>/<thread>/`:
+
+- **Per-group workspace isolation**: eld creates a dedicated workspace at `~/.eld/workspaces/<thread>/` and sets it as
+  the session's working directory (included automatically in `eld backup` with eld's home). The built-in workspace guard
+  blocks shell tools (`bash`, `powershell`) and any file access outside that workspace, allowing reads outside it only
+  for the session's loaded skill folders.
+- **No owner internals**: group runs do not load `eld-decisions`, the `eld` skill, or project context files, and the
+  environment prompt omits eld's private home paths (`eld.json`, `jobs/`, `sessions/`, `runs/`, `secrets.json`,
+  `eld.log`).
+- **Passive recording (`hear`)**: between mentions, a listener can record group messages passively into the thread via
+  `hear` so the agent sees the surrounding conversation when next woken, without starting a turn or sending a reply.
+- **Owner-only slash commands**: `/new`, `/status` and `/compact` in a group chat are accepted only from the owner (for
+  BlueBubbles, `config.owner`), never from other participants.
+
 ## Commands
 
-A message that is exactly one of these is answered by eld itself, never by the model, in any listener:
+A message that is exactly one of these is answered by eld itself, never by the model, in any listener (in group chats,
+only when sent by the owner):
 
 | Command    | Does                                                                                                                                                                                          |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -49,10 +78,11 @@ this in its own folder, `listeners/<name>/` in eld's home.
 ## Sending without being asked
 
 - `eld send [--to <who>] <text>` sends through the first listener, without a model. Without `--to`, it goes to the
-  listener's home (for BlueBubbles, `config.home`).
+  listener's owner (for BlueBubbles, `config.owner`).
 - A session with the listener's pi extension can send with its tool. BlueBubbles ships
   `packages/bluebubbles/src/extension.ts`, which adds `send_message`.
-- Only people the listener allows can be texted. BlueBubbles only answers and texts its `allow` list.
+- Only people the listener allows can be texted. BlueBubbles only answers direct texts from and sends to its `allow`
+  list (and answers group chats whose participants are `owner` and `trusted`).
 - Every send goes through eld's daemon, over `eld.sock` in eld's home, so it runs in the account's login session
   wherever it was asked for (`eld` over `ssh` or `sudo -iu`, too). When the daemon isn't running, sending fails and
   says so.

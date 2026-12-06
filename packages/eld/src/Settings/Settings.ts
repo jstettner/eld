@@ -39,6 +39,7 @@ export type ExtensionConfig = typeof ExtensionConfig.Type
 export const Listener = Schema.Struct({
   module: Source,
   session: Job.SessionName,
+  groupSession: Schema.optional(Job.SessionName),
   config: ExtensionConfig
 }).annotate({ identifier: "Listener" })
 

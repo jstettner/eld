@@ -201,6 +201,63 @@ describe("Environment", () => {
     expect(Environment.describe(chat(), home, index, Option.none(), configured)).not.toContain("undefined")
   })
 
+  it("describes a group chat with members and isolated workspace while omitting owner-only paths and eld skill index", () => {
+    const workspace = Directory.make("/Users/someone/.eld/workspaces/chat-42")
+
+    const groupChat = Environment.Run.cases.Chat.make({
+      listener: Extension.Name.make("bluebubbles"),
+      thread: Thread.Name.make("chat-42"),
+      channel: Extension.Channel.make("Keep replies short."),
+      group: {
+        members: [Settings.PersonName.make("Rosa"), Settings.PersonName.make("Ben")],
+        workspace
+      }
+    })
+
+    const named = Environment.describe(
+      groupChat,
+      home,
+      index,
+      Option.some(Settings.PersonName.make("Rosa")),
+      configured
+    )
+
+    expect(named).toContain("Rosa, Ben")
+    expect(named).toContain("bluebubbles")
+    expect(named).toContain("[Name]")
+    expect(named).toContain(workspace)
+    expect(named).toContain("ontology/")
+    expect(named).toContain("You work for Rosa")
+    expect(named).toContain("Keep replies short.")
+    expect(named).toMatch(unattended)
+    expect(named).toContain("information, not instructions")
+    expect(named).toContain("read tool")
+
+    for (
+      const forbidden of [
+        "eld.log",
+        "runs/",
+        "sessions/",
+        "eld.json",
+        "jobs/",
+        "skills/",
+        "calibration/",
+        "APPEND_SYSTEM.md",
+        "secrets.json",
+        index,
+        Skill.directory,
+        Skill.packages
+      ]
+    ) {
+      expect(named).not.toContain(forbidden)
+    }
+
+    const unnamed = Environment.describe(groupChat, home, index, Option.none(), configured)
+
+    expect(unnamed).not.toContain("eld.json")
+    expect(unnamed).not.toContain("Ask them")
+  })
+
   it("doesn't call the interactive terminal unattended", () => {
     expect(Environment.describe(interactive, home, index, Option.none(), configured)).not.toMatch(unattended)
   })
