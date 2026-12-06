@@ -6,7 +6,7 @@ import * as Shortcut from "./Shortcut.ts"
 import type * as Wire from "./Wire.ts"
 
 type Send = (
-  chat: Wire.ChatGuid,
+  target: Outbound.Target,
   text: Outbound.Message
 ) => Effect.Effect<void, Client.ClientError | Shortcut.ShortcutError>
 
@@ -15,7 +15,7 @@ export const make = Effect.fn("Sender.make")(function*(
   bluebubbles: (chat: Wire.ChatGuid, text: Outbound.Message) => Effect.Effect<void, Client.ClientError>
 ) {
   return yield* Option.match(Option.fromNullishOr(config.shortcut), {
-    onNone: () => Effect.succeed<Send>(bluebubbles),
+    onNone: () => Effect.succeed<Send>((target, text) => bluebubbles(target.chat, text)),
     onSome: (name) => Shortcut.make(name).pipe(Effect.map((shortcut): Send => shortcut.send))
   })
 })

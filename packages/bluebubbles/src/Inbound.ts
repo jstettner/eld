@@ -1,5 +1,6 @@
-import { Option, Record, Result, Schema } from "effect"
-import { Thread } from "eld"
+import { Array, Option, Record, Result, Schema } from "effect"
+import { Settings, Thread } from "eld"
+import * as Command from "eld/Thread/Command"
 import { Handle } from "./Config.ts"
 import type * as Config from "./Config.ts"
 import * as Wire from "./Wire.ts"
@@ -8,9 +9,10 @@ const reasons = {
   notNew: "not a new message",
   fromEld: "sent by eld",
   reaction: "a reaction eld doesn't pass on",
+  groupReaction: "a reaction in a group chat",
   noText: "no text",
   noChat: "no chat",
-  group: "a group chat",
+  groupNotTrusted: "a group chat with untrusted participants",
   notAllowed: "a sender not on the allowlist"
 }
 
@@ -33,20 +35,42 @@ export const Said = Schema.TaggedUnion({
   Text: { text: Schema.optional(Thread.Text), images: Schema.Array(Wire.Attachment) },
   Reply: { text: Schema.optional(Thread.Text), images: Schema.Array(Wire.Attachment), to: Wire.MessageGuid },
   Reaction: { reaction: Reaction, to: Wire.MessageGuid }
-})
+}).annotate({ identifier: "InboundSaid" })
 
 export type Said = typeof Said.Type
 
 export const Decision = Schema.TaggedUnion({
   Ignore: { why: Why },
-  Answer: { chat: Wire.ChatGuid, thread: Thread.Name, sender: Handle, said: Said }
-})
+  Direct: { chat: Wire.ChatGuid, thread: Thread.Name, sender: Handle, said: Said },
+  Group: { chat: Wire.ChatGuid, sender: Handle, said: Said }
+}).annotate({ identifier: "InboundDecision" })
 
 export type Decision = typeof Decision.Type
+
+const IsCommand = Schema.Boolean.pipe(Schema.brand("IsCommand"))
+
+export const GroupDecision = Schema.TaggedUnion({
+  Ignore: { why: Why },
+  Hear: { thread: Thread.Name, text: Thread.Text },
+  Answer: {
+    chat: Wire.ChatGuid,
+    thread: Thread.Name,
+    sender: Handle,
+    recipients: Schema.NonEmptyArray(Handle),
+    members: Schema.Array(Settings.PersonName),
+    said: Said,
+    commands: Thread.Commands,
+    command: IsCommand
+  }
+}).annotate({ identifier: "InboundGroupDecision" })
+
+export type GroupDecision = typeof GroupDecision.Type
 
 export const describe = (why: Why): string => reasons[why]
 
 const ignore = (why: Why) => Decision.cases.Ignore.make({ why })
+
+const ignoreGroup = (why: Why) => GroupDecision.cases.Ignore.make({ why })
 
 const decodeHandle = Schema.decodeUnknownOption(Handle)
 
@@ -55,6 +79,8 @@ const decodeReaction = Schema.decodeUnknownOption(Reaction)
 const decodeMimeType = Schema.decodeUnknownOption(Thread.MimeType)
 
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024
+
+const MENTION = /\beld\b/i
 
 const parseMimeType = (raw: string): Option.Option<Thread.MimeType> =>
   decodeMimeType((raw.split(";")[0] ?? "").trim().toLowerCase())
@@ -151,10 +177,63 @@ const saidOf = (message: Wire.Message): Result.Result<Said, Why> => {
   )
 }
 
+const personName = (handle: Config.Handle, people: Config.Config["people"]): Settings.PersonName =>
+  Option.getOrElse(Record.get(people, handle), () => Settings.PersonName.make(handle))
+
+const groupThread = (participants: ReadonlyArray<Config.Handle>, config: Config.Config): Thread.Name => {
+  const names = participants
+    .flatMap((each) => (each === config.owner ? [] : [Thread.nameOf(personName(each, config.people).toLowerCase())]))
+    .toSorted()
+
+  return Thread.nameOf(names.join("-"))
+}
+
+const mentioned = (said: Said): boolean =>
+  Said.match(said, {
+    Text: ({ text }) => text !== undefined && MENTION.test(text),
+    Reply: ({ text }) => text !== undefined && MENTION.test(text),
+    Reaction: () => false
+  })
+
+const isSlashCommand = (said: Said): boolean =>
+  Said.match(said, {
+    Text: ({ text, images }) => images.length === 0 && text !== undefined && Option.isSome(Command.parse(text)),
+    Reply: () => false,
+    Reaction: () => false
+  })
+
+const participantsOf = (chat: Wire.Chat): Option.Option<ReadonlyArray<Config.Handle>> =>
+  Option.flatMap(
+    Option.fromNullishOr(chat.participants),
+    (participants) => Option.map(Option.all(participants.map((each) => decodeHandle(each.address))), Array.dedupe)
+  )
+
+const checkParticipants = (
+  participants: ReadonlyArray<Config.Handle>,
+  config: Config.Config
+): Option.Option<readonly [Config.Handle, ...Array<Config.Handle>]> => {
+  const unique = Array.dedupe(participants)
+  const [first, second, ...rest] = unique
+
+  if (first === undefined || second === undefined) return Option.none()
+
+  if (!unique.includes(config.owner)) return Option.none()
+
+  if (!unique.every((each) => each === config.owner || config.trusted.includes(each))) return Option.none()
+
+  return Option.some([first, second, ...rest])
+}
+
+export const trustedParticipants = (
+  chat: Wire.Chat,
+  config: Config.Config
+): Option.Option<readonly [Config.Handle, ...Array<Config.Handle>]> =>
+  Option.flatMap(participantsOf(chat), (participants) => checkParticipants(participants, config))
+
 export const decide = (
   type: typeof Wire.EventType.Type,
   message: Option.Option<Wire.Message>,
-  allow: ReadonlyArray<Config.Handle>
+  config: Config.Config
 ): Decision => {
   if (type !== "new-message" || Option.isNone(message)) return ignore("notNew")
 
@@ -170,13 +249,27 @@ export const decide = (
 
   if (chat === undefined) return ignore("noChat")
 
-  if (isGroup(chat)) return ignore("group")
+  const sender = Option.flatMap(Option.fromNullishOr(handle?.address), decodeHandle)
 
-  const sender = Option.flatMap(Option.fromNullishOr(handle?.address), (address) => decodeHandle(address.toLowerCase()))
+  if (Option.isNone(sender)) return ignore("notAllowed")
 
-  if (Option.isNone(sender) || !allow.includes(sender.value)) return ignore("notAllowed")
+  if (isGroup(chat)) {
+    if (sender.value !== config.owner && !config.trusted.includes(sender.value)) return ignore("notAllowed")
 
-  return Decision.cases.Answer.make({
+    if (config.trusted.length === 0) return ignore("groupNotTrusted")
+
+    if (Said.guards.Reaction(said.success)) return ignore("groupReaction")
+
+    return Decision.cases.Group.make({
+      chat,
+      sender: sender.value,
+      said: said.success
+    })
+  }
+
+  if (!config.allow.includes(sender.value)) return ignore("notAllowed")
+
+  return Decision.cases.Direct.make({
     chat,
     thread: Thread.nameOf(sender.value),
     sender: sender.value,
@@ -200,8 +293,8 @@ export const attachments = (said: Said): ReadonlyArray<Wire.Attachment> =>
 
 const QUOTE = 280
 
-const quoted = (message: Wire.Message): Option.Option<string> => {
-  const whose = message.isFromMe ? "your" : "their"
+const quoted = (message: Wire.Message, whoseOf: (message: Wire.Message) => string): Option.Option<string> => {
+  const whose = whoseOf(message)
   const body = cleanBody(Option.fromNullishOr(message.text))
 
   if (body !== "") {
@@ -217,8 +310,19 @@ const quoted = (message: Wire.Message): Option.Option<string> => {
   return Option.none()
 }
 
-const referenceTo = (to: Option.Option<Wire.Message>): string =>
-  Option.getOrElse(Option.flatMap(to, quoted), () => "an earlier message")
+const directWhose = (message: Wire.Message): string => (message.isFromMe ? "your" : "their")
+
+const groupWhose = (people: Config.Config["people"]) => (message: Wire.Message): string => {
+  if (message.isFromMe) return "your"
+
+  return Option.match(Option.flatMap(Option.fromNullishOr(message.handle?.address), decodeHandle), {
+    onNone: () => "their",
+    onSome: (handle) => `${personName(handle, people)}'s`
+  })
+}
+
+const referenceTo = (to: Option.Option<Wire.Message>, whoseOf: (message: Wire.Message) => string): string =>
+  Option.getOrElse(Option.flatMap(to, (item) => quoted(item, whoseOf)), () => "an earlier message")
 
 const bodyText = (caption: Option.Option<Thread.Text>, downloaded: number, expected: number): Thread.Text => {
   const missed = Math.max(0, expected - downloaded)
@@ -252,6 +356,75 @@ const bodyText = (caption: Option.Option<Thread.Text>, downloaded: number, expec
   })
 }
 
+const heardBody = (caption: Option.Option<Thread.Text>, images: number): Thread.Text =>
+  Option.match(caption, {
+    onSome: (text) =>
+      images === 0 ? text : Thread.Text.make(`${text} [${images === 1 ? "1 image" : `${images} images`}]`),
+    onNone: () => Thread.Text.make(`[Sent ${images === 1 ? "an image" : `${images} images`}]`)
+  })
+
+const heardText = (
+  said: Said,
+  sender: Config.Handle,
+  to: Option.Option<Wire.Message>,
+  people: Config.Config["people"]
+): Thread.Text => {
+  const speaker = personName(sender, people)
+
+  return Said.match(said, {
+    Text: ({ text, images }) =>
+      Thread.Text.make(`[${speaker}] ${heardBody(Option.fromNullishOr(text), images.length)}`),
+    Reply: ({ text, images }) =>
+      Thread.Text.make(
+        `[${speaker} replying to ${referenceTo(to, groupWhose(people))}]\n\n${
+          heardBody(Option.fromNullishOr(text), images.length)
+        }`
+      ),
+    Reaction: ({ reaction }) =>
+      Thread.Text.make(`[${speaker} ${reactions[reaction]} ${referenceTo(to, groupWhose(people))}]`)
+  })
+}
+
+export const groupDecide = (
+  candidate: typeof Decision.cases.Group.Type,
+  participants: ReadonlyArray<Config.Handle>,
+  to: Option.Option<Wire.Message>,
+  config: Config.Config
+): GroupDecision => {
+  if (candidate.sender !== config.owner && !config.trusted.includes(candidate.sender)) return ignoreGroup("notAllowed")
+
+  const recipients = checkParticipants(participants, config)
+
+  if (Option.isNone(recipients)) return ignoreGroup("groupNotTrusted")
+
+  if (Said.guards.Reaction(candidate.said)) return ignoreGroup("groupReaction")
+
+  const thread = groupThread(recipients.value, config)
+  const members = recipients.value.map((each) => personName(each, config.people))
+  const commands: Thread.Commands = candidate.sender === config.owner ? "allowed" : "denied"
+  const command = commands === "allowed" && isSlashCommand(candidate.said)
+  const repliedToEld = Said.guards.Reply(candidate.said) && Option.isSome(to) && to.value.isFromMe
+  const wake = mentioned(candidate.said) || repliedToEld || command
+
+  if (!wake) {
+    return GroupDecision.cases.Hear.make({
+      thread,
+      text: heardText(candidate.said, candidate.sender, to, config.people)
+    })
+  }
+
+  return GroupDecision.cases.Answer.make({
+    chat: candidate.chat,
+    thread,
+    sender: candidate.sender,
+    recipients: recipients.value,
+    members,
+    said: candidate.said,
+    commands,
+    command: IsCommand.make(command)
+  })
+}
+
 export const message = (
   said: Said,
   to: Option.Option<Wire.Message>,
@@ -264,12 +437,48 @@ export const message = (
     }),
     Reply: ({ text, images }) => ({
       text: Thread.Text.make(
-        `[Replying to ${referenceTo(to)}]\n\n${bodyText(Option.fromNullishOr(text), downloaded.length, images.length)}`
+        `[Replying to ${referenceTo(to, directWhose)}]\n\n${
+          bodyText(Option.fromNullishOr(text), downloaded.length, images.length)
+        }`
       ),
       images: downloaded
     }),
     Reaction: ({ reaction }) => ({
-      text: Thread.Text.make(`[They ${reactions[reaction]} ${referenceTo(to)}]`),
+      text: Thread.Text.make(`[They ${reactions[reaction]} ${referenceTo(to, directWhose)}]`),
       images: []
     })
   })
+
+export const groupMessage = (
+  said: Said,
+  sender: Config.Handle,
+  to: Option.Option<Wire.Message>,
+  downloaded: ReadonlyArray<Thread.Image>,
+  people: Config.Config["people"],
+  commands: Thread.Commands
+): Thread.Message => {
+  const speaker = personName(sender, people)
+
+  return Said.match(said, {
+    Text: ({ text, images }) => ({
+      text: commands === "allowed" && isSlashCommand(said) && text !== undefined
+        ? text
+        : Thread.Text.make(
+          `[${speaker}] ${bodyText(Option.fromNullishOr(text), downloaded.length, images.length)}`
+        ),
+      images: downloaded
+    }),
+    Reply: ({ text, images }) => ({
+      text: Thread.Text.make(
+        `[${speaker} replying to ${referenceTo(to, groupWhose(people))}]\n\n${
+          bodyText(Option.fromNullishOr(text), downloaded.length, images.length)
+        }`
+      ),
+      images: downloaded
+    }),
+    Reaction: ({ reaction }) => ({
+      text: Thread.Text.make(`[${speaker} ${reactions[reaction]} ${referenceTo(to, groupWhose(people))}]`),
+      images: []
+    })
+  })
+}

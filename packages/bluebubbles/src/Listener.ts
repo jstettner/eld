@@ -14,12 +14,21 @@ import * as Sender from "./Sender.ts"
 import * as Trace from "./Trace.ts"
 import * as Wire from "./Wire.ts"
 
-type Answer = typeof Inbound.Decision.cases.Answer.Type
+type Direct = typeof Inbound.Decision.cases.Direct.Type
 
-interface Arrived {
-  readonly chat: Wire.ChatGuid
+type GroupCandidate = typeof Inbound.Decision.cases.Group.Type
+
+type GroupAnswer = typeof Inbound.GroupDecision.cases.Answer.Type
+
+interface DirectArrived {
+  readonly target: Outbound.Target
   readonly thread: Thread.Name
   readonly message: Thread.Message
+}
+
+interface GroupArrived {
+  readonly target: Outbound.Target
+  readonly turn: Thread.GroupTurn
 }
 
 const decodeMessage = Schema.decodeUnknownOption(Wire.Message)
@@ -33,11 +42,13 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
 
   const secret = randomBytes(24).toString("hex")
   const prefix = `http://127.0.0.1:${config.port}/eld/`
-  const mailboxes = new Map<Thread.Name, Queue.Queue<Arrived>>()
-  const workers = yield* FiberMap.make<Thread.Name>()
+  const directMailboxes = new Map<Thread.Name, Queue.Queue<DirectArrived>>()
+  const groupMailboxes = new Map<Thread.Name, Queue.Queue<GroupArrived>>()
+  const directWorkers = yield* FiberMap.make<Thread.Name>()
+  const groupWorkers = yield* FiberMap.make<Thread.Name>()
 
-  const sendTrace = (thread: Thread.Name, chat: Wire.ChatGuid) => (bubble: Trace.Text) =>
-    send(chat, bubble).pipe(
+  const sendTrace = (thread: Thread.Name, target: Outbound.Target) => (bubble: Trace.Text) =>
+    send(target, bubble).pipe(
       Effect.catch((error) =>
         Effect.logWarning("couldn't send a trace update").pipe(
           Effect.annotateLogs({ thread, reason: error.message })
@@ -45,11 +56,11 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
       )
     )
 
-  const runTurn = (thread: Thread.Name, chat: Wire.ChatGuid, message: Thread.Message) =>
+  const runDirectTurn = (thread: Thread.Name, target: Outbound.Target, message: Thread.Message) =>
     config.trace
       ? Effect.scoped(
         Effect.gen(function*() {
-          const trace = yield* Trace.watch(home.cwd, sendTrace(thread, chat))
+          const trace = yield* Trace.watch(home.cwd, sendTrace(thread, target))
           const reply = yield* Effect.result(eld.turn(thread, message, Option.some(trace.observe)))
 
           yield* Result.isSuccess(reply) ? trace.finish : trace.discard
@@ -59,7 +70,24 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
       )
       : Effect.result(eld.turn(thread, message, Option.none()))
 
-  const answer = Effect.fn("Listener.answer")(function*(thread: Thread.Name, batch: ReadonlyArray<Arrived>) {
+  const deliverReply = (thread: Thread.Name, target: Outbound.Target, reply: Result.Result<Thread.Reply, Error>) =>
+    Result.match(reply, {
+      onSuccess: (said) => (said === "" ? Effect.void : send(target, said)),
+      onFailure: (error) =>
+        Effect.logError("couldn't answer a text").pipe(
+          Effect.annotateLogs({ thread, reason: error.message }),
+          Effect.andThen(send(target, Outbound.Notice.make(`eld couldn't answer that: ${error.message}`)))
+        )
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.logError("couldn't send a reply").pipe(Effect.annotateLogs({ thread, reason: error.message }))
+      )
+    )
+
+  const answerDirect = Effect.fn("Listener.answerDirect")(function*(
+    thread: Thread.Name,
+    batch: ReadonlyArray<DirectArrived>
+  ) {
     const last = batch.at(-1)
 
     if (last === undefined) return
@@ -69,24 +97,33 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
       images: batch.flatMap((each) => each.message.images)
     }
 
-    const reply = yield* runTurn(thread, last.chat, message)
+    const reply = yield* runDirectTurn(thread, last.target, message)
 
-    yield* Result.match(reply, {
-      onSuccess: (said) => (said === "" ? Effect.void : send(last.chat, said)),
-      onFailure: (error) =>
-        Effect.logError("couldn't answer a text").pipe(
-          Effect.annotateLogs({ thread, reason: error.message }),
-          Effect.andThen(send(last.chat, Outbound.Notice.make(`eld couldn't answer that: ${error.message}`)))
-        )
-    }).pipe(
-      Effect.catch((error) =>
-        Effect.logError("couldn't send a reply").pipe(Effect.annotateLogs({ thread, reason: error.message }))
-      )
-    )
+    yield* deliverReply(thread, last.target, reply)
   })
 
-  const work = (thread: Thread.Name, mailbox: Queue.Queue<Arrived>) =>
-    Queue.takeAll(mailbox).pipe(Effect.flatMap((batch) => answer(thread, batch)), Effect.forever)
+  const answerGroup = Effect.fn("Listener.answerGroup")(function*(batch: ReadonlyArray<GroupArrived>) {
+    const last = batch.at(-1)
+
+    if (last === undefined) return
+
+    const message: Thread.Message = {
+      text: Thread.Text.make(batch.map((each) => each.turn.message.text).join("\n")),
+      images: batch.flatMap((each) => each.turn.message.images)
+    }
+
+    const commands: Thread.Commands = batch.every((each) => each.turn.commands === "allowed") ? "allowed" : "denied"
+
+    const reply = yield* Effect.result(eld.groupTurn({ ...last.turn, message, commands }, Option.none()))
+
+    yield* deliverReply(last.turn.thread, last.target, reply)
+  })
+
+  const workDirect = (thread: Thread.Name, mailbox: Queue.Queue<DirectArrived>) =>
+    Queue.takeAll(mailbox).pipe(Effect.flatMap((batch) => answerDirect(thread, batch)), Effect.forever)
+
+  const workGroup = (mailbox: Queue.Queue<GroupArrived>) =>
+    Queue.takeAll(mailbox).pipe(Effect.flatMap(answerGroup), Effect.forever)
 
   const lookUp = (guid: Wire.MessageGuid) =>
     client.find(guid).pipe(
@@ -123,28 +160,109 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
     )
   })
 
-  const arrived = Effect.fn("Listener.arrived")(function*(decided: Answer) {
+  const downloadImages = (said: Inbound.Said) =>
+    Effect.forEach(Inbound.attachments(said), downloadOne, { concurrency: 4 }).pipe(
+      Effect.map((items) => items.flatMap(Option.toArray))
+    )
+
+  const arrivedDirect = Effect.fn("Listener.arrivedDirect")(function*(decided: Direct) {
     const to = yield* Option.match(Inbound.original(decided.said), {
       onNone: () => Effect.succeedNone,
       onSome: lookUp
     })
 
-    const downloaded = (yield* Effect.forEach(Inbound.attachments(decided.said), downloadOne, { concurrency: 4 }))
-      .flatMap(Option.toArray)
+    const downloaded = yield* downloadImages(decided.said)
 
-    return { chat: decided.chat, thread: decided.thread, message: Inbound.message(decided.said, to, downloaded) }
+    return {
+      target: Outbound.Target.cases.Direct.make({ chat: decided.chat, to: decided.sender }),
+      thread: decided.thread,
+      message: Inbound.message(decided.said, to, downloaded)
+    }
   })
 
-  const deliver = Effect.fn("Listener.deliver")(function*(decided: Answer) {
-    const next = yield* arrived(decided)
+  const deliverDirect = Effect.fn("Listener.deliverDirect")(function*(decided: Direct) {
+    const next = yield* arrivedDirect(decided)
 
     if (yield* eld.steer(next.thread, next.message)) return
 
-    const mailbox = mailboxes.get(next.thread) ?? (yield* Queue.unbounded<Arrived>())
+    const mailbox = directMailboxes.get(next.thread) ?? (yield* Queue.unbounded<DirectArrived>())
 
-    mailboxes.set(next.thread, mailbox)
+    directMailboxes.set(next.thread, mailbox)
     yield* Queue.offer(mailbox, next)
-    yield* FiberMap.run(workers, next.thread, work(next.thread, mailbox), { onlyIfMissing: true })
+    yield* FiberMap.run(directWorkers, next.thread, workDirect(next.thread, mailbox), { onlyIfMissing: true })
+  })
+
+  const deliverGroup = Effect.fn("Listener.deliverGroup")(function*(
+    decided: GroupAnswer,
+    to: Option.Option<Wire.Message>
+  ) {
+    const downloaded = yield* downloadImages(decided.said)
+    const message = Inbound.groupMessage(decided.said, decided.sender, to, downloaded, config.people, decided.commands)
+
+    if (!decided.command && (yield* eld.groupSteer(decided.thread, message))) return
+
+    const mailbox = groupMailboxes.get(decided.thread) ?? (yield* Queue.unbounded<GroupArrived>())
+
+    groupMailboxes.set(decided.thread, mailbox)
+    yield* Queue.offer(mailbox, {
+      target: Outbound.Target.cases.Group.make({ chat: decided.chat, recipients: decided.recipients }),
+      turn: {
+        thread: decided.thread,
+        members: decided.members,
+        message,
+        commands: decided.commands
+      }
+    })
+    yield* FiberMap.run(groupWorkers, decided.thread, workGroup(mailbox), { onlyIfMissing: true })
+  })
+
+  const handleGroup = Effect.fn("Listener.handleGroup")(function*(candidate: GroupCandidate) {
+    const fetched = yield* client.chat(candidate.chat).pipe(
+      Effect.asSome,
+      Effect.catch((error) =>
+        Effect.logWarning("couldn't check a group chat's participants").pipe(
+          Effect.annotateLogs({ reason: error.message }),
+          Effect.as(Option.none<Wire.Chat>())
+        )
+      )
+    )
+
+    if (Option.isNone(fetched)) return
+
+    const participants = Inbound.trustedParticipants(fetched.value, config)
+
+    if (Option.isNone(participants)) {
+      yield* Effect.logDebug("text ignored").pipe(Effect.annotateLogs({ why: Inbound.describe("groupNotTrusted") }))
+
+      return
+    }
+
+    const to = yield* Option.match(Inbound.original(candidate.said), {
+      onNone: () => Effect.succeedNone,
+      onSome: lookUp
+    })
+
+    yield* Inbound.GroupDecision.match(Inbound.groupDecide(candidate, participants.value, to, config), {
+      Ignore: ({ why }) => Effect.logDebug("text ignored").pipe(Effect.annotateLogs({ why: Inbound.describe(why) })),
+      Hear: ({ thread, text }) =>
+        Effect.logDebug("group text heard").pipe(
+          Effect.annotateLogs({ thread }),
+          Effect.andThen(
+            eld.hear(thread, text).pipe(
+              Effect.catch((error) =>
+                Effect.logWarning("couldn't record a group text").pipe(
+                  Effect.annotateLogs({ thread, reason: error.message })
+                )
+              )
+            )
+          )
+        ),
+      Answer: (next) =>
+        Effect.logInfo("group text received").pipe(
+          Effect.annotateLogs({ thread: next.thread }),
+          Effect.andThen(deliverGroup(next, to))
+        )
+    })
   })
 
   const handled = new Set<string>()
@@ -177,13 +295,14 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
         handled.add(message.value.guid)
       }
 
-      yield* Inbound.Decision.match(Inbound.decide(type, message, config.allow), {
+      yield* Inbound.Decision.match(Inbound.decide(type, message, config), {
         Ignore: ({ why }) => Effect.logDebug("text ignored").pipe(Effect.annotateLogs({ why: Inbound.describe(why) })),
-        Answer: (next) =>
+        Direct: (next) =>
           Effect.logInfo("text received").pipe(
             Effect.annotateLogs({ thread: next.thread }),
-            Effect.andThen(deliver(next))
-          )
+            Effect.andThen(deliverDirect(next))
+          ),
+        Group: handleGroup
       })
 
       if (Option.isSome(message)) yield* advance(message.value)

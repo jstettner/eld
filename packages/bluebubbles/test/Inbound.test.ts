@@ -1,13 +1,44 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Option, Schema } from "effect"
-import { Thread } from "eld"
+import { Settings, Thread } from "eld"
 import * as Config from "../src/Config.ts"
 import * as Inbound from "../src/Inbound.ts"
 import * as Wire from "../src/Wire.ts"
 
-const allow = [Config.Handle.make("+15551234567"), Config.Handle.make("me@example.com")]
+const decodeConfig = Schema.decodeUnknownSync(Config.Config)
+
+const OWNER = "+15551234567"
+
+const SAM = "+15557654321"
+
+const MOM = "+15552222222"
+
+const DAD = "+15553333333"
+
+const STRANGER = "+15559999999"
+
+const baseConfig = decodeConfig({
+  password: "s3cret",
+  allow: [OWNER, "me@example.com"],
+  owner: OWNER
+})
+
+const groupConfig = decodeConfig({
+  password: "s3cret",
+  allow: [OWNER, "me@example.com"],
+  owner: OWNER,
+  trusted: [SAM, MOM, DAD, "sam@example.com"],
+  people: {
+    [OWNER]: "Alex",
+    [SAM]: "Sam",
+    [MOM]: "Mom",
+    [DAD]: "Dad"
+  }
+})
 
 const decodeMessage = Schema.decodeUnknownSync(Wire.Message)
+
+const decodeChat = Schema.decodeUnknownSync(Wire.Chat)
 
 const message = (overrides: Partial<typeof Wire.Message.Encoded> = {}) =>
   Option.some(
@@ -15,11 +46,18 @@ const message = (overrides: Partial<typeof Wire.Message.Encoded> = {}) =>
       guid: "m1",
       text: "hello",
       isFromMe: false,
-      handle: { address: "+15551234567" },
-      chats: [{ guid: "iMessage;-;+15551234567" }],
+      handle: { address: OWNER },
+      chats: [{ guid: `iMessage;-;${OWNER}` }],
       ...overrides
     })
   )
+
+const groupMsg = (overrides: Partial<typeof Wire.Message.Encoded> = {}) =>
+  message({
+    handle: { address: SAM },
+    chats: [{ guid: "iMessage;+;chat1234" }],
+    ...overrides
+  })
 
 const decodeAttachment = Schema.decodeUnknownSync(Wire.Attachment)
 
@@ -35,56 +73,94 @@ const photo = (overrides: Partial<typeof Wire.Attachment.Encoded> = {}) =>
 const newMessage = Wire.EventType.make("new-message")
 
 const tagOf = (decision: Inbound.Decision): string =>
-  Inbound.Decision.match(decision, { Ignore: ({ why }) => why, Answer: () => "answer" })
+  Inbound.Decision.match(decision, {
+    Ignore: ({ why }) => why,
+    Direct: () => "direct",
+    Group: () => "group"
+  })
 
 const saidOf = (decision: Inbound.Decision): Option.Option<Inbound.Said> =>
-  Inbound.Decision.match(decision, { Ignore: () => Option.none(), Answer: ({ said }) => Option.some(said) })
+  Inbound.Decision.match(decision, {
+    Ignore: () => Option.none(),
+    Direct: ({ said }) => Option.some(said),
+    Group: ({ said }) => Option.some(said)
+  })
+
+const candidate = (overrides: Partial<typeof Wire.Message.Encoded> = {}) => {
+  const decided = Inbound.decide(newMessage, groupMsg(overrides), groupConfig)
+
+  if (!Inbound.Decision.guards.Group(decided)) throw new Error(`expected Group, got ${decided._tag}`)
+
+  return decided
+}
 
 describe("Inbound.decide", () => {
-  it("answers a text from someone on the allowlist, in their own thread", () => {
-    const decision = Inbound.decide(newMessage, message(), allow)
+  it("answers a direct text from someone on the allowlist, in their own thread", () => {
+    const decision = Inbound.decide(newMessage, message(), baseConfig)
 
     expect(decision).toEqual(
-      Inbound.Decision.cases.Answer.make({
-        chat: Wire.ChatGuid.make("iMessage;-;+15551234567"),
-        thread: Thread.nameOf("+15551234567"),
-        sender: Config.Handle.make("+15551234567"),
+      Inbound.Decision.cases.Direct.make({
+        chat: Wire.ChatGuid.make(`iMessage;-;${OWNER}`),
+        thread: Thread.nameOf(OWNER),
+        sender: Config.Handle.make(OWNER),
         said: Inbound.Said.cases.Text.make({ text: Thread.Text.make("hello"), images: [] })
       })
     )
   })
 
   it("matches an email sender whatever its case", () => {
-    expect(tagOf(Inbound.decide(newMessage, message({ handle: { address: "Me@Example.com" } }), allow))).toBe("answer")
+    expect(tagOf(Inbound.decide(newMessage, message({ handle: { address: "Me@Example.com" } }), baseConfig))).toBe(
+      "direct"
+    )
+  })
+
+  it("identifies a group chat candidate from owner or trusted when trusted handles exist", () => {
+    expect(tagOf(Inbound.decide(newMessage, groupMsg({ handle: { address: SAM } }), groupConfig))).toBe("group")
+    expect(tagOf(Inbound.decide(newMessage, groupMsg({ handle: { address: OWNER } }), groupConfig))).toBe("group")
+  })
+
+  it("does not allow a trusted-only handle to DM eld directly", () => {
+    expect(
+      tagOf(
+        Inbound.decide(
+          newMessage,
+          message({ handle: { address: SAM }, chats: [{ guid: `iMessage;-;${SAM}` }] }),
+          groupConfig
+        )
+      )
+    ).toBe("notAllowed")
   })
 
   it.each([
-    ["an event that isn't a new message", Wire.EventType.make("updated-message"), message(), "notNew"],
-    ["eld's own sends", newMessage, message({ isFromMe: true }), "fromEld"],
+    ["an event that isn't a new message", Wire.EventType.make("updated-message"), message(), baseConfig, "notNew"],
+    ["eld's own sends", newMessage, message({ isFromMe: true }), baseConfig, "fromEld"],
     [
       "removed reactions",
       newMessage,
       message({ associatedMessageType: "-love", associatedMessageGuid: "p:0/m0" }),
+      baseConfig,
       "reaction"
     ],
     [
       "stickers",
       newMessage,
       message({ associatedMessageType: "sticker", associatedMessageGuid: "p:0/m0" }),
+      baseConfig,
       "reaction"
     ],
-    ["reactions to no message", newMessage, message({ associatedMessageType: "love" }), "reaction"],
+    ["reactions to no message", newMessage, message({ associatedMessageType: "love" }), baseConfig, "reaction"],
     [
       "reactions from someone not on the allowlist",
       newMessage,
       message({
         associatedMessageType: "love",
         associatedMessageGuid: "p:0/m0",
-        handle: { address: "+15559999999" }
+        handle: { address: STRANGER }
       }),
+      baseConfig,
       "notAllowed"
     ],
-    ["messages without text or images", newMessage, message({ text: "  " }), "noText"],
+    ["messages without text or images", newMessage, message({ text: "  " }), baseConfig, "noText"],
     [
       "messages with only non-image, hidden or sticker attachments",
       newMessage,
@@ -96,22 +172,43 @@ describe("Inbound.decide", () => {
           { guid: "a3", mimeType: "image/png", isSticker: true }
         ]
       }),
+      baseConfig,
       "noText"
     ],
-    ["messages with no chat", newMessage, message({ chats: [] }), "noChat"],
-    ["group chats", newMessage, message({ chats: [{ guid: "iMessage;+;chat1234" }] }), "group"],
-    ["senders not on the allowlist", newMessage, message({ handle: { address: "+15559999999" } }), "notAllowed"],
-    ["messages with no sender", newMessage, message({ handle: null }), "notAllowed"]
-  ])("ignores %s", (_, type, input, why) => {
-    expect(tagOf(Inbound.decide(type, input, allow))).toBe(why)
+    ["messages with no chat", newMessage, message({ chats: [] }), baseConfig, "noChat"],
+    [
+      "group chats when no trusted handles are configured",
+      newMessage,
+      groupMsg({ handle: { address: OWNER } }),
+      baseConfig,
+      "groupNotTrusted"
+    ],
+    [
+      "group chats from an untrusted sender",
+      newMessage,
+      groupMsg({ handle: { address: STRANGER } }),
+      groupConfig,
+      "notAllowed"
+    ],
+    [
+      "group tapbacks from trusted members",
+      newMessage,
+      groupMsg({ associatedMessageType: "love", associatedMessageGuid: "p:0/m0" }),
+      groupConfig,
+      "groupReaction"
+    ],
+    ["senders not on the allowlist", newMessage, message({ handle: { address: STRANGER } }), baseConfig, "notAllowed"],
+    ["messages with no sender", newMessage, message({ handle: null }), baseConfig, "notAllowed"]
+  ])("ignores %s", (_, type, input, config, why) => {
+    expect(tagOf(Inbound.decide(type, input, config))).toBe(why)
   })
 
   it("ignores a body that isn't a message", () => {
-    expect(tagOf(Inbound.decide(newMessage, Option.none(), allow))).toBe("notNew")
+    expect(tagOf(Inbound.decide(newMessage, Option.none(), baseConfig))).toBe("notNew")
   })
 
   it("answers a reply to a particular text, pointing at that text", () => {
-    expect(saidOf(Inbound.decide(newMessage, message({ threadOriginatorGuid: "m0" }), allow))).toEqual(
+    expect(saidOf(Inbound.decide(newMessage, message({ threadOriginatorGuid: "m0" }), baseConfig))).toEqual(
       Option.some(
         Inbound.Said.cases.Reply.make({
           text: Thread.Text.make("hello"),
@@ -126,7 +223,7 @@ describe("Inbound.decide", () => {
     const att = photo({ guid: "at_heic", mimeType: null, uti: "public.heic", transferName: "IMG_1.HEIC" })
     const incoming = message({ text: "\ufffc", attachments: [att] })
 
-    expect(saidOf(Inbound.decide(newMessage, incoming, allow))).toEqual(
+    expect(saidOf(Inbound.decide(newMessage, incoming, baseConfig))).toEqual(
       Option.some(Inbound.Said.cases.Text.make({ text: undefined, images: [att] }))
     )
   })
@@ -143,7 +240,7 @@ describe("Inbound.decide", () => {
       ]
     })
 
-    expect(saidOf(Inbound.decide(newMessage, incoming, allow))).toEqual(
+    expect(saidOf(Inbound.decide(newMessage, incoming, baseConfig))).toEqual(
       Option.some(Inbound.Said.cases.Text.make({ text: Thread.Text.make("what plant is this?"), images: [keep] }))
     )
   })
@@ -151,14 +248,263 @@ describe("Inbound.decide", () => {
   it.each(["p:0/m0", "p:2/m0", "bp:m0"])("answers a tapback, pointing at the text it's on (%s)", (associated) => {
     const tapback = message({ associatedMessageType: "love", associatedMessageGuid: associated, text: "Loved “hi”" })
 
-    expect(saidOf(Inbound.decide(newMessage, tapback, allow))).toEqual(
+    expect(saidOf(Inbound.decide(newMessage, tapback, baseConfig))).toEqual(
       Option.some(Inbound.Said.cases.Reaction.make({ reaction: "love", to: Wire.MessageGuid.make("m0") }))
     )
   })
 })
 
+describe("Inbound.trustedParticipants", () => {
+  it("normalizes, deduplicates, and accepts a trusted group chat", () => {
+    const chat = decodeChat({
+      guid: "iMessage;+;chat1234",
+      participants: [{ address: "Sam@Example.com" }, { address: OWNER }, { address: "sam@example.com" }]
+    })
+
+    expect(Inbound.trustedParticipants(chat, groupConfig)).toEqual(
+      Option.some([Config.Handle.make("sam@example.com"), Config.Handle.make(OWNER)])
+    )
+  })
+
+  it("returns none when participants are missing, invalid, missing owner, too few, or include an untrusted handle", () => {
+    expect(Inbound.trustedParticipants(decodeChat({ guid: "iMessage;+;chat1234" }), groupConfig)).toEqual(
+      Option.none()
+    )
+    expect(
+      Inbound.trustedParticipants(
+        decodeChat({
+          guid: "iMessage;+;chat1234",
+          participants: [{ address: OWNER }, { address: "not-a-valid-handle" }]
+        }),
+        groupConfig
+      )
+    ).toEqual(Option.none())
+    expect(
+      Inbound.trustedParticipants(
+        decodeChat({ guid: "iMessage;+;chat1234", participants: [{ address: OWNER }] }),
+        groupConfig
+      )
+    ).toEqual(Option.none())
+    expect(
+      Inbound.trustedParticipants(
+        decodeChat({ guid: "iMessage;+;chat1234", participants: [{ address: SAM }, { address: MOM }] }),
+        groupConfig
+      )
+    ).toEqual(Option.none())
+    expect(
+      Inbound.trustedParticipants(
+        decodeChat({
+          guid: "iMessage;+;chat1234",
+          participants: [{ address: OWNER }, { address: SAM }, { address: STRANGER }]
+        }),
+        groupConfig
+      )
+    ).toEqual(Option.none())
+  })
+})
+
+const handles = (...raw: ReadonlyArray<string>) => raw.map((each) => Config.Handle.make(each))
+
 const found = (overrides: Partial<typeof Wire.Message.Encoded> = {}) =>
   Option.getOrThrow(message({ guid: "m0", text: "lunch at noon?", isFromMe: true, ...overrides }))
+
+describe("Inbound.groupDecide", () => {
+  it("ignores group chats that fail membership checks", () => {
+    const msg = candidate({ text: "hey eld" })
+
+    expect(Inbound.groupDecide(msg, handles(OWNER), Option.none(), groupConfig)).toEqual(
+      Inbound.GroupDecision.cases.Ignore.make({ why: "groupNotTrusted" })
+    )
+    expect(Inbound.groupDecide(msg, handles(SAM, MOM), Option.none(), groupConfig)).toEqual(
+      Inbound.GroupDecision.cases.Ignore.make({ why: "groupNotTrusted" })
+    )
+    expect(Inbound.groupDecide(msg, handles(OWNER, SAM, STRANGER), Option.none(), groupConfig)).toEqual(
+      Inbound.GroupDecision.cases.Ignore.make({ why: "groupNotTrusted" })
+    )
+
+    const strangerCandidate = Inbound.Decision.cases.Group.make({
+      chat: Wire.ChatGuid.make("iMessage;+;chat1234"),
+      sender: Config.Handle.make(STRANGER),
+      said: Inbound.Said.cases.Text.make({ text: Thread.Text.make("hey eld"), images: [] })
+    })
+
+    expect(Inbound.groupDecide(strangerCandidate, handles(OWNER, SAM), Option.none(), groupConfig)).toEqual(
+      Inbound.GroupDecision.cases.Ignore.make({ why: "notAllowed" })
+    )
+  })
+
+  it("ignores group tapbacks", () => {
+    const reactionCandidate = Inbound.Decision.cases.Group.make({
+      chat: Wire.ChatGuid.make("iMessage;+;chat1234"),
+      sender: Config.Handle.make(SAM),
+      said: Inbound.Said.cases.Reaction.make({ reaction: "love", to: Wire.MessageGuid.make("m0") })
+    })
+
+    expect(Inbound.groupDecide(reactionCandidate, handles(OWNER, SAM), Option.none(), groupConfig)).toEqual(
+      Inbound.GroupDecision.cases.Ignore.make({ why: "groupReaction" })
+    )
+  })
+
+  it.each(["eld", "Eld", "ELD", "hey eld, what's for dinner?", "@eld help", "eld's turn"])(
+    "wakes on word-boundary mention (%s)",
+    (text) => {
+      const decision = Inbound.groupDecide(candidate({ text }), handles(OWNER, SAM), Option.none(), groupConfig)
+
+      expect(Inbound.GroupDecision.guards.Answer(decision)).toBe(true)
+
+      if (Inbound.GroupDecision.guards.Answer(decision)) {
+        expect(decision.thread).toBe("sam")
+        expect(decision.members).toEqual(["Alex", "Sam"])
+        expect(decision.recipients).toEqual([OWNER, SAM])
+        expect(decision.commands).toBe("denied")
+        expect(decision.command).toBe(false)
+      }
+    }
+  )
+
+  it.each(["what about Thai food?", "I held the door", "playing on the field", "ask the elder", "yield sign"])(
+    "passively hears messages that don't mention eld as a whole word (%s)",
+    (text) => {
+      const decision = Inbound.groupDecide(candidate({ text }), handles(OWNER, SAM), Option.none(), groupConfig)
+
+      expect(decision).toEqual(
+        Inbound.GroupDecision.cases.Hear.make({
+          thread: Thread.Name.make("sam"),
+          text: Thread.Text.make(`[Sam] ${text}`)
+        })
+      )
+    }
+  )
+
+  it("wakes on a direct reply to eld's message without requiring a mention", () => {
+    const decision = Inbound.groupDecide(
+      candidate({ text: "yes please", threadOriginatorGuid: "m0" }),
+      handles(OWNER, SAM),
+      Option.some(found({ isFromMe: true, text: "Thai at 7?" })),
+      groupConfig
+    )
+
+    expect(Inbound.GroupDecision.guards.Answer(decision)).toBe(true)
+  })
+
+  it("passively hears a reply to another person unless eld is mentioned", () => {
+    const replyToAlex = Option.some(found({ isFromMe: false, handle: { address: OWNER }, text: "dinner?" }))
+
+    expect(
+      Inbound.groupDecide(
+        candidate({ text: "what about Thai food?", threadOriginatorGuid: "m0" }),
+        handles(OWNER, SAM),
+        replyToAlex,
+        groupConfig
+      )
+    ).toEqual(
+      Inbound.GroupDecision.cases.Hear.make({
+        thread: Thread.Name.make("sam"),
+        text: Thread.Text.make("[Sam replying to Alex's message “dinner?”]\n\nwhat about Thai food?")
+      })
+    )
+
+    const withMention = Inbound.groupDecide(
+      candidate({ text: "eld what do you think?", threadOriginatorGuid: "m0" }),
+      handles(OWNER, SAM),
+      replyToAlex,
+      groupConfig
+    )
+
+    expect(Inbound.GroupDecision.guards.Answer(withMention)).toBe(true)
+  })
+
+  it("wakes on owner slash commands with commands allowed, but denies non-owner commands", () => {
+    for (const cmd of ["/new", "/compact", "/status", "/STATUS"]) {
+      const ownerDecision = Inbound.groupDecide(
+        candidate({ handle: { address: OWNER }, text: cmd }),
+        handles(OWNER, SAM),
+        Option.none(),
+        groupConfig
+      )
+
+      expect(Inbound.GroupDecision.guards.Answer(ownerDecision)).toBe(true)
+
+      if (Inbound.GroupDecision.guards.Answer(ownerDecision)) {
+        expect(ownerDecision.commands).toBe("allowed")
+        expect(ownerDecision.command).toBe(true)
+      }
+
+      const otherDecision = Inbound.groupDecide(
+        candidate({ handle: { address: SAM }, text: cmd }),
+        handles(OWNER, SAM),
+        Option.none(),
+        groupConfig
+      )
+
+      expect(Inbound.GroupDecision.guards.Hear(otherDecision)).toBe(true)
+    }
+
+    const replyCmd = Inbound.groupDecide(
+      candidate({ handle: { address: SAM }, text: "/new", threadOriginatorGuid: "m0" }),
+      handles(OWNER, SAM),
+      Option.some(found({ isFromMe: true })),
+      groupConfig
+    )
+
+    expect(Inbound.GroupDecision.guards.Answer(replyCmd)).toBe(true)
+
+    if (Inbound.GroupDecision.guards.Answer(replyCmd)) {
+      expect(replyCmd.commands).toBe("denied")
+      expect(replyCmd.command).toBe(false)
+    }
+  })
+
+  it("names group threads from sorted lowercased non-owner names and falls back to handles", () => {
+    const multi = Inbound.groupDecide(
+      candidate({ text: "eld hi" }),
+      handles(OWNER, MOM, DAD),
+      Option.none(),
+      groupConfig
+    )
+
+    expect(Inbound.GroupDecision.guards.Answer(multi)).toBe(true)
+
+    if (Inbound.GroupDecision.guards.Answer(multi)) {
+      expect(multi.thread).toBe("dad-mom")
+      expect(multi.members).toEqual([
+        Settings.PersonName.make("Alex"),
+        Settings.PersonName.make("Mom"),
+        Settings.PersonName.make("Dad")
+      ])
+    }
+
+    const reversed = Inbound.groupDecide(
+      candidate({ text: "eld hi" }),
+      handles(DAD, OWNER, MOM),
+      Option.none(),
+      groupConfig
+    )
+
+    if (Inbound.GroupDecision.guards.Answer(reversed)) {
+      expect(reversed.thread).toBe("dad-mom")
+    }
+
+    const unnamedConfig = decodeConfig({
+      password: "s3cret",
+      allow: [OWNER],
+      owner: OWNER,
+      trusted: [SAM]
+    })
+
+    const unnamed = Inbound.groupDecide(
+      candidate({ text: "eld hi" }),
+      handles(OWNER, SAM),
+      Option.none(),
+      unnamedConfig
+    )
+
+    if (Inbound.GroupDecision.guards.Answer(unnamed)) {
+      expect(unnamed.thread).toBe(SAM)
+      expect(unnamed.members).toEqual([OWNER, SAM])
+    }
+  })
+})
 
 const reply = Inbound.Said.cases.Reply.make({
   text: Thread.Text.make("yes"),
@@ -305,5 +651,62 @@ describe("Inbound.message", () => {
     const said = Inbound.Said.cases.Reaction.make({ reaction: "love", to: Wire.MessageGuid.make("m0") })
 
     expect(Inbound.message(said, Option.some(found()), []).text).toBe("[They loved your message “lunch at noon?”]")
+  })
+})
+
+describe("Inbound.groupMessage", () => {
+  it("labels a group message with the speaker's name or handle", () => {
+    const said = Inbound.Said.cases.Text.make({ text: Thread.Text.make("what about Thai food?"), images: [] })
+
+    expect(
+      Inbound.groupMessage(said, Config.Handle.make(SAM), Option.none(), [], groupConfig.people, "denied")
+    ).toEqual({
+      text: "[Sam] what about Thai food?",
+      images: []
+    })
+
+    expect(Inbound.groupMessage(said, Config.Handle.make(SAM), Option.none(), [], {}, "denied")).toEqual({
+      text: `[${SAM}] what about Thai food?`,
+      images: []
+    })
+  })
+
+  it("keeps an allowed slash command bare so eld's command parser recognizes it", () => {
+    const cmd = Inbound.Said.cases.Text.make({ text: Thread.Text.make("/new"), images: [] })
+
+    expect(
+      Inbound.groupMessage(cmd, Config.Handle.make(OWNER), Option.none(), [], groupConfig.people, "allowed").text
+    ).toBe("/new")
+    expect(
+      Inbound.groupMessage(cmd, Config.Handle.make(SAM), Option.none(), [], groupConfig.people, "denied").text
+    ).toBe("[Sam] /new")
+  })
+
+  it("attributes both speaker and target on group replies", () => {
+    expect(
+      Inbound.groupMessage(
+        reply,
+        Config.Handle.make(SAM),
+        Option.some(found({ isFromMe: true, text: "Thai at 7?" })),
+        [],
+        groupConfig.people,
+        "denied"
+      ).text
+    ).toBe("[Sam replying to your message “Thai at 7?”]\n\nyes")
+
+    expect(
+      Inbound.groupMessage(
+        reply,
+        Config.Handle.make(SAM),
+        Option.some(found({ isFromMe: false, handle: { address: OWNER }, text: "dinner?" })),
+        [],
+        groupConfig.people,
+        "denied"
+      ).text
+    ).toBe("[Sam replying to Alex's message “dinner?”]\n\nyes")
+
+    expect(
+      Inbound.groupMessage(reply, Config.Handle.make(SAM), Option.none(), [], groupConfig.people, "denied").text
+    ).toBe("[Sam replying to an earlier message]\n\nyes")
   })
 })

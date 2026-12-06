@@ -16,9 +16,9 @@ const decodeHandle = Schema.decodeUnknownOption(Config.Handle)
 
 const recipient = (config: Config.Config, to: Option.Option<Extension.Recipient>) =>
   Option.match(to, {
-    onNone: () => Effect.succeed(config.home),
+    onNone: () => Effect.succeed(config.owner),
     onSome: (raw) =>
-      decodeHandle(raw.toLowerCase()).pipe(
+      decodeHandle(raw).pipe(
         Option.filter((handle) => config.allow.includes(handle)),
         Effect.fromOption,
         Effect.mapError(() => new NotAllowed({ to: raw }))
@@ -28,7 +28,7 @@ const recipient = (config: Config.Config, to: Option.Option<Extension.Recipient>
 export default Extension.make({
   name: "bluebubbles",
   channel:
-    "Your reply is sent as an iMessage, in plain text: markdown is removed, so don't rely on it for structure. Long replies are split into several texts. When they reply to a particular text, their message starts with which one, in brackets. A tapback (a heart, a thumbs up) reaches you as a bracketed line saying what they reacted to: it rarely needs an answer, and an empty reply sends nothing.",
+    "Your reply is sent as an iMessage, in plain text: markdown is removed, so don't rely on it for structure. Long replies are split into several texts. In group chats, each message starts with who sent it in brackets. When someone replies to a particular text, their message starts with which one, in brackets. A tapback (a heart, a thumbs up) in a direct chat reaches you as a bracketed line saying what they reacted to: it rarely needs an answer, and an empty reply sends nothing.",
   config: Config.Config,
   run: Listener.listen,
   send: Effect.fn("BlueBubbles.send")(function*(config, notes, to, text) {

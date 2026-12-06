@@ -22,6 +22,8 @@ interface FakeBlueBubbles {
   readonly webhooks: Map<number, string>
   readonly sent: Array<{ readonly chatGuid: string; readonly message: string }>
   readonly history: Array<Sent>
+  readonly chats: Map<string, ReadonlyArray<string>>
+  readonly chatLookups: Array<{ readonly guid: string; readonly include: string }>
   readonly files: Map<string, FakeAttachment>
   readonly downloaded: Array<string>
   readonly queryWith: Array<ReadonlyArray<string>>
@@ -74,7 +76,17 @@ interface Sent {
   readonly associatedMessageGuid?: string
 }
 
-type FakeAnswer = string | null | Hook | ReadonlyArray<Hook> | { readonly guid: string } | Sent | ReadonlyArray<Sent>
+type FakeChat = { readonly guid: string; readonly participants: ReadonlyArray<{ readonly address: string }> }
+
+type FakeAnswer =
+  | string
+  | null
+  | Hook
+  | ReadonlyArray<Hook>
+  | { readonly guid: string }
+  | Sent
+  | ReadonlyArray<Sent>
+  | FakeChat
 
 const message = (from: string, body: string, minutesAgo: number, guid: string = crypto.randomUUID()): Sent => ({
   guid,
@@ -83,6 +95,21 @@ const message = (from: string, body: string, minutesAgo: number, guid: string = 
   dateCreated: Date.now() - minutesAgo * 60_000,
   handle: { address: from },
   chats: [{ guid: `iMessage;-;${from}` }]
+})
+
+const groupMessage = (
+  chatGuid: string,
+  from: string,
+  body: string,
+  overrides: Partial<Sent> = {}
+): Sent => ({
+  guid: crypto.randomUUID(),
+  text: body,
+  isFromMe: false,
+  dateCreated: Date.now(),
+  handle: { address: from },
+  chats: [{ guid: chatGuid }],
+  ...overrides
 })
 
 const noop = () => undefined
@@ -94,6 +121,8 @@ const fakeBlueBubbles = Effect.acquireRelease(
     const webhooks = new Map<number, string>()
     const sent: Array<{ chatGuid: string; message: string }> = []
     const history: Array<Sent> = []
+    const chats = new Map<string, ReadonlyArray<string>>()
+    const chatLookups: Array<{ guid: string; include: string }> = []
     const files = new Map<string, FakeAttachment>()
     const downloaded: Array<string> = []
     const queryWith: Array<ReadonlyArray<string>> = []
@@ -147,6 +176,17 @@ const fakeBlueBubbles = Effect.acquireRelease(
         return known === undefined ? response.writeHead(404).end() : answer(known)
       }
 
+      if (url.pathname.startsWith("/api/v1/chat/") && request.method === "GET") {
+        const guid = decodeURIComponent(url.pathname.split("/").at(-1) ?? "")
+        const participants = chats.get(guid)
+
+        chatLookups.push({ guid, include: url.searchParams.get("with") ?? "" })
+
+        return participants === undefined
+          ? response.writeHead(404).end()
+          : answer({ guid, participants: participants.map((address) => ({ address })) })
+      }
+
       const attachmentMatch = /^\/api\/v1\/attachment\/([^/]+)\/download$/.exec(url.pathname)
 
       if (attachmentMatch !== null && request.method === "GET") {
@@ -189,6 +229,8 @@ const fakeBlueBubbles = Effect.acquireRelease(
         webhooks,
         sent,
         history,
+        chats,
+        chatLookups,
         files,
         downloaded,
         queryWith,
@@ -201,12 +243,12 @@ const fakeBlueBubbles = Effect.acquireRelease(
   ({ server }) => Effect.promise(() => new Promise<void>((resolve) => server.close(() => resolve())))
 ).pipe(Effect.map(({ fake }): FakeBlueBubbles => fake))
 
-const configFor = (fake: FakeBlueBubbles, port: number, extra: Readonly<Record<string, string | boolean>>) =>
+const configFor = (fake: FakeBlueBubbles, port: number, extra: Partial<typeof Config.Config.Encoded>) =>
   Schema.decodeSync(Config.Config)({
     server: fake.url,
     password: "s3cret",
     allow: ["+15551234567"],
-    home: "+15551234567",
+    owner: "+15551234567",
     port,
     ...extra
   })
@@ -219,6 +261,11 @@ const deliverHook = (hook: string, data: Sent) =>
   })
 
 const text = (hook: string, from: string, body: string) => deliverHook(hook, message(from, body, 0))
+
+interface RecordedGroupTurn {
+  readonly request: Thread.GroupTurn
+  readonly hasObserver: boolean
+}
 
 const scriptedEld = (
   reply: (
@@ -233,7 +280,10 @@ const scriptedEld = (
       ReadonlyArray<{ readonly thread: string; readonly text: string; readonly images: ReadonlyArray<Thread.Image> }>
     >([])
 
+    const groupTurns = yield* Ref.make<ReadonlyArray<RecordedGroupTurn>>([])
     const steered = yield* Ref.make<ReadonlyArray<Thread.Message>>([])
+    const groupSteered = yield* Ref.make<ReadonlyArray<Thread.Message>>([])
+    const heard = yield* Ref.make<ReadonlyArray<{ readonly thread: string; readonly text: string }>>([])
 
     const fs = yield* FileSystem.FileSystem
     const storage = Directory.make(yield* fs.makeTempDirectoryScoped())
@@ -254,16 +304,31 @@ const scriptedEld = (
         yield* Ref.update(turns, (all) => [...all, { thread, text: said.text, images: said.images }])
 
         return yield* reply(thread, said, onEvent)
+      }),
+      groupTurn: Effect.fn("groupTurn")(function*(request, onEvent) {
+        yield* Ref.update(groupTurns, (all) => [...all, { request, hasObserver: Option.isSome(onEvent) }])
+
+        return yield* reply(request.thread, request.message, onEvent)
+      }),
+      groupSteer: Effect.fn("groupSteer")(function*(_, said) {
+        const ok = steers(said)
+
+        if (ok) yield* Ref.update(groupSteered, (all) => [...all, said])
+
+        return Thread.Steered.make(ok)
+      }),
+      hear: Effect.fn("hear")(function*(thread, heardText) {
+        yield* Ref.update(heard, (all) => [...all, { thread, text: heardText }])
       })
     }
 
-    return { eld, turns, steered }
+    return { eld, turns, groupTurns, steered, groupSteered, heard }
   })
 
 const listening = (
   fake: FakeBlueBubbles,
   eld: Extension.Eld,
-  extra: Readonly<Record<string, string | boolean>> = {}
+  extra: Partial<typeof Config.Config.Encoded> = {}
 ) =>
   Effect.gen(function*() {
     const port = yield* Effect.promise(freePort)
@@ -305,6 +370,14 @@ const remember = Effect.fn(function*(eld: Extension.Eld, minutesAgo: number) {
 })
 
 const settle = Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 100)))
+
+const groupExtra: Partial<typeof Config.Config.Encoded> = {
+  trusted: ["+15557654321"],
+  people: {
+    "+15551234567": "Alex",
+    "+15557654321": "Sam"
+  }
+}
 
 describe("Listener", () => {
   it.live("answers an allowed text in its chat with the model's reply", () =>
@@ -733,6 +806,201 @@ describe("Listener", () => {
 
       expect(fake.findWith).toEqual(["attachment"])
       expect((yield* Ref.get(turns)).map((turn) => turn.text)).toEqual(["[Replying to their image]\n\nthis one"])
+    })))
+
+  it.live("passively hears non-mention group messages without waking the model", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const chatGuid = "iMessage;+;chat-sam"
+
+      fake.chats.set(chatGuid, ["+15551234567", "+15557654321"])
+
+      const { eld, groupTurns, heard } = yield* scriptedEld(() => Effect.succeed(Thread.Reply.make("should not reply")))
+      const { hook } = yield* listening(fake, eld, groupExtra)
+
+      yield* Effect.promise(() => deliverHook(hook, groupMessage(chatGuid, "+15557654321", "what about Thai food?")))
+      yield* settle
+
+      expect(yield* Ref.get(heard)).toEqual([{ thread: "sam", text: "[Sam] what about Thai food?" }])
+      expect(yield* Ref.get(groupTurns)).toEqual([])
+      expect(fake.sent).toEqual([])
+      expect(fake.chatLookups).toEqual([{ guid: chatGuid, include: "participants" }])
+    })))
+
+  it.live("wakes on group mention, suppresses traces even when trace is enabled, and replies to the group", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const chatGuid = "iMessage;+;chat-sam"
+
+      fake.chats.set(chatGuid, ["+15551234567", "+15557654321"])
+
+      const { eld, groupTurns } = yield* scriptedEld(() => Effect.succeed(Thread.Reply.make("Thai sounds great!")))
+      const { hook } = yield* listening(fake, eld, { ...groupExtra, trace: true })
+
+      yield* Effect.promise(() => deliverHook(hook, groupMessage(chatGuid, "+15557654321", "hey eld, Thai or sushi?")))
+      yield* Effect.promise(() => fake.delivered(1))
+
+      expect(yield* Ref.get(groupTurns)).toEqual([
+        {
+          request: {
+            thread: "sam",
+            members: ["Alex", "Sam"],
+            message: { text: "[Sam] hey eld, Thai or sushi?", images: [] },
+            commands: "denied"
+          },
+          hasObserver: false
+        }
+      ])
+      expect(fake.sent).toEqual([{ chatGuid, message: "Thai sounds great!" }])
+    })))
+
+  it.live("wakes on a group reply to eld's message with speaker and target attribution", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const chatGuid = "iMessage;+;chat-sam"
+
+      fake.chats.set(chatGuid, ["+15551234567", "+15557654321"])
+      fake.history.push(groupMessage(chatGuid, "+15551234567", "Thai at 7?", { guid: "eld-msg", isFromMe: true }))
+
+      const { eld, groupTurns } = yield* scriptedEld(() => Effect.succeed(Thread.Reply.make("booked it")))
+      const { hook } = yield* listening(fake, eld, groupExtra)
+
+      yield* Effect.promise(() =>
+        deliverHook(hook, groupMessage(chatGuid, "+15557654321", "yes please", { threadOriginatorGuid: "eld-msg" }))
+      )
+      yield* Effect.promise(() => fake.delivered(1))
+
+      expect(yield* Ref.get(groupTurns)).toEqual([
+        {
+          request: {
+            thread: "sam",
+            members: ["Alex", "Sam"],
+            message: { text: "[Sam replying to your message “Thai at 7?”]\n\nyes please", images: [] },
+            commands: "denied"
+          },
+          hasObserver: false
+        }
+      ])
+      expect(fake.sent).toEqual([{ chatGuid, message: "booked it" }])
+    })))
+
+  it.live("runs owner slash commands in groups without steering and with commands allowed", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const chatGuid = "iMessage;+;chat-sam"
+
+      fake.chats.set(chatGuid, ["+15551234567", "+15557654321"])
+
+      const { eld, groupTurns, groupSteered } = yield* scriptedEld(
+        () => Effect.succeed(Thread.Reply.make("Started a new conversation.")),
+        () => true
+      )
+
+      const { hook } = yield* listening(fake, eld, groupExtra)
+
+      yield* Effect.promise(() => deliverHook(hook, groupMessage(chatGuid, "+15551234567", "/new")))
+      yield* Effect.promise(() => fake.delivered(1))
+
+      expect(yield* Ref.get(groupSteered)).toEqual([])
+      expect(yield* Ref.get(groupTurns)).toEqual([
+        {
+          request: {
+            thread: "sam",
+            members: ["Alex", "Sam"],
+            message: { text: "/new", images: [] },
+            commands: "allowed"
+          },
+          hasObserver: false
+        }
+      ])
+      expect(fake.sent).toEqual([{ chatGuid, message: "Started a new conversation." }])
+    })))
+
+  it.live("blocks a group chat immediately if an untrusted participant is added mid-conversation", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const chatGuid = "iMessage;+;chat-sam"
+
+      fake.chats.set(chatGuid, ["+15551234567", "+15557654321"])
+
+      const { eld, groupTurns, heard } = yield* scriptedEld(() => Effect.succeed(Thread.Reply.make("hi Sam")))
+      const { hook } = yield* listening(fake, eld, groupExtra)
+
+      yield* Effect.promise(() => deliverHook(hook, groupMessage(chatGuid, "+15557654321", "eld hello")))
+      yield* Effect.promise(() => fake.delivered(1))
+
+      fake.chats.set(chatGuid, ["+15551234567", "+15557654321", "+15559999999"])
+
+      yield* Effect.promise(() => deliverHook(hook, groupMessage(chatGuid, "+15557654321", "eld are you still here?")))
+      yield* Effect.promise(() => deliverHook(hook, groupMessage(chatGuid, "+15557654321", "just chatting")))
+      yield* settle
+
+      expect(fake.chatLookups).toHaveLength(3)
+      expect(yield* Ref.get(groupTurns)).toHaveLength(1)
+      expect(yield* Ref.get(heard)).toEqual([])
+      expect(fake.sent).toEqual([{ chatGuid, message: "hi Sam" }])
+    })))
+
+  it.live("does not look up replied-to messages for untrusted groups and fails closed on chat 404", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const untrustedGuid = "iMessage;+;chat-untrusted"
+      const missingGuid = "iMessage;+;chat-missing"
+
+      fake.chats.set(untrustedGuid, ["+15551234567", "+15557654321", "+15559999999"])
+      fake.history.push(groupMessage(untrustedGuid, "+15551234567", "secret", { guid: "orig-1", isFromMe: true }))
+
+      const { eld, groupTurns, heard } = yield* scriptedEld(() => Effect.succeed(Thread.Reply.make("should not reply")))
+      const { hook } = yield* listening(fake, eld, groupExtra)
+
+      yield* Effect.promise(() =>
+        deliverHook(
+          hook,
+          groupMessage(untrustedGuid, "+15557654321", "eld reply", { threadOriginatorGuid: "orig-1" })
+        )
+      )
+      yield* Effect.promise(() =>
+        deliverHook(
+          hook,
+          groupMessage(missingGuid, "+15557654321", "eld reply", { threadOriginatorGuid: "orig-1" })
+        )
+      )
+      yield* settle
+
+      expect(fake.chatLookups).toEqual([
+        { guid: untrustedGuid, include: "participants" },
+        { guid: missingGuid, include: "participants" }
+      ])
+      expect(fake.findWith).toEqual([])
+      expect(yield* Ref.get(groupTurns)).toEqual([])
+      expect(yield* Ref.get(heard)).toEqual([])
+      expect(fake.sent).toEqual([])
+    })))
+
+  it.live("sends group replies through the shortcut with all group recipients when shortcut is set", () =>
+    services(Effect.gen(function*() {
+      const fake = yield* fakeBlueBubbles
+      const shortcuts = yield* fakeShortcuts(0)
+      const chatGuid = "iMessage;+;chat-sam"
+
+      fake.chats.set(chatGuid, ["+15551234567", "+15557654321"])
+
+      const { eld } = yield* scriptedEld(() => Effect.succeed(Thread.Reply.make("see you at 7")))
+
+      const { hook } = yield* listening(fake, eld, { ...groupExtra, shortcut: "eld send" }).pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, shortcuts.spawner)
+      )
+
+      yield* Effect.promise(() => deliverHook(hook, groupMessage(chatGuid, "+15557654321", "eld confirm 7pm")))
+
+      const runs = yield* Ref.get(shortcuts.runs).pipe(
+        Effect.repeat({ until: (all) => all.length > 0, schedule: Schedule.spaced("10 millis") })
+      )
+
+      expect(runs.map((run) => run.input)).toEqual([
+        { to: ["+15551234567", "+15557654321"], text: "see you at 7" }
+      ])
+      expect(fake.sent).toEqual([])
     })))
 
   it.live("removes its webhook when it stops", () =>

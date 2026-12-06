@@ -1,4 +1,4 @@
-import { Option, Schema } from "effect"
+import { Schema } from "effect"
 import type { Thread } from "eld"
 import * as Config from "./Config.ts"
 import type * as Trace from "./Trace.ts"
@@ -43,9 +43,12 @@ export const parts = (text: string): ReadonlyArray<Part> => {
   return rest === "" ? out : [...out, Part.make(rest)]
 }
 
-export const direct = (handle: Config.Handle): Wire.ChatGuid => Wire.ChatGuid.make(`any;-;${handle}`)
+export const Target = Schema.TaggedUnion({
+  Direct: { chat: Wire.ChatGuid, to: Config.Handle },
+  Group: { chat: Wire.ChatGuid, recipients: Schema.NonEmptyArray(Config.Handle) }
+}).annotate({ identifier: "OutboundTarget" })
 
-const decodeHandle = Schema.decodeUnknownOption(Config.Handle)
+export type Target = typeof Target.Type
 
-export const handleOf = (chat: Wire.ChatGuid): Option.Option<Config.Handle> =>
-  Option.flatMap(Option.fromNullishOr(/^[^;]+;-;(.+)$/.exec(chat)?.[1]), (raw) => decodeHandle(raw.toLowerCase()))
+export const direct = (handle: Config.Handle): Target =>
+  Target.cases.Direct.make({ chat: Wire.ChatGuid.make(`any;-;${handle}`), to: handle })

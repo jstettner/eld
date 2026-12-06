@@ -1,7 +1,9 @@
 import { Effect, FileSystem, Ref, Schema, Sink, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
-const Input = Schema.fromJsonString(Schema.Struct({ to: Schema.String, text: Schema.String }))
+const Input = Schema.fromJsonString(
+  Schema.Struct({ to: Schema.Union([Schema.String, Schema.Array(Schema.String)]), text: Schema.String })
+)
 
 const decodeInput = Schema.decodeUnknownEffect(Input)
 

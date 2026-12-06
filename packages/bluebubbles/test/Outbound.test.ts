@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Option } from "effect"
 import * as Config from "../src/Config.ts"
 import * as Outbound from "../src/Outbound.ts"
 import * as Wire from "../src/Wire.ts"
@@ -24,18 +23,14 @@ describe("Outbound", () => {
     expect(Outbound.parts("  ")).toEqual([])
   })
 
-  it("addresses a direct chat by handle", () => {
-    expect(Outbound.direct(Config.Handle.make("+15551234567"))).toBe("any;-;+15551234567")
-  })
+  it("builds a direct target from a handle", () => {
+    const handle = Config.Handle.make("+15551234567")
 
-  it("finds the person in a direct chat, by the handle the allowlist uses", () => {
-    expect(Outbound.handleOf(Wire.ChatGuid.make("iMessage;-;Ben@Example.com"))).toEqual(
-      Option.some("ben@example.com")
+    expect(Outbound.direct(handle)).toEqual(
+      Outbound.Target.cases.Direct.make({
+        chat: Wire.ChatGuid.make("any;-;+15551234567"),
+        to: handle
+      })
     )
-    expect(Outbound.handleOf(Outbound.direct(Config.Handle.make("+15551234567")))).toEqual(Option.some("+15551234567"))
-  })
-
-  it("finds no one person in a group chat", () => {
-    expect(Outbound.handleOf(Wire.ChatGuid.make("iMessage;+;chat123456"))).toEqual(Option.none())
   })
 })

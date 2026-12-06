@@ -15,6 +15,17 @@ export type ChatGuid = typeof ChatGuid.Type
 
 const Address = Schema.NonEmptyString.pipe(Schema.brand("Address"))
 
+const Participant = Schema.Struct({ address: Address }).annotate({ identifier: "BlueBubblesParticipant" })
+
+export const Chat = Schema.Struct({
+  guid: ChatGuid,
+  participants: Schema.optionalKey(Schema.Array(Participant))
+}).annotate({ identifier: "BlueBubblesChat" })
+
+export type Chat = typeof Chat.Type
+
+export const FetchedChat = Schema.Struct({ data: Chat })
+
 const Body = Schema.String.pipe(Schema.brand("MessageBody"))
 
 export const EventType = Schema.String.pipe(Schema.brand("EventType"))
@@ -66,7 +77,7 @@ export const Message = Schema.Struct({
   dateCreated: Schema.optionalKey(Schema.NullOr(SentAt)),
   text: Schema.optionalKey(Schema.NullOr(Body)),
   isFromMe: FromMe,
-  handle: Schema.optionalKey(Schema.NullOr(Schema.Struct({ address: Address }))),
+  handle: Schema.optionalKey(Schema.NullOr(Participant)),
   chats: Schema.optionalKey(Schema.Array(Schema.Struct({ guid: ChatGuid }))),
   attachments: Schema.optionalKey(Schema.NullOr(Schema.Array(Attachment))),
   associatedMessageType: Schema.optionalKey(Schema.NullOr(ReactionType)),

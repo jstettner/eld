@@ -1,13 +1,13 @@
 ---
 name: bluebubbles
-description: Set up and configure iMessage for eld through BlueBubbles Server, including allowlists, sending via Shortcuts, the send_message tool, and live tool-call traces. Use when the person wants to connect iMessage, change BlueBubbles settings in eld.json, or turn tool traces on or off.
+description: Set up and configure iMessage for eld through BlueBubbles Server, including allowlists, trusted group chats, sending via Shortcuts, the send_message tool, and live tool-call traces. Use when the person wants to connect iMessage, configure group chats, change BlueBubbles settings in eld.json, or turn tool traces on or off.
 ---
 
 # BlueBubbles
 
 `@eld/bluebubbles` connects eld to iMessage through [BlueBubbles Server](https://bluebubbles.app). The listener answers
-texts from people on an allowlist (one thread per person), and sessions that load its pi extension can text them with
-`send_message`.
+direct texts from people on an allowlist (one thread per person), joins trusted group chats when mentioned, and lets
+sessions that load its pi extension text people with `send_message`.
 
 ## Onboarding
 
@@ -32,16 +32,25 @@ Then add the listener and session to `eld.json` (adding `compactAfterIdle` keeps
     "imessage": {
       "compactAfterIdle": 120,
       "extensions": ["/path/to/eld/packages/bluebubbles/src/extension.ts"]
+    },
+    "imessage-group": {
+      "compactAfterIdle": 120
     }
   },
   "listeners": [
     {
       "module": "/path/to/eld/packages/bluebubbles/src/eld.ts",
       "session": "imessage",
+      "groupSession": "imessage-group",
       "config": {
         "password": { "secret": "bluebubbles-password" },
         "allow": ["+15551234567"],
-        "home": "+15551234567"
+        "owner": "+15551234567",
+        "trusted": ["+15557654321"],
+        "people": {
+          "+15551234567": "Alex",
+          "+15557654321": "Sam"
+        }
       }
     }
   ]
@@ -51,19 +60,33 @@ Then add the listener and session to `eld.json` (adding `compactAfterIdle` keeps
 Add `/path/to/eld/packages/bluebubbles/src/extension.ts` to any other session (like `proactive`) that should be able to
 text people with `send_message`.
 
-To verify sending once the daemon is running, run `eld send "hi from eld"` — it texts `home` directly.
+To verify sending once the daemon is running, run `eld send "hi from eld"` — it texts `owner` directly.
 
 ## Config keys
 
-| Key        |                                                                                     |
-| ---------- | ----------------------------------------------------------------------------------- |
-| `password` | BlueBubbles Server's password, referenced as `{ "secret": "bluebubbles-password" }` |
-| `allow`    | Phone numbers (`+1…`) or emails eld answers and may text                            |
-| `home`     | Default recipient for `send_message` and `eld send`; must be on `allow`             |
-| `server`   | BlueBubbles Server URL, default `http://127.0.0.1:1234`                             |
-| `port`     | Local port for BlueBubbles webhooks on `127.0.0.1`, default `8645`                  |
-| `shortcut` | Send through a macOS Shortcut instead of BlueBubbles AppleScript                    |
-| `trace`    | Send `>` bubbles summarizing tool calls while a turn runs, default `false`          |
+| Key        |                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------- |
+| `password` | BlueBubbles Server's password, referenced as `{ "secret": "bluebubbles-password" }`   |
+| `allow`    | Phone numbers (`+1…`) or emails eld answers in direct chats and may text              |
+| `owner`    | Default recipient for `send_message` and `eld send`; must be on `allow`               |
+| `trusted`  | Handles trusted in group chats alongside `owner`, default `[]`                        |
+| `people`   | Map of handle to display name for group thread names and speaker labels, default `{}` |
+| `server`   | BlueBubbles Server URL, default `http://127.0.0.1:1234`                               |
+| `port`     | Local port for BlueBubbles webhooks on `127.0.0.1`, default `8645`                    |
+| `shortcut` | Send through a macOS Shortcut instead of BlueBubbles AppleScript                      |
+| `trace`    | Send `>` bubbles summarizing tool calls in direct chats, default `false`              |
+
+## Trusted group chats
+
+Configure `groupSession` on the listener (using a separate session with narrower skills/tools than the direct session),
+list trusted co-participants in `trusted`, and optionally map handles to display names in `people`:
+
+- Membership is checked live against BlueBubbles on every message: a group chat is accepted only when `owner` is in the
+  chat and every other participant is in `trusted`. Adding anyone else immediately stops eld from participating.
+- Group chats are mention-only: other messages are recorded passively for context, and eld only wakes when someone
+  mentions `eld` (whole word, case-insensitive), replies directly to one of eld's messages, or when `owner` sends a
+  slash command (`/new`, `/compact`, `/status`).
+- Group tapbacks are ignored, and `trace` bubbles are always disabled in group chats.
 
 ## Showing tool activity (`trace`)
 
@@ -77,7 +100,7 @@ text:
   "config": {
     "password": { "secret": "bluebubbles-password" },
     "allow": ["+15551234567"],
-    "home": "+15551234567",
+    "owner": "+15551234567",
     "trace": true
   }
 }
@@ -108,4 +131,4 @@ If macOS Automation permissions fail to stick and BlueBubbles logs `Not authoriz
 1. Have the person open `packages/bluebubbles/shortcuts/eld send.shortcut` in eld's account and add it.
 2. Add `"shortcut": "eld send"` to the listener's `config`, run `eld check`, and run `eld restart`.
 
-Incoming texts still arrive through BlueBubbles, and `trace` bubbles send through the shortcut too.
+Incoming texts still arrive through BlueBubbles, and Shortcuts handles direct replies, group replies, and direct `trace` bubbles.

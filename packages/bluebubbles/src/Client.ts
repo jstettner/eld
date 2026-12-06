@@ -14,6 +14,7 @@ const calls = {
   send: "send a message through BlueBubbles",
   since: "ask BlueBubbles for messages eld missed",
   find: "ask BlueBubbles for the message a text points to",
+  chat: "ask BlueBubbles for a chat's participants",
   attachment: "download an attachment from BlueBubbles"
 }
 
@@ -135,6 +136,16 @@ export const make = Effect.fn("Client.make")(function*(config: Config.Config) {
     )
   })
 
+  const chat = Effect.fn("Client.chat")(function*(guid: Wire.ChatGuid) {
+    return yield* HttpClientRequest.get(`/api/v1/chat/${encodeURIComponent(guid)}`).pipe(
+      HttpClientRequest.setUrlParam("with", "participants"),
+      idempotent.execute,
+      Effect.flatMap(HttpClientResponse.schemaBodyJson(Wire.FetchedChat)),
+      Effect.map((answer) => answer.data),
+      Effect.mapError(failed("chat"))
+    )
+  })
+
   const attachment = Effect.fn("Client.attachment")(function*(guid: Wire.AttachmentGuid) {
     return yield* downloads.get(`/api/v1/attachment/${encodeURIComponent(guid)}/download`).pipe(
       Effect.flatMap((response) =>
@@ -149,5 +160,5 @@ export const make = Effect.fn("Client.make")(function*(config: Config.Config) {
     )
   })
 
-  return { ping, webhooks, register, remove, send, since, find, attachment }
+  return { ping, webhooks, register, remove, send, since, find, chat, attachment }
 })

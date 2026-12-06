@@ -2,7 +2,6 @@ import { Effect, FileSystem, Schema } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import * as Config from "./Config.ts"
 import * as Outbound from "./Outbound.ts"
-import * as Wire from "./Wire.ts"
 
 const PROGRAM = "/usr/bin/shortcuts"
 
@@ -26,22 +25,18 @@ class TimedOut extends Schema.TaggedError<TimedOut>()("TimedOut", {}) {
   }
 }
 
-class NotDirect extends Schema.TaggedError<NotDirect>()("NotDirect", { chat: Wire.ChatGuid }) {
-  override get message(): string {
-    return `can only text one person, and ${this.chat} isn't a direct chat`
-  }
-}
-
 export class ShortcutError extends Schema.TaggedError<ShortcutError>()("ShortcutError", {
   shortcut: Config.ShortcutName,
-  reason: Schema.Union([NotRun, Exited, TimedOut, NotDirect])
+  reason: Schema.Union([NotRun, Exited, TimedOut])
 }) {
   override get message(): string {
     return `the shortcut "${this.shortcut}" ${this.reason.message}`
   }
 }
 
-const Input = Schema.Struct({ to: Config.Handle, text: Outbound.Part }).annotate({ identifier: "ShortcutInput" })
+const Recipients = Schema.Union([Config.Handle, Schema.NonEmptyArray(Config.Handle)])
+
+const Input = Schema.Struct({ to: Recipients, text: Outbound.Part }).annotate({ identifier: "ShortcutInput" })
 
 const encodeInput = Schema.encodeEffect(Schema.fromJsonString(Input))
 
@@ -52,7 +47,7 @@ export const make = Effect.fn("Shortcut.make")(function*(shortcut: Config.Shortc
   const notRun = (cause: unknown) => failed(new NotRun({ cause }))
 
   const run = Effect.fn("Shortcut.run")(
-    function*(to: Config.Handle, text: Outbound.Part) {
+    function*(to: typeof Recipients.Type, text: Outbound.Part) {
       const input = yield* fs.makeTempFileScoped({ prefix: "eld-", suffix: ".json" }).pipe(Effect.mapError(notRun))
       const json = yield* encodeInput({ to, text }).pipe(Effect.orDie)
 
@@ -70,10 +65,11 @@ export const make = Effect.fn("Shortcut.make")(function*(shortcut: Config.Shortc
   )
 
   const send = Effect.fn("Shortcut.send")(
-    function*(chat: Wire.ChatGuid, text: Outbound.Message) {
-      const to = yield* Effect.fromOption(Outbound.handleOf(chat)).pipe(
-        Effect.mapError(() => failed(new NotDirect({ chat })))
-      )
+    function*(target: Outbound.Target, text: Outbound.Message) {
+      const to = Outbound.Target.match(target, {
+        Direct: ({ to: recipient }) => recipient,
+        Group: ({ recipients }) => recipients
+      })
 
       yield* Effect.forEach(Outbound.parts(text), (part) => run(to, part), { discard: true })
     }
