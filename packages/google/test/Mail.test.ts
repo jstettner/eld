@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Option, Schema } from "effect"
 import { Time } from "eld"
-import * as Mail from "../src/Mail.ts"
+import * as Mail from "../src/Mail/Mail.ts"
 import * as Wire from "../src/Wire.ts"
 
 const encoded = (text: string) => Wire.Encoded.make(Buffer.from(text, "utf8").toString("base64url"))
@@ -91,6 +91,54 @@ describe("Mail.compose", () => {
   it("keeps a reply's subject when it already starts with Re:", () => {
     expect(Mail.replySubject("RE: plans")).toBe("RE: plans")
     expect(Mail.replySubject("plans")).toBe("Re: plans")
+  })
+})
+
+describe("Mail.replyDraft", () => {
+  it("threads Reply-To, Message-ID and References, and lets explicit recipients override", () => {
+    const original = message({
+      headers: headers({
+        From: "Alice <alice@x.com>",
+        "Reply-To": "reply@x.com",
+        Subject: "Weekend",
+        "Message-ID": "<msg-2@x.com>",
+        References: "<msg-1@x.com>"
+      })
+    })
+
+    const defaultReply = Mail.replyDraft(original, Mail.Body.make("Sounds good"), [], [], [])
+
+    expect(defaultReply.to).toEqual(["reply@x.com"])
+    expect(defaultReply.subject).toBe("Re: Weekend")
+    expect(defaultReply.inReplyTo).toBe("<msg-2@x.com>")
+    expect(defaultReply.references).toBe("<msg-1@x.com> <msg-2@x.com>")
+
+    const override = Mail.replyDraft(
+      original,
+      Mail.Body.make("Adding Bob"),
+      [Mail.address("bob@x.com")],
+      [Mail.address("carol@x.com")],
+      []
+    )
+
+    expect(override.to).toEqual(["bob@x.com"])
+    expect(override.cc).toEqual(["carol@x.com"])
+  })
+})
+
+describe("Mail.resolveLabel", () => {
+  const decodeLabel = Schema.decodeUnknownSync(Wire.Label)
+
+  const known = [
+    decodeLabel({ id: "Label_1", name: "Work" }),
+    decodeLabel({ id: "INBOX", name: "INBOX" })
+  ]
+
+  it("matches by exact id or case-insensitive name, and returns none when absent", () => {
+    expect(Mail.resolveLabel(known, Mail.LabelQuery.make("Label_1"))).toEqual(Option.some("Label_1"))
+    expect(Mail.resolveLabel(known, Mail.LabelQuery.make("work"))).toEqual(Option.some("Label_1"))
+    expect(Mail.resolveLabel(known, Mail.LabelQuery.make("inbox"))).toEqual(Option.some("INBOX"))
+    expect(Mail.resolveLabel(known, Mail.LabelQuery.make("Missing"))).toEqual(Option.none())
   })
 })
 

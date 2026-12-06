@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Option } from "effect"
-import * as Calendar from "../src/Calendar.ts"
+import * as Calendar from "../src/Calendar/Calendar.ts"
 import * as Wire from "../src/Wire.ts"
 
 describe("Calendar.body", () => {
@@ -19,11 +19,17 @@ describe("Calendar.body", () => {
   })
 })
 
-describe("Calendar.timed", () => {
-  it("accepts a time only with its offset", () => {
-    expect(Calendar.timed(Calendar.at("2026-12-01T09:00:00-05:00"))).toBe(true)
-    expect(Calendar.timed(Calendar.at("2026-12-01T09:00:00Z"))).toBe(true)
-    expect(Calendar.timed(Calendar.at("2026-12-01T09:00:00"))).toBe(false)
+describe("Calendar.isMoment", () => {
+  it("accepts a valid date or offset timestamp, and refuses invalid dates or local timestamps", () => {
+    expect(Calendar.isMoment(Calendar.at("2026-12-01"))).toBe(true)
+    expect(Calendar.isMoment(Calendar.at("2026-12-01T09:00:00-05:00"))).toBe(true)
+    expect(Calendar.isMoment(Calendar.at("2026-12-01T09:00:00Z"))).toBe(true)
+    expect(Calendar.isMoment(Calendar.at("2026-12-01T09:00:00"))).toBe(false)
+    expect(Calendar.isMoment(Calendar.at("tomorrow"))).toBe(false)
+    expect(Calendar.isMoment(Calendar.at("2026-13-45"))).toBe(false)
+    expect(Calendar.isMoment(Calendar.at("2026-02-30"))).toBe(false)
+    expect(Calendar.isMoment(Calendar.at("fooZ"))).toBe(false)
+    expect(Calendar.isMoment(Calendar.at("2026-12-01T99:00:00Z"))).toBe(false)
   })
 })
 

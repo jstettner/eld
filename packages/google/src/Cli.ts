@@ -1,10 +1,12 @@
-import { Console, DateTime, Effect, Option, Path, Schema, Stdio, Stream } from "effect"
+import { Console, Effect, Option, Path, Schema, Stdio, Stream } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
 import * as Paths from "eld/Paths"
-import * as Attachment from "./Attachment.ts"
-import * as Calendar from "./Calendar.ts"
+import type * as Attachment from "./Attachment.ts"
+import * as Calendar from "./Calendar/Calendar.ts"
+import * as CalendarOperations from "./Calendar/Operations.ts"
 import * as Client from "./Client.ts"
-import * as Mail from "./Mail.ts"
+import * as Mail from "./Mail/Mail.ts"
+import * as MailOperations from "./Mail/Operations.ts"
 import * as Wire from "./Wire.ts"
 
 const out = (
@@ -31,30 +33,6 @@ class Refused
   }
 }
 
-class EventNotFound extends Schema.TaggedError<EventNotFound>()("EventNotFound", {
-  calendar: Wire.CalendarId,
-  event: Wire.EventId,
-  cause: Schema.Defect()
-}) {
-  override get message(): string {
-    return `event ${this.event} wasn't found on the ${this.calendar} calendar (HTTP 404); if it's on a shared calendar, pass --calendar <address>`
-  }
-}
-
-class AttachmentNotFound extends Schema.TaggedError<AttachmentNotFound>()("AttachmentNotFound", {
-  messageId: Wire.MessageId,
-  part: Wire.PartId,
-  available: Schema.Array(Wire.PartId)
-}) {
-  override get message(): string {
-    return this.available.length === 0
-      ? `message ${this.messageId} has no attachments`
-      : `message ${this.messageId} has no attachment ${this.part} (available: ${this.available.join(", ")})`
-  }
-}
-
-const PRIMARY = Wire.CalendarId.make("primary")
-
 const refuse = (issue: string) => Effect.fail(new Refused({ issue: Refused.fields.issue.make(issue) }))
 
 const stdinText = Effect.gen(function*() {
@@ -76,13 +54,14 @@ const messageId = Argument.String("id").pipe(
 const search = Command.make(
   "search",
   {
-    query: Argument.String("query").pipe(Argument.withDescription("A Gmail search, as in Gmail's search box")),
+    query: Argument.String("query").pipe(
+      Argument.withSchema(Mail.Query),
+      Argument.withDescription("A Gmail search, as in Gmail's search box")
+    ),
     max: Flag.Int("max").pipe(Flag.withDefault(20), Flag.withDescription("At most this many messages"))
   },
   Effect.fn(function*({ query, max }) {
-    const client = yield* Client.make
-
-    yield* out((yield* client.search(query, Client.max(max))).map(Mail.summary))
+    yield* out(yield* MailOperations.search(query, Client.max(max)))
   })
 ).pipe(
   Command.withDescription("Messages matching a Gmail search: id, thread, from, to, subject, date, snippet, labels")
@@ -92,9 +71,7 @@ const get = Command.make(
   "get",
   { id: messageId },
   Effect.fn(function*({ id }) {
-    const client = yield* Client.make
-
-    yield* out(Mail.full(yield* client.message(id, "full")))
+    yield* out(yield* MailOperations.get(id))
   })
 ).pipe(Command.withDescription("One message, with its plain-text body and attachments"))
 
@@ -107,9 +84,7 @@ const thread = Command.make(
     )
   },
   Effect.fn(function*({ id }) {
-    const client = yield* Client.make
-
-    yield* out((yield* client.thread(id)).map(Mail.full))
+    yield* out(yield* MailOperations.thread(id))
   })
 ).pipe(Command.withDescription("Every message in a thread, oldest first, with bodies and attachments"))
 
@@ -127,33 +102,10 @@ const attachment = Command.make(
     )
   },
   Effect.fn(function*({ id, part, out: destination }) {
-    const client = yield* Client.make
     const path = yield* Path.Path
-    const message = yield* client.message(id, "full")
-
-    const found = yield* Effect.fromOption(Mail.attachmentPart(message, part)).pipe(
-      Effect.mapError(() =>
-        new AttachmentNotFound({
-          messageId: id,
-          part,
-          available: Mail.attachments(message).map((each) => each.id)
-        })
-      )
-    )
-
-    const bytes = yield* Mail.AttachmentSource.match(found.source, {
-      Inline: ({ data }) => Effect.succeed(Mail.decodeBytes(data)),
-      External: ({ attachmentId }) =>
-        Effect.map(
-          client.attachment(id, attachmentId),
-          (body) => body.data === undefined ? new Uint8Array(0) : Mail.decodeBytes(body.data)
-        ),
-      Empty: () => Effect.succeed(new Uint8Array(0))
-    })
-
     const target = Option.map(destination, (each) => Paths.File.make(path.resolve(each)))
 
-    yield* out(yield* Attachment.read(found, bytes, target))
+    yield* out(yield* MailOperations.attachment(id, part, target))
   })
 ).pipe(Command.withDescription("Read or save an email attachment"))
 
@@ -173,17 +125,15 @@ const send = Command.make(
 
     if (to.length === 0) return yield* refuse("give --to")
 
-    const client = yield* Client.make
-
-    const sent = yield* client.send({
-      to: to.map(Mail.address),
-      cc: list(flags.cc).map(Mail.address),
-      bcc: list(flags.bcc).map(Mail.address),
-      subject: Mail.subject(flags.subject),
-      body: yield* bodyOf(flags.body)
-    }, Option.none())
-
-    yield* out({ action: "sent", ...sent })
+    yield* out(
+      yield* MailOperations.send({
+        to: to.map(Mail.address),
+        cc: list(flags.cc).map(Mail.address),
+        bcc: list(flags.bcc).map(Mail.address),
+        subject: Mail.subject(flags.subject),
+        body: yield* bodyOf(flags.body)
+      })
+    )
   })
 ).pipe(Command.withDescription("Send a plain-text email from the account eld signs in as"))
 
@@ -191,23 +141,15 @@ const reply = Command.make(
   "reply",
   { id: messageId, ...recipients, body },
   Effect.fn(function*(flags) {
-    const client = yield* Client.make
-    const original = yield* client.message(flags.id, "metadata")
-    const messageHeader = Mail.header(original, "Message-ID")
-    const references = [Mail.header(original, "References"), messageHeader].filter((each) => each !== "").join(" ")
-    const to = list(flags.to)
-
-    const sent = yield* client.send({
-      to: (to.length > 0 ? to : [Mail.header(original, "Reply-To") || Mail.header(original, "From")]).map(Mail.address),
-      cc: list(flags.cc).map(Mail.address),
-      bcc: list(flags.bcc).map(Mail.address),
-      subject: Mail.subject(Mail.replySubject(Mail.header(original, "Subject"))),
-      body: yield* bodyOf(flags.body),
-      inReplyTo: messageHeader === "" ? undefined : Mail.MessageIdHeader.make(messageHeader),
-      references: references === "" ? undefined : Mail.ReferencesHeader.make(references)
-    }, Option.some(original.threadId))
-
-    yield* out({ action: "sent", ...sent })
+    yield* out(
+      yield* MailOperations.reply(
+        flags.id,
+        yield* bodyOf(flags.body),
+        list(flags.to).map(Mail.address),
+        list(flags.cc).map(Mail.address),
+        list(flags.bcc).map(Mail.address)
+      )
+    )
   })
 ).pipe(Command.withDescription("Reply in a message's thread; to its sender unless --to says otherwise"))
 
@@ -215,9 +157,7 @@ const labels = Command.make(
   "labels",
   {},
   Effect.fn(function*() {
-    const client = yield* Client.make
-
-    yield* out(yield* client.labels)
+    yield* out(yield* MailOperations.labels())
   })
 ).pipe(Command.withDescription("Gmail's labels, with their ids"))
 
@@ -232,23 +172,13 @@ const label = Command.make(
     )
   },
   Effect.fn(function*({ id, add, remove }) {
-    const client = yield* Client.make
-    const known = yield* client.labels
-
-    const resolve = Effect.fn(function*(names: ReadonlyArray<string>) {
-      return yield* Effect.forEach(names, (name) =>
-        Option.match(
-          Option.fromNullishOr(
-            known.find((each) => each.id === name || each.name.toLowerCase() === name.toLowerCase())
-          ),
-          { onNone: () => refuse(`Gmail has no label ${name}`), onSome: (each) => Effect.succeed(each.id) }
-        ))
-    })
-
-    const changes = Mail.labelChanges(yield* resolve(list(add)), yield* resolve(list(remove)))
-    const changed = yield* client.label(id, changes.add, changes.remove)
-
-    yield* out({ id: changed.id, labels: changed.labelIds ?? [] })
+    yield* out(
+      yield* MailOperations.label(
+        id,
+        list(add).map((each) => Mail.LabelQuery.make(each)),
+        list(remove).map((each) => Mail.LabelQuery.make(each))
+      )
+    )
   })
 ).pipe(Command.withDescription("Add or remove labels on a message (archive: --remove INBOX)"))
 
@@ -281,17 +211,6 @@ const eventId = Argument.String("event").pipe(
   Argument.withDescription("A calendar event id")
 )
 
-const moment = (value: string) =>
-  Calendar.timed(Calendar.at(value)) || /^\d{4}-\d{2}-\d{2}$/.test(value)
-    ? Effect.succeed(Calendar.at(value))
-    : refuse(`${value} needs a time zone offset (2026-11-27T09:00:00-05:00), or is a date (2026-11-27)`)
-
-const optionalMoments = (value: Option.Option<string>) =>
-  Option.match(value, { onNone: () => Effect.succeedNone, onSome: (each) => Effect.asSome(moment(each)) })
-
-const optionalMoment = (value: Option.Option<string>) =>
-  Option.match(value, { onNone: () => Effect.undefined, onSome: moment })
-
 const events = Command.make(
   "list",
   {
@@ -306,26 +225,13 @@ const events = Command.make(
     )
   },
   Effect.fn(function*({ calendar, from, to }) {
-    const client = yield* Client.make
-    const zone = yield* DateTime.CurrentTimeZone
-    const now = yield* DateTime.now
-
-    const { start, end } = yield* Option.match(
-      Calendar.range(yield* optionalMoments(from), yield* optionalMoments(to), now, zone),
-      { onNone: () => refuse("--from or --to isn't a date"), onSome: Effect.succeed }
+    yield* out(
+      yield* CalendarOperations.list(
+        calendar,
+        Option.map(from, Calendar.at),
+        Option.map(to, Calendar.at)
+      )
     )
-
-    const ids = yield* Option.match(calendar, {
-      onNone: () => Effect.map(client.calendars(), Calendar.readable),
-      onSome: (id) => Effect.succeed([id])
-    })
-
-    const lists = yield* Effect.forEach(
-      ids,
-      (id) => Effect.map(client.events(id, start, end), (found) => ({ calendar: id, events: found }))
-    )
-
-    yield* out(Calendar.merged(lists, zone))
   })
 ).pipe(Command.withDescription("Events in a range, every page of them, soonest first"))
 
@@ -333,16 +239,7 @@ const event = Command.make(
   "get",
   { id: eventId, calendar: calendarFlag },
   Effect.fn(function*({ id, calendar }) {
-    const client = yield* Client.make
-    const zone = yield* DateTime.CurrentTimeZone
-
-    const found = yield* client.event(calendar, id).pipe(
-      Effect.mapError((error) =>
-        error.status === 404 && calendar === PRIMARY ? new EventNotFound({ calendar, event: id, cause: error }) : error
-      )
-    )
-
-    yield* out(Calendar.summary(found, calendar, zone))
+    yield* out(yield* CalendarOperations.get(id, calendar))
   })
 ).pipe(Command.withDescription("One event"))
 
@@ -356,7 +253,7 @@ const details = {
   free: Flag.Boolean("free").pipe(Flag.withDefault(false), Flag.withDescription("Show as free instead of busy"))
 }
 
-const changesFrom = Effect.fn(function*(flags: {
+const changesFrom = (flags: {
   readonly summary: Option.Option<string>
   readonly description: Option.Option<string>
   readonly location: Option.Option<string>
@@ -364,35 +261,27 @@ const changesFrom = Effect.fn(function*(flags: {
   readonly end: Option.Option<string>
   readonly attendees: Option.Option<string>
   readonly free: boolean
-}) {
-  const changes: Calendar.Changes = {
-    summary: Option.getOrUndefined(Option.map(flags.summary, Calendar.text)),
-    description: Option.getOrUndefined(Option.map(flags.description, Calendar.text)),
-    location: Option.getOrUndefined(Option.map(flags.location, Calendar.text)),
-    start: yield* optionalMoment(flags.start),
-    end: yield* optionalMoment(flags.end),
-    attendees: Option.isSome(flags.attendees) ? list(flags.attendees).map(Calendar.email) : undefined,
-    busy: flags.free ? Calendar.busy(false) : undefined
-  }
-
-  return changes
+}): Calendar.Changes => ({
+  summary: Option.getOrUndefined(Option.map(flags.summary, Calendar.text)),
+  description: Option.getOrUndefined(Option.map(flags.description, Calendar.text)),
+  location: Option.getOrUndefined(Option.map(flags.location, Calendar.text)),
+  start: Option.getOrUndefined(Option.map(flags.start, Calendar.at)),
+  end: Option.getOrUndefined(Option.map(flags.end, Calendar.at)),
+  attendees: Option.isSome(flags.attendees) ? list(flags.attendees).map(Calendar.email) : undefined,
+  busy: flags.free ? Calendar.busy(false) : undefined
 })
 
 const create = Command.make(
   "create",
   { calendar: calendarFlag, updates: updatesFlag, ...details },
   Effect.fn(function*(flags) {
-    const changes = yield* changesFrom(flags)
+    const changes = changesFrom(flags)
 
     if (changes.summary === undefined || changes.start === undefined || changes.end === undefined) {
       return yield* refuse("give --summary, --start and --end")
     }
 
-    const client = yield* Client.make
-    const zone = yield* DateTime.CurrentTimeZone
-    const created = yield* client.create(flags.calendar, changes, flags.updates)
-
-    yield* out({ action: "created", ...Calendar.summary(created, flags.calendar, zone) })
+    yield* out(yield* CalendarOperations.create(flags.calendar, changes, flags.updates))
   })
 ).pipe(Command.withDescription("Create an event; Google emails attendees unless --updates says otherwise"))
 
@@ -400,16 +289,7 @@ const update = Command.make(
   "update",
   { id: eventId, calendar: calendarFlag, updates: updatesFlag, ...details },
   Effect.fn(function*(flags) {
-    const client = yield* Client.make
-
-    const changed = yield* client.update(
-      flags.calendar,
-      flags.id,
-      Calendar.body(yield* changesFrom(flags)),
-      flags.updates
-    )
-
-    yield* out({ action: "updated", ...Calendar.summary(changed, flags.calendar, yield* DateTime.CurrentTimeZone) })
+    yield* out(yield* CalendarOperations.update(flags.calendar, flags.id, changesFrom(flags), flags.updates))
   })
 ).pipe(Command.withDescription("Change only the fields given; --attendees replaces the whole list"))
 
@@ -417,10 +297,7 @@ const remove = Command.make(
   "delete",
   { id: eventId, calendar: calendarFlag, updates: updatesFlag },
   Effect.fn(function*({ id, calendar, updates }) {
-    const client = yield* Client.make
-
-    yield* client.remove(calendar, id, updates)
-    yield* out({ action: "deleted", id })
+    yield* out(yield* CalendarOperations.remove(calendar, id, updates))
   })
 ).pipe(Command.withDescription("Delete an event; Google emails attendees unless --updates says otherwise"))
 
@@ -433,17 +310,7 @@ const rsvp = Command.make(
     updates: updatesFlag
   },
   Effect.fn(function*({ id, answer, calendar, updates }) {
-    const client = yield* Client.make
-    const current = yield* client.event(calendar, id)
-
-    const attendees = yield* Option.match(Calendar.answered(current, answer), {
-      onNone: () => refuse("that calendar isn't an attendee of this event"),
-      onSome: Effect.succeed
-    })
-
-    const changed = yield* client.update(calendar, id, { attendees }, updates)
-
-    yield* out({ action: answer, ...Calendar.summary(changed, calendar, yield* DateTime.CurrentTimeZone) })
+    yield* out(yield* CalendarOperations.rsvp(calendar, id, answer, updates))
   })
 ).pipe(Command.withDescription("Answer an invitation as the given calendar"))
 

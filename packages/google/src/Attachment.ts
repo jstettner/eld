@@ -2,7 +2,7 @@ import { Effect, FileSystem, Match, Option, Path, Schema, Stream, Struct } from 
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import * as FileError from "eld/FileError"
 import * as Paths from "eld/Paths"
-import * as Mail from "./Mail.ts"
+import * as Mail from "./Mail/Mail.ts"
 import * as Wire from "./Wire.ts"
 
 const Kind = Schema.Literals(["text", "pdf", "document", "binary"])

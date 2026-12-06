@@ -1,7 +1,8 @@
 # Setting up Google
 
-`@eld/google` connects eld to one Google account for Gmail and Calendar through three parts: the `eld-google` CLI, the
-`google` skill, and a sensor that emits signals when mail arrives or calendar events change.
+`@eld/google` connects eld to one Google account for Gmail and Calendar through four parts: two composable pi
+extensions (`src/calendar.ts` and `src/mail.ts`), the `eld-google` CLI, the `google` skill, and a sensor that emits
+signals when mail arrives or calendar events change.
 
 ## 1. OAuth credentials and secrets (the person)
 
@@ -37,16 +38,38 @@ Make it executable (`chmod +x ~/.local/bin/eld-google`) and confirm `~/.local/bi
 
 ## 3. Configure `eld.json`
 
-Load the `google` skill in every session that should read or send email or check calendars (those sessions also need the
-`bash` tool), and add the sensor to watch the inbox and calendars:
+Load the composable pi extensions (`src/calendar.ts` and/or `src/mail.ts`) and the `google` skill in the sessions that
+should use them. Load both in full private sessions, or only `src/calendar.ts` in shared group chat sessions that should
+not have `bash` or Gmail access. (Sessions without the extensions can still call `eld-google` if they have `bash`.) Add
+the sensor to watch the inbox and calendars:
 
 ```json
 {
   "sessions": {
     "main": {
+      "extensions": [
+        "/path/to/eld/packages/google/src/calendar.ts",
+        "/path/to/eld/packages/google/src/mail.ts"
+      ],
       "skills": ["/path/to/eld/packages/google/skills/google"]
     },
     "proactive": {
+      "extensions": [
+        "/path/to/eld/packages/google/src/calendar.ts",
+        "/path/to/eld/packages/google/src/mail.ts"
+      ],
+      "skills": ["/path/to/eld/packages/google/skills/google"]
+    },
+    "group": {
+      "tools": [
+        "calendar_list",
+        "calendar_get",
+        "calendar_create",
+        "calendar_update",
+        "calendar_delete",
+        "calendar_rsvp"
+      ],
+      "extensions": ["/path/to/eld/packages/google/src/calendar.ts"],
       "skills": ["/path/to/eld/packages/google/skills/google"]
     }
   },

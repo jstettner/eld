@@ -116,7 +116,9 @@ export const Thread = Schema.Struct({
 
 const LabelName = Schema.String.pipe(Schema.brand("GmailLabelName"))
 
-const Label = Schema.Struct({ id: LabelId, name: LabelName }).annotate({ identifier: "GmailLabel" })
+export const Label = Schema.Struct({ id: LabelId, name: LabelName }).annotate({ identifier: "GmailLabel" })
+
+export type Label = typeof Label.Type
 
 export const Labels = Schema.Struct({ labels: Schema.optionalKey(Schema.Array(Label)) })
 

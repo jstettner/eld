@@ -1,192 +1,153 @@
-import { DateTime, Option, Schema } from "effect"
-import * as Wire from "./Wire.ts"
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
+import { NodeServices } from "@effect/platform-node"
+import { DateTime, Layer } from "effect"
+import { FetchHttpClient } from "effect/http"
+import { Extension } from "eld"
+import { Home } from "eld/Home"
+import { Type } from "typebox"
+import { Auth, Endpoints } from "./Auth.ts"
+import * as Tools from "./Calendar/Tools.ts"
 
-const Moment = Schema.String.pipe(Schema.brand("EventMoment"))
+const services = Auth.layer.pipe(
+  Layer.provideMerge(Endpoints.layer),
+  Layer.provideMerge(DateTime.layerCurrentZoneLocal),
+  Layer.provideMerge(Home.layer),
+  Layer.provideMerge(NodeServices.layer),
+  Layer.provideMerge(FetchHttpClient.layer)
+)
 
-export type Moment = typeof Moment.Type
+const updatesSchema = Type.Optional(
+  Type.Union([Type.Literal("all"), Type.Literal("externalOnly"), Type.Literal("none")], {
+    description: "Who Google emails about the change; default `all`"
+  })
+)
 
-const Label = Schema.String.pipe(Schema.brand("EventLabel"))
+const calendarSchema = Type.Optional(
+  Type.String({ description: "Calendar id or address; default `primary`" })
+)
 
-export const Summary = Schema.Struct({
-  id: Wire.EventId,
-  calendar: Wire.CalendarId,
-  status: Schema.optional(Wire.EventStatus),
-  summary: Schema.optional(Wire.Text),
-  when: Schema.optional(Label),
-  start: Schema.optional(Moment),
-  end: Schema.optional(Moment),
-  location: Schema.optional(Wire.Text),
-  description: Schema.optional(Wire.Text),
-  organizer: Schema.optional(Wire.Email),
-  attendees: Schema.Array(Schema.Struct({
-    email: Schema.optional(Wire.Email),
-    response: Schema.optional(Wire.Response)
-  })),
-  busy: Schema.Boolean.pipe(Schema.brand("EventBusy")),
-  link: Schema.optional(Wire.Link)
-}).annotate({ identifier: "EventSummary" })
+export default function(pi: ExtensionAPI) {
+  const runtime = Extension.runtime(pi, services)
 
-export type Summary = typeof Summary.Type
-
-const moment = (when: Option.Option<Wire.When>): Option.Option<Moment> =>
-  Option.flatMap(when, (each) => Option.map(Option.fromNullishOr(each.dateTime ?? each.date), Moment.make))
-
-const DAY = /^\d{4}-\d{2}-\d{2}$/
-
-const utc = DateTime.zoneMakeOffset(0)
-
-const wall = (value: string, zone: DateTime.TimeZone) =>
-  DateTime.makeZoned(value, { timeZone: zone, adjustForTimeZone: true })
-
-const instant = (value: Moment, zone: DateTime.TimeZone) =>
-  DAY.test(value) ? wall(`${value}T00:00:00`, utc) : DateTime.makeZoned(value, { timeZone: zone })
-
-const dayOf = (value: DateTime.Zoned) =>
-  DateTime.format(value, { weekday: "short", month: "short", day: "numeric", locale: "en-US" })
-
-const timeOf = (value: DateTime.Zoned) =>
-  DateTime.format(value, { hour: "numeric", minute: "2-digit", locale: "en-US" })
-
-const spoken = (start: DateTime.Zoned, end: DateTime.Zoned, allDay: boolean): string => {
-  if (allDay) {
-    const last = DateTime.subtract(end, { days: 1 })
-
-    return dayOf(last) === dayOf(start) ? `${dayOf(start)}, all day` : `${dayOf(start)} to ${dayOf(last)}, all day`
-  }
-
-  return dayOf(end) === dayOf(start)
-    ? `${dayOf(start)}, ${timeOf(start)} to ${timeOf(end)}`
-    : `${dayOf(start)}, ${timeOf(start)} to ${dayOf(end)}, ${timeOf(end)}`
-}
-
-const label = (start: Moment, end: Moment, zone: DateTime.TimeZone): Option.Option<typeof Label.Type> =>
-  Option.zipWith(instant(start, zone), instant(end, zone), (from, to) => Label.make(spoken(from, to, DAY.test(start))))
-
-const bound = (value: Moment, zone: DateTime.TimeZone): Option.Option<Moment> =>
-  DAY.test(value)
-    ? Option.map(wall(`${value}T00:00:00`, zone), (midnight) => Moment.make(DateTime.formatIsoOffset(midnight)))
-    : Option.some(value)
-
-const Range = Schema.Struct({ start: Moment, end: Moment }).annotate({ identifier: "EventRange" })
-
-type Range = typeof Range.Type
-
-const nextDay = (value: Moment) =>
-  Option.map(
-    wall(`${value}T00:00:00`, utc),
-    (midnight) => Moment.make(DateTime.formatIsoDateUtc(DateTime.add(midnight, { days: 1 })))
-  )
-
-const through = (value: Moment, zone: DateTime.TimeZone): Option.Option<Moment> =>
-  DAY.test(value) ? Option.flatMap(nextDay(value), (after) => bound(after, zone)) : Option.some(value)
-
-const later = (start: Moment) =>
-  Option.map(DateTime.make(start), (from) => Moment.make(DateTime.formatIso(DateTime.add(from, { days: 7 }))))
-
-export const range = (
-  from: Option.Option<Moment>,
-  to: Option.Option<Moment>,
-  now: DateTime.Utc,
-  zone: DateTime.TimeZone
-): Option.Option<Range> =>
-  Option.flatMap(
-    Option.match(from, {
-      onNone: () => Option.some(Moment.make(DateTime.formatIso(now))),
-      onSome: (each) => bound(each, zone)
-    }),
-    (start) =>
-      Option.map(
-        Option.match(to, { onNone: () => later(start), onSome: (each) => through(each, zone) }),
-        (end) => Range.make({ start, end })
+  pi.registerTool({
+    name: "calendar_list",
+    label: "List calendar events",
+    description:
+      "List Google Calendar events in a date or time range, every page of them, soonest first. Leave out `calendar` to list every calendar the account can read.",
+    parameters: Type.Object({
+      calendar: Type.Optional(
+        Type.String({
+          description:
+            "Only this calendar (`primary` or another's address); leave out for every calendar the account can read"
+        })
+      ),
+      from: Type.Optional(
+        Type.String({
+          description:
+            "Start time with offset (2026-12-01T09:00:00-05:00), or a date (2026-12-01) for its midnight here; default now"
+        })
+      ),
+      to: Type.Optional(
+        Type.String({
+          description: "End time with offset, or a date to include all of it; default a week after `from`"
+        })
       )
-  )
+    }),
+    async execute(_id, params) {
+      return { content: [{ type: "text", text: await runtime.runPromise(Tools.list(params)) }], details: undefined }
+    }
+  })
 
-export const summary = (event: Wire.Event, calendar: Wire.CalendarId, zone: DateTime.TimeZone): Summary => {
-  const start = moment(Option.fromNullishOr(event.start))
-  const end = moment(Option.fromNullishOr(event.end))
+  pi.registerTool({
+    name: "calendar_get",
+    label: "Get calendar event",
+    description: "Read one Google Calendar event by id.",
+    parameters: Type.Object({
+      id: Type.String({ description: "Calendar event id" }),
+      calendar: calendarSchema
+    }),
+    async execute(_id, params) {
+      return { content: [{ type: "text", text: await runtime.runPromise(Tools.get(params)) }], details: undefined }
+    }
+  })
 
-  return {
-    id: event.id,
-    calendar,
-    status: event.status,
-    summary: event.summary,
-    when: Option.getOrUndefined(Option.flatMap(Option.all([start, end]), ([from, to]) => label(from, to, zone))),
-    start: Option.getOrUndefined(start),
-    end: Option.getOrUndefined(end),
-    location: event.location,
-    description: event.description,
-    organizer: event.organizer?.email,
-    attendees: (event.attendees ?? []).map((attendee) => ({
-      email: attendee.email,
-      response: attendee.responseStatus
-    })),
-    busy: Summary.fields.busy.make(event.transparency !== "transparent"),
-    link: event.htmlLink
-  }
+  pi.registerTool({
+    name: "calendar_create",
+    label: "Create calendar event",
+    description:
+      "Create a Google Calendar event. Times carry an offset (2026-12-01T09:00:00-05:00) or are dates (2026-12-01) for all day, where `end` is the day after. Google emails attendees unless `updates` says otherwise.",
+    parameters: Type.Object({
+      summary: Type.String({ description: "Event title" }),
+      start: Type.String({ description: "Start time with offset, or a date for all day" }),
+      end: Type.String({ description: "End time with offset, or the day after for all day" }),
+      calendar: calendarSchema,
+      location: Type.Optional(Type.String({ description: "Event location" })),
+      description: Type.Optional(Type.String({ description: "Event description" })),
+      attendees: Type.Optional(
+        Type.Array(Type.String({ description: "Attendee email address" }), { description: "Attendee email addresses" })
+      ),
+      free: Type.Optional(Type.Boolean({ description: "Show as free instead of busy" })),
+      updates: updatesSchema
+    }),
+    async execute(_id, params) {
+      return { content: [{ type: "text", text: await runtime.runPromise(Tools.create(params)) }], details: undefined }
+    }
+  })
+
+  pi.registerTool({
+    name: "calendar_update",
+    label: "Update calendar event",
+    description:
+      "Update a Google Calendar event. Changes only the fields given; `attendees` replaces the whole list. Google emails attendees unless `updates` says otherwise.",
+    parameters: Type.Object({
+      id: Type.String({ description: "Calendar event id" }),
+      calendar: calendarSchema,
+      summary: Type.Optional(Type.String({ description: "Event title" })),
+      start: Type.Optional(Type.String({ description: "Start time with offset, or a date for all day" })),
+      end: Type.Optional(Type.String({ description: "End time with offset, or the day after for all day" })),
+      location: Type.Optional(Type.String({ description: "Event location" })),
+      description: Type.Optional(Type.String({ description: "Event description" })),
+      attendees: Type.Optional(
+        Type.Array(Type.String({ description: "Attendee email address" }), {
+          description: "Replaces the whole attendee list"
+        })
+      ),
+      free: Type.Optional(Type.Boolean({ description: "Show as free (`true`) or busy (`false`)" })),
+      updates: updatesSchema
+    }),
+    async execute(_id, params) {
+      return { content: [{ type: "text", text: await runtime.runPromise(Tools.update(params)) }], details: undefined }
+    }
+  })
+
+  pi.registerTool({
+    name: "calendar_delete",
+    label: "Delete calendar event",
+    description: "Delete a Google Calendar event. Google emails attendees unless `updates` says otherwise.",
+    parameters: Type.Object({
+      id: Type.String({ description: "Calendar event id" }),
+      calendar: calendarSchema,
+      updates: updatesSchema
+    }),
+    async execute(_id, params) {
+      return { content: [{ type: "text", text: await runtime.runPromise(Tools.remove(params)) }], details: undefined }
+    }
+  })
+
+  pi.registerTool({
+    name: "calendar_rsvp",
+    label: "RSVP to calendar event",
+    description: "Answer a Google Calendar invitation as the given calendar.",
+    parameters: Type.Object({
+      id: Type.String({ description: "Calendar event id" }),
+      answer: Type.Union([Type.Literal("accepted"), Type.Literal("declined"), Type.Literal("tentative")], {
+        description: "Invitation answer"
+      }),
+      calendar: calendarSchema,
+      updates: updatesSchema
+    }),
+    async execute(_id, params) {
+      return { content: [{ type: "text", text: await runtime.runPromise(Tools.rsvp(params)) }], details: undefined }
+    }
+  })
 }
-
-export const Changes = Schema.Struct({
-  summary: Schema.optional(Wire.Text),
-  description: Schema.optional(Wire.Text),
-  location: Schema.optional(Wire.Text),
-  start: Schema.optional(Moment),
-  end: Schema.optional(Moment),
-  attendees: Schema.optional(Schema.Array(Wire.Email)),
-  busy: Schema.optional(Summary.fields.busy)
-}).annotate({ identifier: "EventChanges" })
-
-export type Changes = typeof Changes.Type
-
-export const text = (value: string) => Wire.Text.make(value)
-
-export const at = (value: string) => Moment.make(value)
-
-export const email = (value: string) => Wire.Email.make(value)
-
-export const busy = (value: boolean) => Summary.fields.busy.make(value)
-
-const when = (value: Moment): Wire.When =>
-  DAY.test(value) ? { date: Wire.Day.make(value) } : { dateTime: Wire.Instant.make(value) }
-
-export const body = (changes: Changes): Wire.EventPatch => ({
-  summary: changes.summary,
-  description: changes.description,
-  location: changes.location,
-  start: changes.start === undefined ? undefined : when(changes.start),
-  end: changes.end === undefined ? undefined : when(changes.end),
-  attendees: changes.attendees?.map((each) => ({ email: each })),
-  transparency: changes.busy === undefined ? undefined : Wire.Transparency.make(changes.busy ? "opaque" : "transparent")
-})
-
-export const timed = (value: Moment): boolean => !DAY.test(value) && /(?:Z|[+-]\d{2}:\d{2})$/.test(value)
-
-export const answered = (
-  event: Wire.Event,
-  response: "accepted" | "declined" | "tentative"
-): Option.Option<ReadonlyArray<Wire.Attendee>> =>
-  Option.map(
-    Option.filter(Option.fromNullishOr(event.attendees), (all) => all.some((each) => each.self === true)),
-    (all) => all.map((each) => each.self === true ? { ...each, responseStatus: Wire.Response.make(response) } : each)
-  )
-
-const READABLE = new Set(["reader", "writer", "owner"])
-
-export const readable = (entries: ReadonlyArray<Wire.CalendarEntry>): ReadonlyArray<Wire.CalendarId> =>
-  entries.flatMap((entry) => READABLE.has(entry.accessRole ?? "") ? [entry.id] : [])
-
-const startOf = (each: Summary) =>
-  Option.getOrElse(
-    Option.flatMap(
-      Option.fromNullishOr(each.start),
-      (start) => Option.map(instant(start, utc), DateTime.toEpochMillis)
-    ),
-    () => Number.POSITIVE_INFINITY
-  )
-
-export const merged = (
-  calendars: ReadonlyArray<{ readonly calendar: Wire.CalendarId; readonly events: ReadonlyArray<Wire.Event> }>,
-  zone: DateTime.TimeZone
-): ReadonlyArray<Summary> =>
-  calendars
-    .flatMap(({ calendar, events }) => events.map((event) => summary(event, calendar, zone)))
-    .toSorted((a, b) => startOf(a) - startOf(b))

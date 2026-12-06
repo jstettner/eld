@@ -5,7 +5,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import * as Paths from "eld/Paths"
 import { fileURLToPath } from "node:url"
 import * as Attachment from "../src/Attachment.ts"
-import * as Mail from "../src/Mail.ts"
+import * as Mail from "../src/Mail/Mail.ts"
 import * as Wire from "../src/Wire.ts"
 
 const fixturePath = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))

@@ -1,8 +1,8 @@
 import { DateTime, Effect, Option, Record, Redacted, Schedule, Schema } from "effect"
 import { HttpClient, type HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Auth, Endpoints } from "./Auth.ts"
-import * as Calendar from "./Calendar.ts"
-import * as Mail from "./Mail.ts"
+import * as Calendar from "./Calendar/Calendar.ts"
+import * as Mail from "./Mail/Mail.ts"
 import * as Wire from "./Wire.ts"
 
 const calls = {
@@ -57,13 +57,13 @@ const SendBody = Schema.Struct({ raw: Wire.Raw, threadId: Schema.optional(Wire.T
 
 const LabelBody = Schema.Struct({ addLabelIds: Schema.Array(Wire.LabelId), removeLabelIds: Schema.Array(Wire.LabelId) })
 
-const Max = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 })).pipe(Schema.brand("ResultLimit"))
+export const Max = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 })).pipe(Schema.brand("ResultLimit"))
 
 export type Max = typeof Max.Type
 
 export const max = (value: number) => Max.make(value)
 
-const Updates = Schema.Literals(["all", "externalOnly", "none"])
+export const Updates = Schema.Literals(["all", "externalOnly", "none"])
 
 export type Updates = typeof Updates.Type
 
