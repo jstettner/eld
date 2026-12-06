@@ -47,3 +47,33 @@ describe("Declaration.owner", () => {
       expect(Option.isNone(yield* Declaration.owner(file))).toBe(true)
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })
+
+describe("Declaration.guides", () => {
+  it.effect("prefers eld.name over package.json name when declaring signals", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const directory = yield* fs.makeTempDirectoryScoped()
+      const sensor = path.join(directory, "src", "sensor.ts")
+      const guide = path.join(directory, "signals", "event.md")
+
+      yield* fs.makeDirectory(path.join(directory, "src"), { recursive: true })
+      yield* fs.makeDirectory(path.join(directory, "signals"), { recursive: true })
+      yield* fs.writeFileString(sensor, "")
+      yield* fs.writeFileString(guide, "# event")
+      yield* fs.writeFileString(
+        path.join(directory, "package.json"),
+        JSON.stringify({
+          name: "@example/eld",
+          eld: {
+            name: "skyhook",
+            signals: { event: { guide: "signals/event.md" } }
+          }
+        })
+      )
+
+      const found = yield* Declaration.guides([sensor])
+
+      expect(found).toEqual([{ kind: "skyhook/event", file: guide }])
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+})

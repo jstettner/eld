@@ -25,6 +25,7 @@ const config: ViteUserConfig = {
       "**/.oxlintrc.json"
     ],
     projects: [
+      project("@eld/sdk", "packages/sdk"),
       project("eld", "packages/eld"),
       project("@eld/bluebubbles", "packages/bluebubbles"),
       project("@eld/google", "packages/google"),

@@ -4,6 +4,7 @@
   "ignore": ["tools/oxlint/anti-slop/**"],
   "workspaces": {
     ".": {},
+    "packages/sdk": { "includeEntryExports": false },
     "packages/eld": {},
     "packages/bluebubbles": { "includeEntryExports": false },
     "packages/google": { "includeEntryExports": false },

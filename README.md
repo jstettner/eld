@@ -39,6 +39,7 @@ The core imports none of these. `eld.json` decides what loads. Drop any of them,
 | Package                                    | What it ships                                                                                                                                                                                                                    |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`eld`](packages/eld)                      | The CLI, `launchd` daemon, job/signal runner, `decide`/`held` tools, secrets, git backups, `eld` skill, and terminal style.                                                                                                      |
+| [`@eld/sdk`](packages/sdk)                 | Publishable extension SDK (`Extension.sensor`, `Extension.runtime`, `Home`, `SecretsFile`, `Redaction`, and signal schemas) for external repositories.                                                                           |
 | [`@eld/bluebubbles`](packages/bluebubbles) | iMessage listener via BlueBubbles Server, allowlisted threads, `send_message` tool, and an Apple Shortcuts send fallback.                                                                                                        |
 | [`@eld/google`](packages/google)           | `eld-google` CLI, skill, and sensor for Gmail + Calendar (`google/mail`, `google/calendar`, `google/upcoming`, `google/ended`).                                                                                                  |
 | [`@eld/memory`](packages/memory)           | Compact, character-capped `user` and `memory` files in every prompt; if it fills up, the agent has to prune before adding.                                                                                                       |
@@ -126,7 +127,7 @@ eld export | import             stream a redacted tar backup to stdout / restore
 
 ## Extending it
 
-Any pi extension or skill works as-is. When you need something that runs inside the daemon (like a webhook server or a background poller), write an eld extension (`Extension.make` for listeners, `Extension.sensor` for sensors):
+Any pi extension or skill works as-is. When you need something that runs inside the daemon (like a webhook server or a background poller), write an eld extension (`Extension.make` for listeners, `Extension.sensor` for sensors — external repos can import `@eld/sdk` without depending on the daemon):
 
 ```ts
 import { Extension } from "eld"

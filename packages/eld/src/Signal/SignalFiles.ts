@@ -1,4 +1,4 @@
-import { Clock, Effect, FileSystem, Option, Path, Schema, Struct } from "effect"
+import { Clock, Effect, FileSystem, Option, Path, Schema } from "effect"
 import { createHash, randomUUID } from "node:crypto"
 import * as FileError from "../FileError.ts"
 import { Home } from "../Home.ts"
@@ -6,9 +6,9 @@ import * as Time from "../Time.ts"
 import type * as Kind from "./Kind.ts"
 import * as Signal from "./Signal.ts"
 
-export const Draft = Signal.Signal.mapFields(Struct.omit(["id"])).annotate({ identifier: "SignalDraft" })
+export const Draft = Signal.Draft
 
-export type Draft = typeof Draft.Type
+export type Draft = Signal.Draft
 
 const Json = Schema.fromJsonString(Signal.Signal)
 

@@ -1,3 +1,4 @@
+import { ExtensionConfig, ResourcePath } from "@eld/sdk/Extension"
 import { Effect, Option, Record, Result, Schema, Struct } from "effect"
 import { resolve } from "node:path"
 import * as Job from "../Job/Job.ts"
@@ -5,9 +6,7 @@ import * as Trigger from "../Job/Trigger.ts"
 import type { Directory } from "../Paths.ts"
 import * as Time from "../Time.ts"
 
-export const ResourcePath = Schema.NonEmptyString.pipe(Schema.brand("ResourcePath"))
-
-export type ResourcePath = typeof ResourcePath.Type
+export { ExtensionConfig, ResourcePath }
 
 const Source = ResourcePath
 
@@ -31,10 +30,6 @@ export const Session = Schema.Struct({
 }).annotate({ identifier: "Session" })
 
 export type Session = typeof Session.Type
-
-export const ExtensionConfig = Schema.Unknown.pipe(Schema.brand("ExtensionConfig"))
-
-export type ExtensionConfig = typeof ExtensionConfig.Type
 
 export const Listener = Schema.Struct({
   module: Source,

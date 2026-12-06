@@ -1,9 +1,7 @@
-import { Effect, FileSystem, Path, Schedule, Schema } from "effect"
+import { Effect, FileSystem, Schedule, Schema } from "effect"
 import * as Extension from "./Extension.ts"
 import * as FileError from "./FileError.ts"
-import { Home } from "./Home.ts"
 import * as Listeners from "./Listeners.ts"
-import { Directory } from "./Paths.ts"
 import type * as Settings from "./Settings/Settings.ts"
 
 const SensorModule = Schema.Struct({ default: Schema.declare(Extension.isSensor) })
@@ -21,10 +19,8 @@ export const load = Effect.fn("Sensors.load")(function*(sensor: Settings.Sensor)
 
 const run = Effect.fn("Sensors.run")(function*(entry: Settings.Sensor) {
   const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const home = yield* Home
   const sensor = yield* load(entry)
-  const storage = Directory.make(path.join(home.root, "sensors", sensor.name))
+  const storage = yield* Extension.sensorStorage(sensor.name)
 
   yield* fs.makeDirectory(storage, { recursive: true }).pipe(Effect.mapError(FileError.unwritable(storage)))
   yield* Effect.logInfo("sensor started").pipe(Effect.annotateLogs({ sensor: sensor.name }))

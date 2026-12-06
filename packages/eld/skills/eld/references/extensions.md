@@ -19,9 +19,11 @@ extension (`src/extension.ts`, the `send_message` tool) and a skill; ontology sh
 
 ## Bringing your own
 
-Any path works: a pi extension or skill from anywhere eld can read, or an eld extension module. Code you can write
-to is code you can change, so a person who wants extensions out of the agent's reach keeps them somewhere eld can
-only read.
+Any path works: a pi extension or skill from anywhere eld can read, or an eld extension module. External packages can
+import `@eld/sdk` for `Extension.sensor`, `Extension.runtime`, `Home`, `SecretsFile`, and signal schemas without
+depending on the eld daemon. When an external package's npm name differs from its sensor name, set `"eld": { "name":
+"<sensor-name>", "signals": { ... } }` in its `package.json`. Code you can write to is code you can change, so a
+person who wants extensions out of the agent's reach keeps them somewhere eld can only read.
 
 ## Writing an eld extension
 

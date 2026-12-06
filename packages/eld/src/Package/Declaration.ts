@@ -23,6 +23,7 @@ export type Package = typeof Package.Type
 const PackageFile = Schema.Struct({
   name: Schema.optional(PackageName),
   eld: Schema.optional(Schema.Struct({
+    name: Schema.optional(Name),
     backup: Schema.optional(Schema.Array(Backup)),
     signals: Schema.optional(Schema.Record(Name, SignalDeclaration))
   }))
@@ -77,7 +78,10 @@ const declaredIn = Effect.fn("Declaration.declaredIn")(function*(file: string) {
 
   return Option.flatMap(parsed, (each) =>
     Option.map(
-      Option.flatMap(Option.fromNullishOr(each.name), shortName),
+      Option.orElse(
+        Option.fromNullishOr(each.eld?.name),
+        () => Option.flatMap(Option.fromNullishOr(each.name), shortName)
+      ),
       (name): Declared => ({ name, directory: Directory.make(path.dirname(file)), file: each })
     ))
 })
