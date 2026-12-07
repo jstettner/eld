@@ -173,8 +173,8 @@ export const Day = Schema.String.pipe(Schema.brand("CalendarDate"))
 const ZoneName = Schema.String.pipe(Schema.brand("CalendarZone"))
 
 export const When = Schema.Struct({
-  dateTime: Schema.optionalKey(Instant),
-  date: Schema.optionalKey(Day),
+  dateTime: Schema.optionalKey(Schema.NullOr(Instant)),
+  date: Schema.optionalKey(Schema.NullOr(Day)),
   timeZone: Schema.optionalKey(ZoneName)
 }).annotate({ identifier: "CalendarWhen" })
 

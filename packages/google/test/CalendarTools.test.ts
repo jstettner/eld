@@ -181,8 +181,8 @@ describe("Calendar tools", () => {
         summary: "Focus",
         location: "Home",
         description: "Deep work",
-        start: { dateTime: "2026-12-05T10:00:00-05:00" },
-        end: { dateTime: "2026-12-05T11:30:00-05:00" },
+        start: { dateTime: "2026-12-05T10:00:00-05:00", date: null },
+        end: { dateTime: "2026-12-05T11:30:00-05:00", date: null },
         attendees: [{ email: "alice@x.com" }],
         transparency: "transparent"
       })
@@ -213,6 +213,51 @@ describe("Calendar tools", () => {
       expect(seen[0]?.path).toBe("/calendar/calendars/team%40x.com/events/evt-1")
       expect(seen[0]?.query.get("sendUpdates")).toBe("externalOnly")
       expect(JSON.parse(seen[0]?.body ?? "")).toEqual({ summary: "Renamed", transparency: "opaque" })
+    }))
+
+  it.live("calendar_update clears the opposing time field when switching between all-day and timed", () =>
+    Effect.gen(function*() {
+      const { seen: toTimed } = yield* withEnv(
+        () => ({
+          status: 200,
+          body: {
+            id: "evt-1",
+            start: { dateTime: "2026-12-05T10:00:00-05:00" },
+            end: { dateTime: "2026-12-05T11:00:00-05:00" }
+          }
+        }),
+        Tools.update({
+          id: "evt-1",
+          start: "2026-12-05T10:00:00-05:00",
+          end: "2026-12-05T11:00:00-05:00"
+        })
+      )
+
+      expect(JSON.parse(toTimed[0]?.body ?? "")).toEqual({
+        start: { dateTime: "2026-12-05T10:00:00-05:00", date: null },
+        end: { dateTime: "2026-12-05T11:00:00-05:00", date: null }
+      })
+
+      const { seen: toAllDay } = yield* withEnv(
+        () => ({
+          status: 200,
+          body: {
+            id: "evt-1",
+            start: { date: "2026-12-05" },
+            end: { date: "2026-12-06" }
+          }
+        }),
+        Tools.update({
+          id: "evt-1",
+          start: "2026-12-05",
+          end: "2026-12-06"
+        })
+      )
+
+      expect(JSON.parse(toAllDay[0]?.body ?? "")).toEqual({
+        start: { date: "2026-12-05", dateTime: null },
+        end: { date: "2026-12-06", dateTime: null }
+      })
     }))
 
   it.live("calendar_delete deletes the event and returns action deleted", () =>

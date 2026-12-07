@@ -152,7 +152,9 @@ export const email = (value: string) => Wire.Email.make(value)
 export const busy = (value: boolean) => Summary.fields.busy.make(value)
 
 const when = (value: Moment): Wire.When =>
-  DAY.test(value) ? { date: Wire.Day.make(value) } : { dateTime: Wire.Instant.make(value) }
+  DAY.test(value)
+    ? { date: Wire.Day.make(value), dateTime: null }
+    : { dateTime: Wire.Instant.make(value), date: null }
 
 export const body = (changes: Changes): Wire.EventPatch => ({
   summary: changes.summary,

@@ -4,7 +4,7 @@ import * as Calendar from "../src/Calendar/Calendar.ts"
 import * as Wire from "../src/Wire.ts"
 
 describe("Calendar.body", () => {
-  it("sends only the fields given, a date as an all-day time, and free as transparent", () => {
+  it("sends only the fields given, clears the opposite time key for all-day vs timed, and maps free to transparent", () => {
     expect(Calendar.body({
       summary: Calendar.text("Dinner"),
       start: Calendar.at("2026-12-01"),
@@ -12,8 +12,8 @@ describe("Calendar.body", () => {
       busy: Calendar.busy(false)
     })).toEqual({
       summary: "Dinner",
-      start: { date: "2026-12-01" },
-      end: { dateTime: "2026-12-01T21:00:00-05:00" },
+      start: { date: "2026-12-01", dateTime: null },
+      end: { dateTime: "2026-12-01T21:00:00-05:00", date: null },
       transparency: "transparent"
     })
   })

@@ -39,35 +39,40 @@ export const timers = (
   now: Time.EpochMillis
 ): ReadonlyArray<Timer> =>
   Array.dedupeWith(events, (a, b) => a.event.id === b.event.id).flatMap(({ calendar, event }) => {
-    const start = event.start?.dateTime
-    const end = event.end?.dateTime
+    if (!attended(event)) return []
 
-    if (start === undefined || end === undefined || !attended(event)) return []
+    return Option.match(
+      Option.all([Option.fromNullishOr(event.start?.dateTime), Option.fromNullishOr(event.end?.dateTime)]),
+      {
+        onNone: () => [],
+        onSome: ([start, end]) => {
+          const starts = Date.parse(start)
+          const ends = Date.parse(end)
+          const data = { calendar, id: event.id, start, end }
 
-    const starts = Date.parse(start)
-    const ends = Date.parse(end)
-    const data = { calendar, id: event.id, start, end }
-
-    return [
-      ...(starts > now
-        ? [{
-          kind: upcoming,
-          key: Signal.Key.make(`${event.id} upcoming`),
-          subject: Subjects.event(event.id),
-          at: Time.EpochMillis.make(starts - LEAD),
-          data
-        }]
-        : []),
-      ...(ends > now
-        ? [{
-          kind: ended,
-          key: Signal.Key.make(`${event.id} ended`),
-          subject: Subjects.event(event.id),
-          at: Time.EpochMillis.make(ends),
-          data
-        }]
-        : [])
-    ]
+          return [
+            ...(starts > now
+              ? [{
+                kind: upcoming,
+                key: Signal.Key.make(`${event.id} upcoming`),
+                subject: Subjects.event(event.id),
+                at: Time.EpochMillis.make(starts - LEAD),
+                data
+              }]
+              : []),
+            ...(ends > now
+              ? [{
+                kind: ended,
+                key: Signal.Key.make(`${event.id} ended`),
+                subject: Subjects.event(event.id),
+                at: Time.EpochMillis.make(ends),
+                data
+              }]
+              : [])
+          ]
+        }
+      }
+    )
   })
 
 export const Plan = Schema.Struct({

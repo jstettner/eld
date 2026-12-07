@@ -124,8 +124,8 @@ describe("Client", () => {
 
       expect(JSON.parse(seen[0]?.body ?? "")).toEqual({
         summary: "Lunch",
-        start: { dateTime: "2026-12-02T12:00:00-05:00" },
-        end: { dateTime: "2026-12-02T13:00:00-05:00" }
+        start: { dateTime: "2026-12-02T12:00:00-05:00", date: null },
+        end: { dateTime: "2026-12-02T13:00:00-05:00", date: null }
       })
       expect(seen[0]?.query.get("sendUpdates")).toBe("none")
     }))
