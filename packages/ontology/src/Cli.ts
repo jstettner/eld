@@ -1,6 +1,6 @@
-import { Console, Duration, Effect, FileSystem, Option, Path } from "effect"
+import { Clock, Console, Duration, Effect, FileSystem, Option, Path } from "effect"
 import { Command, Flag } from "effect/cli"
-import { Settings } from "eld"
+import { Settings, Time } from "eld"
 import * as Decision from "eld/Decision/Decision"
 import { Home } from "eld/Home"
 import { Directory } from "eld/Paths"
@@ -11,6 +11,8 @@ import * as GraphEvalRun from "../eval/GraphEvalRun.ts"
 import * as RemindEval from "../eval/RemindEval.ts"
 import * as RemindEvalRun from "../eval/RemindEvalRun.ts"
 import * as Conventions from "./Conventions.ts"
+import * as Graph from "./Graph.ts"
+import * as Note from "./Note.ts"
 import * as Upkeep from "./Upkeep.ts"
 import { vaultOf } from "./Vault.ts"
 
@@ -133,6 +135,18 @@ const check = Command.make(
         Console.log([note, ...problems.map((problem) => `  - ${Conventions.describe(problem)}`)].join("\n"))
     )
     yield* Console.log(`${bad.length} of ${notes.length} files need fixing`)
+
+    const markdown = yield* Effect.forEach(
+      notes.filter((note) => note.endsWith(".md")),
+      (note) =>
+        fs.readFileString(path.join(root, note)).pipe(
+          Effect.map((text): Note.Note => ({ path: Note.Path.make(note), text: Note.Text.make(text) }))
+        )
+    )
+
+    const health = Graph.tagHealth(markdown, Time.EpochMillis.make(yield* Clock.currentTimeMillis))
+
+    if (Option.isSome(health)) yield* Console.log(`\n${health.value}`)
   })
 ).pipe(Command.withDescription("Check every note in a vault against the note shape the ontology skill writes"))
 

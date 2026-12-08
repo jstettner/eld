@@ -1,9 +1,17 @@
 import { Option, Schema } from "effect"
+import { Time } from "eld"
 import type * as Note from "./Note.ts"
+import * as Stamp from "./Stamp.ts"
 
 export const Footer = Schema.NonEmptyString.pipe(Schema.brand("GraphFooter"))
 
 export type Footer = typeof Footer.Type
+
+export const TagHealth = Schema.NonEmptyString.pipe(Schema.brand("GraphTagHealth"))
+
+export type TagHealth = typeof TagHealth.Type
+
+const STALE_SINGLETON = Time.Minutes.make(30 * 24 * 60)
 
 const MAX_BACKLINKS = 12
 
@@ -169,4 +177,68 @@ export const footer = (
   }
 
   return lines.length === 0 ? Option.none() : Option.some(Footer.make(`[Graph]\n${lines.join("\n")}`))
+}
+
+export const tagHealth = (
+  notes: ReadonlyArray<Note.Note>,
+  now: Time.EpochMillis
+): Option.Option<TagHealth> => {
+  const counts = new Map<string, number>()
+
+  for (const note of notes) {
+    if (!isLive(note.path)) continue
+
+    for (const tag of tagsOf(note.text)) {
+      counts.set(tag, (counts.get(tag) ?? 0) + 1)
+    }
+  }
+
+  const broad: Array<{ readonly tag: string; readonly count: number }> = []
+  const stale: Array<{ readonly tag: string; readonly count: number }> = []
+
+  for (const note of notes) {
+    if (!isTagStub(note.path)) continue
+
+    const tag = titleOf(note.path)
+
+    if (META_TAGS.has(tag)) continue
+
+    const count = counts.get(tag) ?? 0
+
+    if (count > MAX_TAG_CLUSTER) {
+      broad.push({ tag, count })
+      continue
+    }
+
+    if (count <= 1) {
+      const born = Stamp.createdAt(note.text)
+
+      if (Option.exists(born, (at) => now - at >= STALE_SINGLETON * 60_000)) {
+        stale.push({ tag, count })
+      }
+    }
+  }
+
+  broad.sort((left, right) => right.count - left.count || left.tag.localeCompare(right.tag))
+  stale.sort((left, right) => left.count - right.count || left.tag.localeCompare(right.tag))
+
+  const lines: Array<string> = []
+
+  if (broad.length > 0) {
+    lines.push(
+      `Over-broad (>${MAX_TAG_CLUSTER} live, consider splitting): ${
+        broad.map(({ tag, count }) => `[[${tag}]] (${count})`).join(", ")
+      }`
+    )
+  }
+
+  if (stale.length > 0) {
+    lines.push(
+      `Stale singletons/empty (<=1 live for 30+ days, consider merging or retiring): ${
+        stale.map(({ tag, count }) => `[[${tag}]] (${count})`).join(", ")
+      }`
+    )
+  }
+
+  return lines.length === 0 ? Option.none() : Option.some(TagHealth.make(`## Tag health\n\n${lines.join("\n")}`))
 }

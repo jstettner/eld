@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Option } from "effect"
+import { Time } from "eld"
 import * as Graph from "../src/Graph.ts"
 import * as Note from "../src/Note.ts"
 
@@ -71,5 +72,51 @@ describe("Graph.footer", () => {
     const notes = [note("topics/Lone.md", "---\ncreated: 2026-11-01 09:00\naliases: []\n---\nTags:\n\n# Lone\n")]
 
     expect(Graph.footer(notes, path("topics/Lone.md"))).toEqual(Option.none())
+  })
+})
+
+describe("Graph.tagHealth", () => {
+  const now = Time.EpochMillis.make(Date.parse("2026-12-07T18:00:00.000Z"))
+
+  it("flags over-broad tags and stale singletons while ignoring fresh singletons, healthy tags, and collection", () => {
+    const notes: ReadonlyArray<Note.Note> = [
+      note("tags/software.md", "---\ncreated: 2026-08-01 09:00\naliases: []\n---\n\n# software\n"),
+      note("tags/collection.md", "---\ncreated: 2026-08-01 09:00\naliases: []\n---\n\n# collection\n"),
+      note("tags/old-lone.md", "---\ncreated: 2026-09-01 09:00\naliases: []\n---\n\n# old-lone\n"),
+      note("tags/fresh-lone.md", "---\ncreated: 2026-12-04 09:00\naliases: []\n---\n\n# fresh-lone\n"),
+      note("tags/healthy.md", "---\ncreated: 2026-09-01 09:00\naliases: []\n---\n\n# healthy\n"),
+      ...Array.from({ length: 16 }, (_, index) =>
+        note(
+          `topics/Item ${index}.md`,
+          `---\ncreated: 2026-10-01 09:00\naliases: []\n---\nTags: [[software]] [[collection]]${
+            index < 3 ? " [[healthy]]" : ""
+          }\n\n# Item ${index}\n`
+        )),
+      note(
+        "topics/Lone old.md",
+        "---\ncreated: 2026-09-01 09:00\naliases: []\n---\nTags: [[old-lone]]\n\n# Lone old\n"
+      ),
+      note(
+        "topics/Lone fresh.md",
+        "---\ncreated: 2026-12-04 09:00\naliases: []\n---\nTags: [[fresh-lone]]\n\n# Lone fresh\n"
+      )
+    ]
+
+    const report = Option.getOrElse(Graph.tagHealth(notes, now), () => "")
+
+    expect(report).toContain("[[software]] (16)")
+    expect(report).toContain("[[old-lone]] (1)")
+    expect(report).not.toContain("[[collection]]")
+    expect(report).not.toContain("[[fresh-lone]]")
+    expect(report).not.toContain("[[healthy]]")
+  })
+
+  it("returns none when every tag is healthy", () => {
+    const notes: ReadonlyArray<Note.Note> = [
+      note("tags/gaming.md", "---\ncreated: 2026-12-04 09:00\naliases: []\n---\n\n# gaming\n"),
+      note("topics/Switch 2.md", "---\ncreated: 2026-12-04 09:00\naliases: []\n---\nTags: [[gaming]]\n\n# Switch 2\n")
+    ]
+
+    expect(Graph.tagHealth(notes, now)).toEqual(Option.none())
   })
 })

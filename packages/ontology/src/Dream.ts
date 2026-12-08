@@ -1,7 +1,9 @@
-import { Clock, Effect, FileSystem, Path, Schema } from "effect"
+import { Clock, Effect, FileSystem, Option, Path, Schema } from "effect"
+import { Time } from "eld"
 import * as FileError from "eld/FileError"
 import { Home } from "eld/Home"
 import { Directory, File } from "eld/Paths"
+import * as Graph from "./Graph.ts"
 import * as Note from "./Note.ts"
 import * as Overview from "./Overview.ts"
 import { checkpoint, Commit, git, isRepo, message, NotAVault, VaultError, vaultOf } from "./Vault.ts"
@@ -56,7 +58,10 @@ export const start = Effect.fn("Dream.start")(function*() {
   yield* git(vault, ["worktree", "add", "-q", "-b", `dream/${id}`, worktree, baseline])
 
   const run: Run = { id, vault, directory, worktree, report: File.make(path.join(directory, "report.md")), baseline }
-  const overview = Overview.table(Overview.rows(yield* notes(worktree)))
+  const loaded = yield* notes(worktree)
+  const table = Overview.table(Overview.rows(loaded))
+  const health = Graph.tagHealth(loaded, Time.EpochMillis.make(yield* Clock.currentTimeMillis))
+  const overview = Option.match(health, { onNone: () => table, onSome: (section) => `${table}\n\n${section}` })
 
   return { run, overview }
 })
