@@ -62,7 +62,7 @@ about it.
 | How one person did, said or decided something                                                    | That person's note (or the meeting's), linking the topic                                          |
 | A change to a reusable method, list or framework                                                 | The topic note, only when the user adopts the change                                              |
 | What a company needs, decided or is doing                                                        | The company note; a dated meeting note if there was a meeting                                     |
-| A new reply or step in an ongoing thread                                                         | A dated Log bullet on the existing task or subject, not a new note                                |
+| A new reply, meeting, or step in an ongoing thread                                               | Update the existing note's current-state prose and add a dated Log bullet when history changed    |
 | Another alert or notice about an incident already in the vault                                   | Update that entry in place; no new Log bullet or section per repeat alert                         |
 | General questions with no personal detail, small talk, promos, cold outreach, automated noise    | Nowhere                                                                                           |
 

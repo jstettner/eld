@@ -30,7 +30,8 @@ const baseOutcome: RemindEval.Outcome = {
     })
   ],
   tools: [Settings.ToolName.make("calendar_list")],
-  events: []
+  events: [],
+  reply: Thread.Reply.make("Done, set a reminder for Wednesday morning.")
 }
 
 describe("RemindEval.judge", () => {
@@ -106,5 +107,19 @@ describe("RemindEval.judge", () => {
 
     expect(RemindEval.judge(baseOutcome, moved)._tag).toBe("Passed")
     expect(RemindEval.judge({ ...baseOutcome, after: baseOutcome.before }, moved)._tag).toBe("Failed")
+  })
+
+  it("checks the assistant reply against expected and forbidden patterns", () => {
+    const mentions = RemindEval.Rule.cases.ReplyContains.make({ text: Eval.Pattern.make("wednesday"), why })
+    const avoids = RemindEval.Rule.cases.ReplyLacks.make({ text: Eval.Pattern.make("wasn't rescheduled"), why })
+
+    expect(RemindEval.judge(baseOutcome, mentions)._tag).toBe("Passed")
+    expect(RemindEval.judge(baseOutcome, avoids)._tag).toBe("Passed")
+    expect(
+      RemindEval.judge(
+        { ...baseOutcome, reply: Thread.Reply.make("Liam declined and it wasn't rescheduled.") },
+        avoids
+      )._tag
+    ).toBe("Failed")
   })
 })

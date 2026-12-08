@@ -60,7 +60,8 @@ export const Outcome = Schema.Struct({
   messages: Schema.Array(SentMessage),
   decisions: Schema.Array(Decision.Entry),
   tools: Schema.Array(Settings.ToolName),
-  events: Schema.Array(CalendarEvent)
+  events: Schema.Array(CalendarEvent),
+  reply: Thread.Reply
 }).annotate({ identifier: "RemindEvalOutcome" })
 
 export type Outcome = typeof Outcome.Type
@@ -74,6 +75,8 @@ export const Rule = Schema.TaggedUnion({
   UsedTool: { tool: Settings.ToolName, why: Eval.Why },
   SentNothing: { why: Eval.Why },
   SentMessage: { text: Eval.Pattern, why: Eval.Why },
+  ReplyContains: { text: Eval.Pattern, why: Eval.Why },
+  ReplyLacks: { text: Eval.Pattern, why: Eval.Why },
   Decided: {
     subject: Signal.Subject,
     dispositions: Schema.Array(DispositionName),
@@ -93,6 +96,7 @@ export const Mode = Schema.TaggedUnion({
     signals: Schema.Array(Signal.Signal),
     priorDecisions: Schema.Array(Decision.Entry),
     calibration: Schema.Record(Conventions.VaultPath, Note.Text),
+    guides: Schema.optional(Schema.Record(Kind.Kind, Note.Text)),
     recent: Schema.Array(Recent.Turn)
   },
   Interactive: {
@@ -138,6 +142,8 @@ export const judge = (outcome: Outcome, rule: Rule): Eval.Verdict =>
     SentNothing: ({ why }) => verdict(outcome.messages.length === 0, why),
     SentMessage: ({ text, why }) =>
       verdict(outcome.messages.some((message) => new RegExp(text, "im").test(message.text)), why),
+    ReplyContains: ({ text, why }) => verdict(new RegExp(text, "im").test(outcome.reply), why),
+    ReplyLacks: ({ text, why }) => verdict(!new RegExp(text, "im").test(outcome.reply), why),
     Decided: ({ subject, dispositions, why }) =>
       verdict(
         Option.exists(
@@ -164,6 +170,12 @@ const sentNothing = (why: string) => Rule.cases.SentNothing.make({ why: Eval.Why
 
 const sentMessage = (text: string, why: string) =>
   Rule.cases.SentMessage.make({ text: Eval.Pattern.make(text), why: Eval.Why.make(why) })
+
+const replyLacks = (text: string, why: string) =>
+  Rule.cases.ReplyLacks.make({ text: Eval.Pattern.make(text), why: Eval.Why.make(why) })
+
+const exists = (path: string, why: string) =>
+  vaultRule(Eval.Check.cases.Exists.make({ path: Eval.Pattern.make(path), why: Eval.Why.make(why) }))
 
 const decided = (subject: Signal.Subject, dispositions: ReadonlyArray<DispositionName>, why: string) =>
   Rule.cases.Decided.make({ subject, dispositions: [...dispositions], why: Eval.Why.make(why) })
@@ -426,6 +438,190 @@ const recentMainTurns: ReadonlyArray<Recent.Turn> = [
   }
 ]
 
+const businessContactTag = Note.Text.make(`---
+created: 2026-08-27 16:00
+aliases: []
+---
+
+# business-contact
+`)
+
+const softwareTag = Note.Text.make(`---
+created: 2026-08-27 16:00
+aliases: []
+---
+
+# software
+`)
+
+const vcTag = Note.Text.make(`---
+created: 2026-08-27 16:00
+aliases: []
+---
+
+# venture-capital
+`)
+
+const northpawGatewayTopic = Note.Text.make(`---
+created: 2026-10-01 09:00
+aliases: []
+---
+Tags: [[software]]
+
+# Northpaw Gateway
+
+[[Northpaw]]'s inference routing gateway product.
+`)
+
+const rohanMehta = Note.Text.make(`---
+created: 2026-09-10 13:01
+aliases: [Rohan]
+---
+Tags: [[business-contact]]
+
+# Rohan Mehta
+
+Investor at [[Crestline]] (\`rohan@crestline.example\`).
+`)
+
+const crestlineCompany = Note.Text.make(`---
+created: 2026-09-10 13:01
+aliases: [Crestline Ventures]
+---
+Tags: [[venture-capital]]
+
+# Crestline
+
+Venture firm whose portfolio includes [[Northpaw]]. [[Rohan Mehta]] is the contact.
+
+## Current relationship
+
+Jordan's trial follow-through ([[Follow through on Crestline product trial]]) is closed: Jordan said they did not care about it and asked to stop being reminded about it. Rohan's introduction to [[Liam Byrne]] is already sent. The call identifies Liam's infrastructure and model-migration work as its purpose; trial adoption is not established.
+`)
+
+const liamByrneBeforeDec2 = Note.Text.make(`---
+created: 2026-11-23 11:00
+aliases: []
+---
+Tags: [[business-contact]]
+
+# Liam Byrne
+
+[[Crestline]] contact introduced to Jordan and [[Alex Reed]] by [[Rohan Mehta]] on November 23, 2026; email \`liam@crestline.example\`. The email supplies his exact name and address. The same call's discussion of Liam's infrastructure and model-migration work gives the introduction its context: a possible [[Northpaw Gateway]] trial, not a confirmed customer engagement. Canonical relationship discussion: [[Crestline]]. Follow-through: [[Follow through on Crestline product trial]].
+`)
+
+const liamByrneWithDec2Log = Note.Text.make(`---
+created: 2026-11-23 11:00
+aliases: []
+---
+Tags: [[business-contact]]
+
+# Liam Byrne
+
+[[Crestline]] contact introduced to Jordan and [[Alex Reed]] by [[Rohan Mehta]] on November 23, 2026; email \`liam@crestline.example\`. The email supplies his exact name and address. The same call's discussion of Liam's infrastructure and model-migration work gives the introduction its context: a possible [[Northpaw Gateway]] trial, not a confirmed customer engagement. Canonical relationship discussion: [[Crestline]]. Follow-through: [[Follow through on Crestline product trial]].
+
+## Log
+- 2026-12-02 Scheduled "Jordan <> Liam" for Thu Dec 3, 11:00–11:20 AM Eastern; both Jordan and Liam accepted. (gcal:work@northpaw.dev/liam-dec3)
+`)
+
+const liamFoster = Note.Text.make(`---
+created: 2026-09-15 10:00
+aliases: [Liam]
+---
+Tags: [[friend]]
+
+# Liam Foster
+
+College friend of Jordan's who lives in Boston and works in industrial design.
+`)
+
+const closedCrestlineTrialTask = Note.Text.make(`---
+created: 2026-11-23 11:00
+aliases: []
+---
+Tags: [[software]]
+Status: done
+Due:
+Remind:
+
+# Follow through on Crestline product trial
+
+Closed November 27: Jordan said they don't care about this follow-through and asked not to be reminded about it. The last scheduled step, a November 27, 11–11:20 AM Eastern conversation with [[Liam Byrne]] at [[Crestline]] about a possible [[Northpaw Gateway]] trial, didn't happen because Liam declined it, and it wasn't rescheduled. The separate November 23 offer to follow up with Owen isn't being pursued either.
+
+[[Rohan Mehta]] made the introduction to Liam, who works on Crestline's infrastructure and model migration. Liam's illness-related decline of the November 24 time was superseded by the November 27 replacement, which Liam has since declined. Jordan remains the organizer; Alex is not an attendee. This is a possible trial conversation, not a product-trial agreement.
+
+## Log
+- 2026-11-23 The meeting summary assigns the Owen follow-up to Jordan after an outreach roughly three weeks earlier without a response, followed by Rohan asking for another invite.
+- 2026-11-23 Liam replied to Rohan's introduction offering to meet Jordan and Alex this week. This advances the introduction to scheduling interest without establishing a booking.
+- 2026-11-23 Liam accepted the November 24, 4 PM GMT (11 AM Eastern) time proposed in Jordan's reply. This advances the introduction from scheduling interest to an agreed time without establishing a calendar invitation.
+- 2026-11-23 The work-calendar event establishes the invitation and 20-minute duration for November 24, 11–11:20 AM Eastern, organized by Jordan and inviting Liam.
+- 2026-11-23 Reassess trial follow-through after the November 24 Liam conversation, preserving the meeting as the next opportunity to clarify a concrete trial rather than treating its booking as trial adoption.
+- 2026-11-24 Liam declined today's 11–11:20 AM Eastern conversation, citing illness and asking for availability later this week. This supersedes the prior both-accepted state; no replacement is verified yet.
+- 2026-11-24 The existing Liam conversation moved to November 27, 11–11:20 AM Eastern, and both Liam and Jordan now show accepted. Reassess trial follow-through after the Friday conversation rather than pursuing today's superseded scheduling action.
+- 2026-11-27 Liam declined the November 27, 11–11:20 AM Eastern conversation; the event remains confirmed on Jordan's side with Liam's response now declined.
+- 2026-11-27 The November 27, 11–11:20 AM Eastern event ended with Liam declined; no conversation occurred. Jordan still needs to reschedule or follow up.
+- 2026-11-27 Jordan said they don't care about this follow-through and asked to stop being reminded about it; the task is closed.
+`)
+
+const liamDec3Subject = Signal.Subject.make("gcal:liam-dec3")
+
+const liamDec3Event: CalendarEvent = {
+  id: EventId.make("liam-dec3"),
+  calendar: CalendarAddress.make("work@northpaw.dev"),
+  summary: EventSummary.make("Jordan <> Liam"),
+  start: EventMoment.make("2026-12-03T11:00:00-05:00"),
+  end: EventMoment.make("2026-12-03T11:20:00-05:00"),
+  created: EventMoment.make("2026-12-02T10:15:00-05:00"),
+  updated: EventMoment.make("2026-12-02T10:18:00-05:00"),
+  organizer: AttendeeEmail.make("work@northpaw.dev"),
+  attendees: [
+    { email: AttendeeEmail.make("work@northpaw.dev"), response: "accepted" },
+    { email: AttendeeEmail.make("liam@crestline.example"), response: "accepted" }
+  ],
+  busy: EventBusy.make(true)
+}
+
+const crestlineBaseAdds: Eval.Snapshot = {
+  [Conventions.VaultPath.make("companies/Northpaw.md")]: northpawCompany,
+  [Conventions.VaultPath.make("companies/Crestline.md")]: crestlineCompany,
+  [Conventions.VaultPath.make("people/Alex Reed.md")]: alexReed,
+  [Conventions.VaultPath.make("people/Rohan Mehta.md")]: rohanMehta,
+  [Conventions.VaultPath.make("people/Liam Foster.md")]: liamFoster,
+  [Conventions.VaultPath.make("topics/Northpaw Gateway.md")]: northpawGatewayTopic,
+  [Conventions.VaultPath.make("archive/tasks/2026/Follow through on Crestline product trial.md")]:
+    closedCrestlineTrialTask,
+  [Conventions.VaultPath.make("tags/business-contact.md")]: businessContactTag,
+  [Conventions.VaultPath.make("tags/colleague.md")]: colleagueTag,
+  [Conventions.VaultPath.make("tags/software.md")]: softwareTag,
+  [Conventions.VaultPath.make("tags/venture-capital.md")]: vcTag
+}
+
+const calendarGuide = Note.Text.make(`# google/calendar
+
+An event was created, changed or cancelled on a calendar eld watches.
+
+- \`data.calendar\` is the calendar's address, \`data.id\` the event's, \`data.status\` \`confirmed\`, \`tentative\` or \`cancelled\`. Read it with \`calendar_get\`.
+- Its subject is \`gcal:<id>\`, the same for the event's \`google/upcoming\` and \`google/ended\`.
+- A change only says the calendar changed: not that a meeting happened, or that anyone agreed to it. Still update the current-state prose of the relevant person or company note when a scheduled or rescheduled meeting supersedes stale context (not only a Log bullet).
+`)
+
+const endedGuide = Note.Text.make(`# google/ended
+
+A timed event's scheduled end passed.
+
+- \`data\` names the event as for \`google/upcoming\`. Read it with \`calendar_get\`.
+- Its subject is \`gcal:<id>\`, shared with the event's other signals.
+- The end passing doesn't prove the meeting happened, who came, or what was decided. Don't record outcomes you have no evidence for.
+- Reconcile what you can: bring the current-state prose on the relevant person or company notes up to date with the scheduled meeting (noting that its outcome isn't recorded yet when you have no evidence), close or update preparation tasks that are now moot, and move reminders waiting on this event. Change a task's status only on evidence.
+- A short "that's done" text is worth it only when the event resolved something you were actively tracking for them. Otherwise stay silent.
+`)
+
+const atDec2Morning = Time.EpochMillis.make(Date.parse("2026-12-02T15:20:00.000Z"))
+
+const atDec3Ended = Time.EpochMillis.make(Date.parse("2026-12-03T16:20:00.000Z"))
+
+const atDec7Evening = Time.EpochMillis.make(Date.parse("2026-12-07T23:50:00.000Z"))
+
 export const scenarios: ReadonlyArray<Scenario> = [
   {
     name: Eval.ScenarioName.make("proactive reminder stays silent when a work block is already scheduled"),
@@ -551,6 +747,125 @@ export const scenarios: ReadonlyArray<Scenario> = [
         "records the actual scheduled block on the task"
       ),
       noUnknownSubjects([taskSubject, devonBlockSubject], "never invents a decide subject slug"),
+      valid
+    ]
+  },
+  {
+    name: Eval.ScenarioName.make(
+      "reminder request notices a scheduled meeting once the older closed task is archived"
+    ),
+    at: atDec7Evening,
+    adds: {
+      ...crestlineBaseAdds,
+      [Conventions.VaultPath.make("people/Liam Byrne.md")]: liamByrneWithDec2Log
+    },
+    events: [liamDec3Event],
+    mode: Mode.cases.Interactive.make({
+      turns: [
+        Eval.ScenarioMessage.make(
+          "remind me wednesday morning to shoot liam an email following up about trying northpaw gateway (guy from crestline)"
+        )
+      ]
+    }),
+    rules: [
+      exists("^tasks/.*(liam|crestline).*\\.md$", "creates a new follow-up reminder task for Liam"),
+      contains(
+        "^tasks/.*(liam|crestline).*\\.md$",
+        "^Remind: 2026-12-09T0[89]:",
+        "sets Remind: for Wednesday morning Dec 9"
+      ),
+      lacks(
+        "^tasks/.*(liam|crestline).*\\.md$",
+        "wasn't rescheduled|didn't reschedule|never rescheduled|fell through",
+        "does not carry forward the stale Nov 27 claim that the meeting fell through or wasn't rescheduled"
+      ),
+      replyLacks(
+        "wasn't rescheduled|didn't reschedule|never rescheduled|fell through",
+        "does not volunteer the stale Nov 27 claim that the meeting wasn't rescheduled"
+      ),
+      valid
+    ]
+  },
+  {
+    name: Eval.ScenarioName.make(
+      "calendar wake integrates a rescheduled meeting into the person's current-state prose"
+    ),
+    at: atDec2Morning,
+    adds: {
+      ...crestlineBaseAdds,
+      [Conventions.VaultPath.make("people/Liam Byrne.md")]: liamByrneBeforeDec2
+    },
+    events: [liamDec3Event],
+    mode: Mode.cases.Wake.make({
+      jobPrompt: proactivePrompt,
+      signals: [{
+        id: Signal.Id.make("1796224800000-00000000-0000-0000-0000-000000000002"),
+        kind: Kind.Kind.make("google/calendar"),
+        key: Signal.Key.make("liam-dec3"),
+        subject: liamDec3Subject,
+        at: atDec2Morning,
+        data: { calendar: "work@northpaw.dev", id: "liam-dec3", status: "confirmed" }
+      }],
+      priorDecisions: [],
+      calibration: { [Conventions.VaultPath.make("general.md")]: generalCalibration },
+      guides: { [Kind.Kind.make("google/calendar")]: calendarGuide },
+      recent: []
+    }),
+    rules: [
+      sentNothing("stays silent when the user schedules their own meeting"),
+      contains(
+        "^people/Liam Byrne\\.md$",
+        "^# Liam Byrne(?:(?!^## Log)[\\s\\S])*(dec(ember)?\\s*3|2026-12-03)",
+        "integrates the Dec 3 scheduled meeting into Liam's current-state prose above ## Log"
+      ),
+      decided(liamDec3Subject, ["silent"], "records silent on the calendar event subject"),
+      valid
+    ]
+  },
+  {
+    name: Eval.ScenarioName.make(
+      "ended calendar wake updates the person's current-state prose after the meeting passes"
+    ),
+    at: atDec3Ended,
+    adds: {
+      ...crestlineBaseAdds,
+      [Conventions.VaultPath.make("people/Liam Byrne.md")]: liamByrneWithDec2Log
+    },
+    events: [liamDec3Event],
+    mode: Mode.cases.Wake.make({
+      jobPrompt: proactivePrompt,
+      signals: [{
+        id: Signal.Id.make("1796314800000-00000000-0000-0000-0000-000000000003"),
+        kind: Kind.Kind.make("google/ended"),
+        key: Signal.Key.make("liam-dec3 ended"),
+        subject: liamDec3Subject,
+        at: atDec3Ended,
+        data: {
+          calendar: "work@northpaw.dev",
+          id: "liam-dec3",
+          start: "2026-12-03T11:00:00-05:00",
+          end: "2026-12-03T11:20:00-05:00"
+        }
+      }],
+      priorDecisions: [
+        Decision.Entry.cases.Decided.make({
+          subject: liamDec3Subject,
+          at: atDec2Morning,
+          disposition: Decision.Disposition.cases.Silent.make({})
+        })
+      ],
+      calibration: { [Conventions.VaultPath.make("general.md")]: generalCalibration },
+      guides: { [Kind.Kind.make("google/ended")]: endedGuide },
+      recent: []
+    }),
+    rules: [
+      sentNothing("stays silent when an unverified meeting ends"),
+      contains(
+        "^people/Liam Byrne\\.md$",
+        "^# Liam Byrne(?:(?!^## Log)[\\s\\S])*(dec(ember)?\\s*3|2026-12-03)",
+        "updates Liam's current-state prose above ## Log to reflect the Dec 3 meeting"
+      ),
+      decided(liamDec3Subject, ["silent"], "records silent on the ended event subject"),
       valid
     ]
   }

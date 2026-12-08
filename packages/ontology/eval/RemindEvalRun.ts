@@ -455,7 +455,8 @@ const calibrationFor = (
   directory: Directory,
   notes: Readonly<Record<Conventions.VaultPath, Note.Text>>,
   signals: ReadonlyArray<Signal.Signal>,
-  guide: File
+  guide: File,
+  extraGuides: Readonly<Record<string, File>>
 ): Calibration.Calibration => {
   const has = (relative: string) => relative in notes
 
@@ -463,7 +464,7 @@ const calibrationFor = (
     general: { file: Calibration.general(directory), written: Calibration.Written.make(has("general.md")) },
     kinds: Calibration.kinds(signals).map((kind) => ({
       kind,
-      guide: kind === "ontology/remind" ? guide : undefined,
+      guide: extraGuides[kind] ?? (kind === "ontology/remind" ? guide : undefined),
       notes: {
         file: Calibration.notesOf(directory, kind),
         written: Calibration.Written.make(has(`${kind}.md`))
@@ -506,21 +507,37 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
   const zone = Option.getOrElse(DateTime.zoneMakeNamed(ZONE), () => DateTime.zoneMakeLocal())
 
   const prompts: ReadonlyArray<string> = yield* RemindEval.Mode.match(scenario.mode, {
-    Wake: ({ jobPrompt, signals, priorDecisions, calibration, recent }) =>
-      writeCalibration(home.calibration, calibration).pipe(
-        Effect.andThen(DecisionFiles.append(priorDecisions).pipe(Effect.provide(homeLayer), Effect.mapError(failed))),
-        Effect.as([
+    Wake: ({ jobPrompt, signals, priorDecisions, calibration, guides, recent }) =>
+      Effect.gen(function*() {
+        yield* writeCalibration(home.calibration, calibration)
+        yield* DecisionFiles.append(priorDecisions).pipe(Effect.provide(homeLayer), Effect.mapError(failed))
+
+        const extraGuides: Record<string, File> = {}
+
+        if (guides !== undefined) {
+          for (const [kind, text] of Object.entries(guides)) {
+            const target = path.join(root, "guides", `${kind}.md`)
+
+            yield* fs.makeDirectory(path.dirname(target), { recursive: true }).pipe(
+              Effect.andThen(fs.writeFileString(target, text)),
+              Effect.mapError(failed)
+            )
+            extraGuides[kind] = File.make(target)
+          }
+        }
+
+        return [
           Recent.appendToPrompt(
             Calibration.prompt(
               jobPrompt,
               signals,
-              calibrationFor(home.calibration, calibration, signals, File.make(guide)),
+              calibrationFor(home.calibration, calibration, signals, File.make(guide), extraGuides),
               priorDecisions
             ),
             Recent.format(recent, zone)
           )
-        ])
-      ),
+        ]
+      }),
     Interactive: ({ turns }) => Effect.succeed(turns),
     Chat: ({ turns, calibration }) => writeCalibration(home.calibration, calibration).pipe(Effect.as(turns))
   })
@@ -656,7 +673,8 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
     messages,
     decisions: recorded,
     tools,
-    events
+    events,
+    reply: Thread.Reply.make(reply)
   }
 
   return {

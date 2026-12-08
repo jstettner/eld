@@ -219,6 +219,8 @@ const remindEvaluate = Command.make(
                       UsedTool: ({ why }) => why,
                       SentNothing: ({ why }) => why,
                       SentMessage: ({ why }) => why,
+                      ReplyContains: ({ why }) => why,
+                      ReplyLacks: ({ why }) => why,
                       Decided: ({ why }) => why,
                       NoUnknownSubjects: ({ why }) => why
                     })

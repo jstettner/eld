@@ -3,6 +3,7 @@ import { NodeServices } from "@effect/platform-node"
 import { Effect, Layer, Option } from "effect"
 import { Extension } from "eld"
 import { Home } from "eld/Home"
+import * as ArchiveFiles from "./ArchiveFiles.ts"
 import * as NoteStamps from "./NoteStamps.ts"
 import * as ReminderFiles from "./ReminderFiles.ts"
 import * as Upkeep from "./Upkeep.ts"
@@ -42,6 +43,10 @@ export default function(pi: ExtensionAPI) {
         Effect.andThen(ReminderFiles.sync()),
         Effect.catch((error) =>
           Effect.logWarning("reminders didn't sync").pipe(Effect.annotateLogs({ reason: error.message }))
+        ),
+        Effect.andThen(ArchiveFiles.sync()),
+        Effect.catch((error) =>
+          Effect.logWarning("closed tasks weren't archived").pipe(Effect.annotateLogs({ reason: error.message }))
         )
       )
     )
