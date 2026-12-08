@@ -1,6 +1,14 @@
+import {
+  createAgentSession,
+  DefaultResourceLoader,
+  ModelRuntime,
+  SessionManager
+} from "@earendil-works/pi-coding-agent"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, FileSystem, Path } from "effect"
+import { Effect, FileSystem, Layer, Path } from "effect"
+import { Home } from "eld/Home"
 import * as Dream from "../src/Dream.ts"
+import * as DreamExtension from "../src/extension.ts"
 import { sh, withVault } from "./vault.ts"
 
 describe("Dream", () => {
@@ -135,5 +143,102 @@ describe("Dream", () => {
 
         expect(error.reason._tag).toBe("NotAVault")
       })
+    ))
+
+  it.live("appends [Graph] backlinks and shared tags when the dream extension reads a note inside its active worktree", () =>
+    withVault((vault) =>
+      Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const home = yield* Home
+
+        yield* fs.makeDirectory(path.join(vault, "tasks"), { recursive: true })
+        yield* fs.writeFileString(
+          path.join(vault, "people", "Ben Hollis.md"),
+          "---\ncreated: 2026-08-27 16:10\naliases: [Ben]\n---\nTags: [[taxes]]\n\n# Ben Hollis\n\nAccountant.\n"
+        )
+        yield* fs.writeFileString(
+          path.join(vault, "tasks", "File Q4 taxes.md"),
+          "---\ncreated: 2026-11-20 09:00\naliases: []\n---\nTags: [[taxes]]\nStatus: open\n\n# File Q4 taxes\n\nConfirm estimate with [[Ben]].\n"
+        )
+
+        const homeLayer = Layer.succeed(Home, home)
+
+        const { session } = yield* Effect.acquireRelease(
+          Effect.promise(async () => {
+            const loader = new DefaultResourceLoader({
+              cwd: home.cwd,
+              agentDir: home.cwd,
+              extensionFactories: [(pi) => DreamExtension.attach(pi, homeLayer)],
+              noSkills: true,
+              noPromptTemplates: true,
+              noThemes: true,
+              noContextFiles: true
+            })
+
+            await loader.reload()
+
+            const modelRuntime = await ModelRuntime.create()
+
+            return createAgentSession({
+              cwd: home.cwd,
+              modelRuntime,
+              resourceLoader: loader,
+              sessionManager: SessionManager.inMemory(home.cwd),
+              tools: ["read", "edit", "write", "grep", "find", "ls", "dream_start", "dream_delete", "dream_finish"]
+            })
+          }),
+          ({ session: active }) => Effect.sync(() => active.dispose())
+        )
+
+        const runner = session.extensionRunner
+
+        if (runner === undefined) throw new Error("expected extension runner")
+
+        const tools = new Map(runner.getAllRegisteredTools().map((tool) => [tool.definition.name, tool.definition]))
+        const startTool = tools.get("dream_start")
+        const finishTool = tools.get("dream_finish")
+
+        const readResult = (filePath: string) =>
+          Effect.promise(() =>
+            runner.emitToolResult({
+              type: "tool_result",
+              toolCallId: "read-1",
+              toolName: "read",
+              input: { path: filePath },
+              content: [{ type: "text", text: "# Ben Hollis" }],
+              isError: false,
+              details: undefined
+            })
+          )
+
+        const beforeStart = yield* readResult(path.join(vault, "people", "Ben Hollis.md"))
+
+        expect(beforeStart).toBeUndefined()
+
+        const started = yield* Effect.promise(async () =>
+          startTool?.execute("1", {}, undefined, undefined, runner.createToolContext("1", undefined))
+        )
+
+        const startText = started?.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("") ?? ""
+        const worktree = /^Work in: (.+)$/m.exec(startText)?.[1] ?? ""
+
+        const inside = yield* readResult(path.join(worktree, "people", "Ben Hollis.md"))
+        const outside = yield* readResult(path.join(vault, "people", "Ben Hollis.md"))
+        const rendered = JSON.stringify(inside)
+
+        expect(rendered).toContain("[Graph]")
+        expect(rendered).toContain("Backlinks (1): tasks/File Q4 taxes.md")
+        expect(rendered).toContain("Shared [[taxes]] (2 live): tasks/File Q4 taxes.md")
+        expect(outside).toBeUndefined()
+
+        yield* Effect.promise(async () =>
+          finishTool?.execute("2", {}, undefined, undefined, runner.createToolContext("2", undefined))
+        )
+
+        const afterFinish = yield* readResult(path.join(worktree, "people", "Ben Hollis.md"))
+
+        expect(afterFinish).toBeUndefined()
+      }).pipe(Effect.scoped)
     ))
 })

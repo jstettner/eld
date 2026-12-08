@@ -3,13 +3,15 @@ import { NodeServices } from "@effect/platform-node"
 import { Effect, Layer, Option, Result, Schema } from "effect"
 import { Extension, Settings } from "eld"
 import { Home } from "eld/Home"
-import { Directory } from "eld/Paths"
+import { Directory, File } from "eld/Paths"
 import { realpathSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, resolve } from "node:path"
 import { Type } from "typebox"
 import * as Dream from "./Dream.ts"
+import type * as Graph from "./Graph.ts"
 import * as Guard from "./Guard.ts"
+import * as Upkeep from "./Upkeep.ts"
 
 const real = (path: string): string => {
   try {
@@ -61,6 +63,25 @@ export const attach = (pi: ExtensionAPI, homeLayer: Layer.Layer<Home>) => {
       Allowed: () => undefined,
       Refused: ({ reason }) => ({ block: true, reason })
     })
+  })
+
+  pi.on("tool_result", async (event, ctx) => {
+    if (event.isError || event.toolName !== "read" || Option.isNone(current)) return undefined
+
+    const parsed = decodePath(event.input)
+
+    if (Option.isNone(parsed)) return undefined
+
+    const worktree = Directory.make(real(current.value.worktree))
+    const file = File.make(real(expand(parsed.value.path, ctx.cwd)))
+
+    const footer = await runtime.runPromise(
+      Upkeep.readFooter(worktree, file).pipe(Effect.orElseSucceed(() => Option.none<Graph.Footer>()))
+    )
+
+    return Option.isNone(footer)
+      ? undefined
+      : { content: [...event.content, { type: "text" as const, text: `\n\n${footer.value}` }] }
   })
 
   pi.registerTool({

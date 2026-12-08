@@ -184,4 +184,50 @@ describe("Upkeep.watch", () => {
       expect(rendered).toContain("Backlinks (1): events/Picnic.md")
       expect(rendered).toContain("Shared [[family]] (2 live): events/Picnic.md")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("appends [Graph: path] footers when bash reads vault notes, and stays quiet on rg searches", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const { root, vault, handlers } = yield* vaultIn
+      const [onCall] = handlers.get("tool_call") ?? []
+      const [onResult] = handlers.get("tool_result") ?? []
+
+      yield* fs.makeDirectory(path.join(vault, "people"), { recursive: true })
+      yield* fs.writeFileString(
+        path.join(vault, "people", "Rosa Alvarez.md"),
+        "---\ncreated: 2026-11-23 18:01\naliases: []\n---\nTags: [[family]]\n\n# Rosa Alvarez\n"
+      )
+      yield* fs.writeFileString(path.join(vault, "events", "Picnic.md"), `${picnic}\nWith [[Rosa Alvarez]].\n`)
+
+      const runBash = (id: string, command: string, text: string) =>
+        Effect.gen(function*() {
+          const event = {
+            toolCallId: id,
+            toolName: "bash",
+            input: { command },
+            content: [{ type: "text", text }],
+            isError: false
+          }
+
+          yield* Effect.promise(async () => onCall?.(event, { cwd: root }))
+
+          return yield* Effect.promise(async () => onResult?.(event, { cwd: root }))
+        })
+
+      const catResult = yield* runBash(
+        "cat-1",
+        "cd ~/ontology && cat \"people/Rosa Alvarez.md\"",
+        "# Rosa Alvarez\n"
+      )
+
+      const searchResult = yield* runBash("rg-1", "rg -il \"rosa\" ~/ontology | head -10", "people/Rosa Alvarez.md\n")
+
+      const rendered = JSON.stringify(catResult)
+
+      expect(rendered).toContain("[Graph: people/Rosa Alvarez.md]")
+      expect(rendered).toContain("Backlinks (1): events/Picnic.md")
+      expect(rendered).toContain("Shared [[family]] (2 live): events/Picnic.md")
+      expect(searchResult).toBeUndefined()
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })

@@ -143,3 +143,96 @@ describe("Graph.tagHealth", () => {
     expect(Graph.tagHealth(notes, now)).toEqual(Option.none())
   })
 })
+
+const shellCmd = (value: string) => Graph.ShellCommand.make(value)
+
+const shellOut = (value: string) => Graph.ShellOutput.make(value)
+
+describe("Graph.bashFooter", () => {
+  const notes: ReadonlyArray<Note.Note> = [
+    note(
+      "people/Omar Haddad.md",
+      "---\ncreated: 2026-11-10 11:00\naliases: [Omar]\n---\nTags: [[client]]\n\n# Omar Haddad\n"
+    ),
+    note(
+      "companies/Harbor Labs.md",
+      "---\ncreated: 2026-08-27 16:10\naliases: []\n---\nTags: [[client]]\n\n# Harbor Labs\n\n[[Omar Haddad]] leads ops.\n"
+    ),
+    note(
+      "tasks/Send packet.md",
+      "---\ncreated: 2026-11-22 15:00\naliases: []\n---\nTags: [[compliance]]\n\n# Send packet\n\nRequested by [[Omar]].\n"
+    ),
+    note("topics/Notes.md", "---\ncreated: 2026-11-01 09:00\naliases: []\n---\nTags: [[client]]\n\n# Notes\n")
+  ]
+
+  it("appends [Graph: path] footers when bash reads concrete vault notes via cat/sed/head", () => {
+    const rendered = Option.getOrElse(
+      Graph.bashFooter(
+        notes,
+        shellCmd("cd ~/ontology && sed -n 1,40p \"people/Omar Haddad.md\"; cat \"companies/Harbor Labs.md\""),
+        shellOut("")
+      ),
+      () => ""
+    )
+
+    expect(rendered).toContain("[Graph: people/Omar Haddad.md]")
+    expect(rendered).toContain("Backlinks (2): companies/Harbor Labs.md, tasks/Send packet.md")
+    expect(rendered).toContain("[Graph: companies/Harbor Labs.md]")
+    expect(rendered).toContain("Shared [[client]] (3 live): people/Omar Haddad.md, topics/Notes.md")
+  })
+
+  it("matches globbed or looped vault reads via H1 headings in stdout", () => {
+    const rendered = Option.getOrElse(
+      Graph.bashFooter(
+        notes,
+        shellCmd("cd ~/ontology/people && for f in *.md; do cat \"$f\"; done"),
+        shellOut("---\ncreated: 2026-11-10 11:00\n---\nTags: [[client]]\n\n# Omar Haddad\n")
+      ),
+      () => ""
+    )
+
+    expect(rendered).toContain("[Graph: people/Omar Haddad.md]")
+    expect(rendered).toContain("Backlinks (2): companies/Harbor Labs.md, tasks/Send packet.md")
+  })
+
+  it("ignores rg searches piped to head, non-vault cat commands, and partial filename substrings", () => {
+    expect(
+      Graph.bashFooter(notes, shellCmd("rg -il \"omar\" ~/ontology | head -20"), shellOut("# Omar Haddad\n"))
+    ).toEqual(Option.none())
+
+    expect(
+      Graph.bashFooter(notes, shellCmd("cat ~/other-project/Notes.md"), shellOut("# Notes\n"))
+    ).toEqual(Option.none())
+
+    expect(
+      Graph.bashFooter(notes, shellCmd("cat ~/ontology/topics/MeetingNotes.md"), shellOut("# MeetingNotes\n"))
+    ).toEqual(Option.none())
+  })
+
+  it("respects maxNotes, notes omitted count when truncated, and disables when maxNotes is 0", () => {
+    const truncated = Option.getOrElse(
+      Graph.bashFooter(
+        notes,
+        shellCmd(
+          "cd ~/ontology && cat \"companies/Harbor Labs.md\" \"people/Omar Haddad.md\" \"topics/Notes.md\""
+        ),
+        shellOut(""),
+        Graph.BashNoteLimit.make(1)
+      ),
+      () => ""
+    )
+
+    expect(truncated).toContain("[Graph: companies/Harbor Labs.md]")
+    expect(truncated).not.toContain("[Graph: people/Omar Haddad.md]")
+    expect(truncated).toContain("(+2 more notes omitted)")
+
+    expect(
+      Graph.bashFooter(
+        notes,
+        shellCmd("cd ~/ontology && cat \"people/Omar Haddad.md\""),
+        shellOut("# Omar Haddad\n"),
+        Graph.BashNoteLimit.make(0)
+      )
+    ).toEqual(Option.none())
+  })
+})

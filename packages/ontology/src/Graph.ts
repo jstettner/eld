@@ -11,6 +11,22 @@ export const TagHealth = Schema.NonEmptyString.pipe(Schema.brand("GraphTagHealth
 
 export type TagHealth = typeof TagHealth.Type
 
+export const ShellCommand = Schema.String.pipe(Schema.brand("ShellCommand"))
+
+export type ShellCommand = typeof ShellCommand.Type
+
+export const ShellOutput = Schema.String.pipe(Schema.brand("ShellOutput"))
+
+export type ShellOutput = typeof ShellOutput.Type
+
+export const BashNoteLimit = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(
+  Schema.brand("GraphBashNoteLimit")
+)
+
+export type BashNoteLimit = typeof BashNoteLimit.Type
+
+export const DEFAULT_BASH_NOTE_LIMIT = BashNoteLimit.make(20)
+
 const STALE_SINGLETON = Time.Minutes.make(30 * 24 * 60)
 
 const MAX_BACKLINKS = 12
@@ -24,6 +40,11 @@ const MAX_SHARED_TAGS = 3
 const MAX_TAG_NEIGHBORS = 8
 
 const MAX_TAG_STUB_MEMBERS = 15
+
+const BASH_VAULT_HINT =
+  /(?:^|[\s"'/])(?:ontology(?:\/|\b)|(?:archive|companies|events|meetings|people|tags|tasks|topics)\/)/
+
+const BASH_READ_STATEMENT = /(?:^|\bdo\s+)(?:cat|head|tail|sed|awk|nl)\s+/
 
 const META_TAGS = new Set(["collection"])
 
@@ -210,6 +231,80 @@ export const footer = (
   }
 
   return lines.length === 0 ? Option.none() : Option.some(Footer.make(`[Graph]\n${lines.join("\n")}`))
+}
+
+const isBashVaultRead = (command: string): boolean => {
+  if (!BASH_VAULT_HINT.test(command)) return false
+
+  return command
+    .split(/&&|\|\||[;\n]/)
+    .map((part) => part.split("|")[0]?.trim() ?? "")
+    .some((statement) => BASH_READ_STATEMENT.test(statement))
+}
+
+const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+const mentionsToken = (command: string, token: string): boolean =>
+  new RegExp(`(?:^|[\\s"'/])${escapeRegex(token)}(?:$|[\\s"';&|)])`, "i").test(command)
+
+const headingTitlesOf = (output: string): ReadonlySet<string> => {
+  const titles = new Set<string>()
+
+  for (const match of output.matchAll(/^# +(.+?)[ \t]*$/gm)) {
+    const title = (match[1] ?? "").trim().toLowerCase()
+
+    if (title !== "") titles.add(title)
+  }
+
+  return titles
+}
+
+export const bashFooter = (
+  notes: ReadonlyArray<Note.Note>,
+  command: ShellCommand,
+  output: ShellOutput,
+  maxNotes: BashNoteLimit = DEFAULT_BASH_NOTE_LIMIT
+): Option.Option<Footer> => {
+  if (maxNotes === 0 || !isBashVaultRead(command)) return Option.none()
+
+  const headings = headingTitlesOf(output)
+  const matched: Array<Note.Path> = []
+
+  for (const note of notes) {
+    if (note.path.startsWith("templates/") || isHidden(note.path)) continue
+
+    const title = titleOf(note.path)
+    const basename = `${title}.md`
+
+    if (mentionsToken(command, note.path) || mentionsToken(command, basename) || headings.has(title)) {
+      matched.push(note.path)
+    }
+  }
+
+  if (matched.length === 0) return Option.none()
+
+  const sections: Array<string> = []
+
+  for (const path of matched.toSorted()) {
+    const each = footer(notes, path)
+
+    if (Option.isNone(each)) continue
+
+    const body = each.value.replace(/^\[Graph\]\n/, "")
+
+    sections.push(`[Graph: ${path}]\n${body}`)
+  }
+
+  if (sections.length === 0) return Option.none()
+
+  const shown = sections.slice(0, maxNotes)
+  const omitted = sections.length - shown.length
+
+  if (omitted > 0) {
+    shown.push(`[Graph] (+${omitted} more ${omitted === 1 ? "note" : "notes"} omitted)`)
+  }
+
+  return Option.some(Footer.make(shown.join("\n\n")))
 }
 
 export const tagHealth = (

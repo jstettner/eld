@@ -142,7 +142,8 @@ const graph = Command.make(
           Effect.map((result) => ({
             verdicts: result.verdicts,
             took: result.took,
-            headline: `${result.tools.length} tool calls`,
+            headline:
+              `${result.tools.length} tool calls (${result.metrics.turns} turns, read=${result.metrics.vaultReads} graph=${result.metrics.graphHits} bash-read=${result.metrics.bashReads} bash-graph=${result.metrics.bashGraphHits} bash-rg=${result.metrics.bashSearches})`,
             details: [
               `tools: ${result.tools.join(", ") || "none"}`,
               `created: ${result.created.join(", ") || "nothing"}; changed: ${result.changed.join(", ") || "nothing"}`,

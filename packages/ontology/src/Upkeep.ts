@@ -3,7 +3,7 @@ import { NodeServices } from "@effect/platform-node"
 import { Effect, FileSystem, Option, Path, Schema } from "effect"
 import { Extension } from "eld"
 import * as FileError from "eld/FileError"
-import { Directory } from "eld/Paths"
+import { Directory, File } from "eld/Paths"
 import { homedir } from "node:os"
 import { resolve } from "node:path"
 import * as Changes from "./Changes.ts"
@@ -14,6 +14,8 @@ import * as Note from "./Note.ts"
 const ToolPath = Schema.String.pipe(Schema.brand("ToolPath"))
 
 const decodePath = Schema.decodeUnknownOption(Schema.Struct({ path: ToolPath }))
+
+const decodeCommand = Schema.decodeUnknownOption(Schema.Struct({ command: Graph.ShellCommand }))
 
 const catalogOf = Effect.fn("Upkeep.catalogOf")(function*(vault: Directory) {
   const fs = yield* FileSystem.FileSystem
@@ -140,14 +142,36 @@ const readNotes = Effect.fn("Upkeep.readNotes")(function*(vault: Directory) {
 
 const decodeNotePath = Schema.decodeOption(Note.Path)
 
-const graphFor = Effect.fn("Upkeep.graphFor")(function*(vault: Directory, relative: Note.Path) {
+export const readFooter = Effect.fn("Upkeep.readFooter")(function*(vault: Directory, file: File) {
+  const relative = Option.flatMap(Conventions.within(vault, file), decodeNotePath)
+
+  if (Option.isNone(relative)) return Option.none<Graph.Footer>()
+
   const notes = yield* readNotes(vault)
 
-  return Graph.footer(notes, relative)
+  return Graph.footer(notes, relative.value)
 })
 
-export const watch = (pi: ExtensionAPI, vault: Effect.Effect<Directory>) => {
+export const Options = Schema.Struct({
+  maxBashNotes: Schema.optional(Graph.BashNoteLimit)
+}).annotate({ identifier: "UpkeepOptions" })
+
+export type Options = typeof Options.Type
+
+const bashFooter = Effect.fn("Upkeep.bashFooter")(function*(
+  vault: Directory,
+  command: Graph.ShellCommand,
+  output: Graph.ShellOutput,
+  maxNotes: Graph.BashNoteLimit
+) {
+  const notes = yield* readNotes(vault)
+
+  return Graph.bashFooter(notes, command, output, maxNotes)
+})
+
+export const watch = (pi: ExtensionAPI, vault: Effect.Effect<Directory>, options: Options = {}) => {
   const runtime = Extension.runtime(pi, NodeServices.layer)
+  const maxBashNotes = options.maxBashNotes ?? Graph.DEFAULT_BASH_NOTE_LIMIT
   const before = new Map<string, Changes.Snapshot>()
   let section = Option.none<Section>()
 
@@ -172,18 +196,14 @@ export const watch = (pi: ExtensionAPI, vault: Effect.Effect<Directory>) => {
     const root = await runtime.runPromise(vault)
 
     if (!event.isError && event.toolName === "read") {
-      const relative = Option.flatMap(
-        Option.flatMap(
-          decodePath(event.input),
-          ({ path }) => Conventions.within(root, target(path, ctx.cwd))
-        ),
-        decodeNotePath
-      )
+      const parsed = decodePath(event.input)
 
-      if (Option.isNone(relative)) return undefined
+      if (Option.isNone(parsed)) return undefined
 
       const footer = await runtime.runPromise(
-        graphFor(root, relative.value).pipe(Effect.orElseSucceed(() => Option.none<Graph.Footer>()))
+        readFooter(root, File.make(target(parsed.value.path, ctx.cwd))).pipe(
+          Effect.orElseSucceed(() => Option.none<Graph.Footer>())
+        )
       )
 
       return Option.isNone(footer)
@@ -212,9 +232,28 @@ export const watch = (pi: ExtensionAPI, vault: Effect.Effect<Directory>) => {
     )
 
     const problems = await runtime.runPromise(found(root, notes))
+    const extras: Array<{ type: "text"; text: string }> = []
 
-    return problems.length === 0
-      ? undefined
-      : { content: [...event.content, { type: "text" as const, text: Conventions.report(problems) }] }
+    if (!event.isError && event.toolName === "bash") {
+      const parsed = decodeCommand(event.input)
+
+      if (Option.isSome(parsed)) {
+        const output = Graph.ShellOutput.make(
+          event.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n")
+        )
+
+        const footer = await runtime.runPromise(
+          bashFooter(root, parsed.value.command, output, maxBashNotes).pipe(
+            Effect.orElseSucceed(() => Option.none<Graph.Footer>())
+          )
+        )
+
+        if (Option.isSome(footer)) extras.push({ type: "text" as const, text: `\n\n${footer.value}` })
+      }
+    }
+
+    if (problems.length > 0) extras.push({ type: "text" as const, text: Conventions.report(problems) })
+
+    return extras.length === 0 ? undefined : { content: [...event.content, ...extras] }
   })
 }

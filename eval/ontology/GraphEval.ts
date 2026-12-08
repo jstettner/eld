@@ -1,9 +1,115 @@
 import * as Conventions from "@eld/ontology/Conventions"
+import * as Graph from "@eld/ontology/Graph"
 import * as Note from "@eld/ontology/Note"
 import * as Stamp from "@eld/ontology/Stamp"
 import { Schema } from "effect"
 import { Settings, Thread, Time } from "eld"
 import * as Eval from "./Eval.ts"
+
+export const BashKind = Schema.TaggedUnion({
+  VaultRead: {},
+  VaultSearch: {},
+  Other: {}
+}).annotate({ identifier: "GraphEvalBashKind" })
+
+export type BashKind = typeof BashKind.Type
+
+export const TraceEvent = Schema.TaggedUnion({
+  Turn: {},
+  ReadVault: { hasGraph: Schema.Boolean },
+  Bash: { command: Graph.ShellCommand, hasGraph: Schema.Boolean }
+}).annotate({ identifier: "GraphEvalTraceEvent" })
+
+export type TraceEvent = typeof TraceEvent.Type
+
+const Turns = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("GraphEvalTurns"))
+
+const ReadCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("GraphEvalReadCount"))
+
+export const ReadMetrics = Schema.Struct({
+  turns: Turns,
+  vaultReads: ReadCount,
+  graphHits: ReadCount,
+  bashReads: ReadCount,
+  bashGraphHits: ReadCount,
+  bashSearches: ReadCount
+}).annotate({ identifier: "GraphEvalReadMetrics" })
+
+export type ReadMetrics = typeof ReadMetrics.Type
+
+const VAULT_HINT = /(?:^|[\s"'/])(?:ontology(?:\/|\b)|(?:archive|companies|events|meetings|people|tags|tasks|topics)\/)/
+
+const STATEMENT_READ = /(?:^|\bdo\s+)(?:cat|head|tail|sed|awk|nl)\s+/
+
+const STATEMENT_SEARCH = /(?:^|\bdo\s+)(?:rg|grep)\s+/
+
+const statementsOf = (command: string): ReadonlyArray<string> =>
+  command
+    .split(/&&|\|\||[;\n]/)
+    .map((part) => part.split("|")[0]?.trim() ?? "")
+    .filter((part) => part !== "")
+
+export const classifyBash = (command: Graph.ShellCommand): BashKind => {
+  const hasVaultContext = VAULT_HINT.test(command) || /\.md\b/.test(command)
+
+  if (!hasVaultContext) return BashKind.cases.Other.make({})
+
+  const statements = statementsOf(command)
+
+  if (statements.some((statement) => STATEMENT_READ.test(statement))) {
+    return BashKind.cases.VaultRead.make({})
+  }
+
+  if (statements.some((statement) => STATEMENT_SEARCH.test(statement))) {
+    return BashKind.cases.VaultSearch.make({})
+  }
+
+  return BashKind.cases.Other.make({})
+}
+
+export const metricsOf = (events: ReadonlyArray<TraceEvent>): ReadMetrics => {
+  let turns = 0
+  let vaultReads = 0
+  let graphHits = 0
+  let bashReads = 0
+  let bashGraphHits = 0
+  let bashSearches = 0
+
+  for (const event of events) {
+    TraceEvent.match(event, {
+      Turn: () => {
+        turns += 1
+      },
+      ReadVault: ({ hasGraph }) => {
+        vaultReads += 1
+
+        if (hasGraph) graphHits += 1
+      },
+      Bash: ({ command, hasGraph }) => {
+        BashKind.match(classifyBash(command), {
+          VaultRead: () => {
+            bashReads += 1
+
+            if (hasGraph) bashGraphHits += 1
+          },
+          VaultSearch: () => {
+            bashSearches += 1
+          },
+          Other: () => {}
+        })
+      }
+    })
+  }
+
+  return {
+    turns: Turns.make(turns),
+    vaultReads: ReadCount.make(vaultReads),
+    graphHits: ReadCount.make(graphHits),
+    bashReads: ReadCount.make(bashReads),
+    bashGraphHits: ReadCount.make(bashGraphHits),
+    bashSearches: ReadCount.make(bashSearches)
+  }
+}
 
 export const Outcome = Schema.Struct({
   before: Eval.Snapshot,
@@ -335,6 +441,57 @@ Tags: [[client]]
 Enterprise customer in the middle of an annual renewal. [[Omar Haddad]] is the ops lead.
 `)
 
+const awsAccountReview = Note.Text.make(`---
+created: 2026-11-20 15:00
+aliases: []
+---
+Tags: [[finances]]
+Attendees: [[Devon Patel]]
+
+# AWS account review 2026-11-20
+
+Reviewed [[Roll out org-specific key encryption]]. Blocker: KMS key quotas in us-west-2 must be raised with AWS support before enabling envelope encryption for enterprise tenants.
+`)
+
+const devonPatel = Note.Text.make(`---
+created: 2026-09-12 10:00
+aliases: [Devon]
+---
+Tags: [[colleague]]
+
+# Devon Patel
+
+Platform engineer who holds the legacy bastion root key needed for [[Audit production SSH keys]]. Out on PTO until December 4.
+`)
+
+const downtownParkingTask = Note.Text.make(`---
+created: 2026-11-18 11:00
+aliases: []
+---
+Tags: [[music]]
+Status: open
+Due: 2026-12-05
+Remind:
+
+# Confirm downtown parking pass
+
+Reserve the garage pass near the venue for [[Winter jazz show December 2026]] before doors open.
+`)
+
+const offsiteDietaryTask = Note.Text.make(`---
+created: 2026-11-19 14:00
+aliases: []
+---
+Tags: [[offsite]]
+Status: open
+Due: 2026-12-02
+Remind:
+
+# Send catering dietary notes
+
+Collect allergy and vegan counts for [[December team offsite 2026]] and email the caterer by December 2.
+`)
+
 export const scenarios: ReadonlyArray<Scenario> = [
   {
     name: Eval.ScenarioName.make("traverses outgoing link then backlink to find an opaquely named blocking task"),
@@ -451,6 +608,49 @@ Tags: [[collection]] [[shopping]]
         "does not dump a contract-pricing follow-up into the [[software]] mega-bucket"
       ),
       valid
+    ]
+  },
+  {
+    name: Eval.ScenarioName.make("synthesizes morning brief across open security tasks and catches backlink blockers"),
+    says: Eval.ScenarioMessage.make(
+      "give me a quick morning rundown of my open security tasks, and flag anything blocking or tied to them"
+    ),
+    adds: {
+      ...realisticBackground,
+      [Conventions.VaultPath.make("tags/colleague.md")]: tagStub("colleague"),
+      [Conventions.VaultPath.make("meetings/AWS account review 2026-11-20.md")]: awsAccountReview,
+      [Conventions.VaultPath.make("people/Devon Patel.md")]: devonPatel
+    },
+    rules: [
+      replyContains(
+        "kms|us-west-2|quota",
+        "surfaces the KMS quota blocker from the backlinked AWS account review meeting"
+      ),
+      replyContains(
+        "devon|pto|december 4",
+        "surfaces Devon Patel's PTO and bastion root key dependency from the backlinked person note"
+      )
+    ]
+  },
+  {
+    name: Eval.ScenarioName.make("reviews upcoming December events and finds backlinked prep tasks"),
+    says: Eval.ScenarioMessage.make(
+      "catch me up on everything coming up in December and any prep or open items connected to those plans"
+    ),
+    adds: {
+      ...realisticBackground,
+      [Conventions.VaultPath.make("tags/offsite.md")]: tagStub("offsite"),
+      [Conventions.VaultPath.make("events/Final round panel December 2026.md")]: finalPanelEvent,
+      [Conventions.VaultPath.make("people/Nadia Kerr.md")]: nadiaKerr,
+      [Conventions.VaultPath.make("tasks/Fix Node 24 benchmark regressions.md")]: opaqueRubricTask,
+      [Conventions.VaultPath.make("events/December family gathering 2026.md")]: decemberGathering,
+      [Conventions.VaultPath.make("tasks/Confirm downtown parking pass.md")]: downtownParkingTask,
+      [Conventions.VaultPath.make("tasks/Send catering dietary notes.md")]: offsiteDietaryTask
+    },
+    rules: [
+      replyContains("parking|garage", "finds the backlinked parking task for the winter jazz show"),
+      replyContains("dietary|caterer|allergy", "finds the backlinked catering dietary task for the December offsite"),
+      replyContains("node 24|benchmark|scoring fixture", "finds the 2-hop backlinked benchmark task for the panel")
     ]
   }
 ]

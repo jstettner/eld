@@ -6,10 +6,14 @@ import {
   ModelRuntime,
   SessionManager
 } from "@earendil-works/pi-coding-agent"
+import * as Conventions from "@eld/ontology/Conventions"
+import * as Graph from "@eld/ontology/Graph"
 import * as Upkeep from "@eld/ontology/Upkeep"
 import { Clock, Duration, Effect, Equal, FileSystem, Option, Path, Record, Schema } from "effect"
 import { Settings, Thread, Time } from "eld"
 import { Directory } from "eld/Paths"
+import { homedir } from "node:os"
+import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import * as EvalRun from "./EvalRun.ts"
 import * as GraphEval from "./GraphEval.ts"
@@ -30,6 +34,65 @@ const replyOf = (agent: AgentSession): string =>
   agent.state.messages.findLast((message) => message.role === "assistant")?.content.flatMap((part) =>
     part.type === "text" ? [part.text] : []
   ).join("").trim() ?? ""
+
+const ReadArgs = Schema.Struct({ path: Schema.String })
+
+const BashArgs = Schema.Struct({ command: Graph.ShellCommand })
+
+const decodeReadArgs = Schema.decodeUnknownOption(ReadArgs)
+
+const decodeBashArgs = Schema.decodeUnknownOption(BashArgs)
+
+const targetPath = (input: string, cwd: string): string =>
+  resolve(cwd, input.replace(/^@/, "").replace(/^~(?=\/|$)/, homedir()))
+
+const metricsFrom = (agent: AgentSession, cwd: string, vault: Directory): GraphEval.ReadMetrics => {
+  const vaultReads = new Set<string>()
+  const bashCalls = new Map<string, Graph.ShellCommand>()
+  const events: Array<GraphEval.TraceEvent> = []
+
+  for (const message of agent.state.messages) {
+    if (message.role === "assistant") {
+      events.push(GraphEval.TraceEvent.cases.Turn.make({}))
+
+      for (const part of message.content) {
+        if (part.type !== "toolCall") continue
+
+        if (part.name === "read") {
+          const parsed = decodeReadArgs(part.arguments)
+
+          if (
+            Option.isSome(parsed)
+            && Option.exists(
+              Conventions.within(vault, targetPath(parsed.value.path, cwd)),
+              (rel) => rel.endsWith(".md")
+            )
+          ) {
+            vaultReads.add(part.id)
+          }
+        } else if (part.name === "bash") {
+          const parsed = decodeBashArgs(part.arguments)
+
+          if (Option.isSome(parsed)) bashCalls.set(part.id, parsed.value.command)
+        }
+      }
+    } else if (message.role === "toolResult" && !message.isError) {
+      const text = message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("")
+
+      if (message.toolName === "read" && vaultReads.has(message.toolCallId)) {
+        events.push(GraphEval.TraceEvent.cases.ReadVault.make({ hasGraph: text.includes("[Graph") }))
+      } else if (message.toolName === "bash") {
+        const command = bashCalls.get(message.toolCallId)
+
+        if (command !== undefined) {
+          events.push(GraphEval.TraceEvent.cases.Bash.make({ command, hasGraph: text.includes("[Graph") }))
+        }
+      }
+    }
+  }
+
+  return GraphEval.metricsOf(events)
+}
 
 const toolsUsed = (agent: AgentSession): ReadonlyArray<Settings.ToolName> =>
   agent.state.messages.flatMap((message) =>
@@ -70,7 +133,7 @@ export const run = Effect.fn("GraphEvalRun.run")(function*(
   const before = yield* EvalRun.snapshot(vault).pipe(Effect.mapError(failed))
   const started = yield* Clock.currentTimeMillis
 
-  const { reply, tools } = yield* Effect.acquireUseRelease(
+  const { reply, tools, metrics } = yield* Effect.acquireUseRelease(
     Effect.tryPromise({
       try: async () => {
         const resourceLoader = new DefaultResourceLoader({
@@ -116,6 +179,7 @@ export const run = Effect.fn("GraphEvalRun.run")(function*(
         Effect.mapError(failed),
         Effect.map(() => ({
           tools: toolsUsed(agent),
+          metrics: metricsFrom(agent, root, Directory.make(vault)),
           reply: replyOf(agent)
         }))
       ),
@@ -141,6 +205,7 @@ export const run = Effect.fn("GraphEvalRun.run")(function*(
     verdicts: scenario.rules.map((rule) => GraphEval.judge(outcome, rule)),
     took,
     tools,
+    metrics,
     reply,
     created: Record.keys(after).filter((file) => !Record.has(before, file)),
     changed: Record.keys(after).filter((file) =>
@@ -149,5 +214,5 @@ export const run = Effect.fn("GraphEvalRun.run")(function*(
   }
 }, Effect.scoped)
 
-export const skillOf = (given: Option.Option<string>, resolve: (each: string) => string) =>
-  Option.match(given, { onNone: () => shippedSkill, onSome: resolve })
+export const skillOf = (given: Option.Option<string>, resolvePath: (each: string) => string) =>
+  Option.match(given, { onNone: () => shippedSkill, onSome: resolvePath })
