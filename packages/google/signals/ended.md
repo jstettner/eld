@@ -7,9 +7,9 @@ A timed event's scheduled end passed.
   decision.
 - The end passing doesn't prove the meeting happened, who came, or what was decided. Don't record outcomes you have no
   evidence for.
-- Reconcile what you can: the notes and tasks about its people and subject, a follow-up the person explicitly took on,
-  a task whose `Remind:` was waiting for this event, a preparation task that is now moot. Change a task's status only
-  on evidence.
+- Reconcile what you can: bring the current-state prose on the relevant person or company notes up to date with the
+  scheduled meeting (noting that its outcome isn't recorded yet when you have no evidence), close or update preparation
+  tasks that are now moot, and move reminders waiting on this event. Change a task's status only on evidence.
 - A short "that's done" text is worth it only when the event resolved something you were actively tracking for them.
   Otherwise stay silent.
 - If the event was a focus or work block eld created itself: if the person declined or never accepted it, stay silent
