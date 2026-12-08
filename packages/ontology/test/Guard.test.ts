@@ -62,5 +62,12 @@ describe("Guard.verdict", () => {
   it("never lets the dream change its skills", () => {
     expect(ask("edit", `${skill}/SKILL.md`, home, true, [skill])).toBe("Refused")
     expect(ask("write", `${skill}/extra.md`, home, true, [skill])).toBe("Refused")
+    expect(ask("dream_delete", `${skill}/SKILL.md`, home, true, [skill])).toBe("Refused")
+  })
+
+  it("guards dream_delete to tonight's folder after dream_start", () => {
+    expect(ask("dream_delete", `${tonight}/vault/archive/tasks/2026/Old.md`, home, false)).toBe("Refused")
+    expect(ask("dream_delete", "/Users/eld/ontology/archive/tasks/2026/Old.md", home, true)).toBe("Refused")
+    expect(ask("dream_delete", `${tonight}/vault/archive/tasks/2026/Old.md`, home, true)).toBe("Allowed")
   })
 })

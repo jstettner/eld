@@ -128,8 +128,9 @@ The user's accountant, at [[Hollis & Grant]].
 - List upcoming reminders: `rg --no-heading -o '^Remind: (\S+)' -r '$1' tasks/ | awk -F'\\.md:' '{print $2"\t"$1".md"}' | sort`.
 - When a task is done, cancelled, replaced, or no longer wanted, find the matching open task in `tasks/` and close it
   in place: set `Status: done`, clear `Remind:`, add an outcome bullet, and rewrite the body so it reflects the outcome
-  (not open work) while keeping its `[[wikilinks]]`. Never delete, move, or rename a task; the nightly dream handles
-  archiving. Read it back. See [tasks](references/tasks.md).
+  (not open work) while keeping its `[[wikilinks]]`. Never delete, move, or rename a task; done tasks archive
+  automatically after 24 hours, and the nightly dream handles consolidation and retirement. Read it back. See
+  [tasks](references/tasks.md).
 
 ## The web
 

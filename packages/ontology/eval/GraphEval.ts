@@ -458,4 +458,4 @@ Tags: [[collection]] [[shopping]]
 export const passed = (verdicts: ReadonlyArray<Eval.Verdict>): boolean =>
   Array.every(verdicts, Eval.Verdict.guards.Passed)
 
-export const at = Time.EpochMillis.make(new Date(2026, 10, 23, 18, 0).getTime())
+export const at = Time.EpochMillis.make(Date.parse("2026-11-23T23:00:00.000Z"))

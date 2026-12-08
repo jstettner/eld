@@ -1,16 +1,15 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { NodeServices } from "@effect/platform-node"
-import { Layer, Option, Schema } from "effect"
+import { Effect, Layer, Option, Result, Schema } from "effect"
 import { Extension, Settings } from "eld"
 import { Home } from "eld/Home"
 import { Directory } from "eld/Paths"
 import { realpathSync } from "node:fs"
+import { homedir } from "node:os"
 import { dirname, resolve } from "node:path"
 import { Type } from "typebox"
 import * as Dream from "./Dream.ts"
 import * as Guard from "./Guard.ts"
-
-const services = Home.layer.pipe(Layer.provideMerge(NodeServices.layer))
 
 const real = (path: string): string => {
   try {
@@ -26,25 +25,36 @@ const ToolPath = Schema.String.pipe(Schema.brand("ToolPath"))
 
 const decodePath = Schema.decodeUnknownOption(Schema.Struct({ path: ToolPath }))
 
-export default function(pi: ExtensionAPI) {
-  const runtime = Extension.runtime(pi, services)
+const expand = (input: string, base: string): string =>
+  resolve(base, input.replace(/^@/, "").replace(/^~(?=\/|$)/, homedir()))
+
+export const attach = (pi: ExtensionAPI, homeLayer: Layer.Layer<Home>) => {
+  const runtime = Extension.runtime(pi, homeLayer.pipe(Layer.provideMerge(NodeServices.layer)))
 
   let current: Option.Option<Dream.Run> = Option.none()
   let skills: ReadonlyArray<Directory> = []
+  let calibration: Option.Option<Directory> = Option.none()
 
-  pi.on("before_agent_start", (event) => {
+  pi.on("before_agent_start", async (event) => {
     skills = event.systemPromptOptions.skills.map((skill) => Directory.make(real(skill.baseDir)))
+
+    if (Option.isNone(calibration)) {
+      const home = await runtime.runPromise(Effect.service(Home))
+
+      calibration = Option.some(Directory.make(real(home.calibration)))
+    }
   })
 
   pi.on("tool_call", (event, ctx) => {
-    const target = Option.map(decodePath(event.input), (input) => real(resolve(ctx.cwd, input.path)))
+    const base = event.toolName === "dream_delete" && Option.isSome(current) ? current.value.worktree : ctx.cwd
+    const target = Option.map(decodePath(event.input), (input) => real(expand(input.path, base)))
 
     const verdict = Guard.verdict(
       Settings.ToolName.make(event.toolName),
       target,
       Directory.make(real(ctx.cwd)),
       Option.map(current, (dream) => Directory.make(real(dream.directory))),
-      skills
+      [...skills, ...Option.toArray(calibration)]
     )
 
     return Guard.Verdict.match(verdict, {
@@ -84,6 +94,27 @@ export default function(pi: ExtensionAPI) {
   })
 
   pi.registerTool({
+    name: "dream_delete",
+    label: "Retire a note in the dream",
+    description:
+      "Deletes a retired .md note inside tonight's worktree copy of the vault so the deletion is included in the review patch. Call only after folding any durable residue and repointing inbound links.",
+    parameters: Type.Object({
+      path: Type.String({ description: "Path to the .md note inside tonight's worktree" })
+    }),
+    async execute(_id, params) {
+      if (Option.isNone(current)) throw new Error("the dream hasn't started; call dream_start first")
+
+      const parsed = Schema.decodeResult(Schema.Struct({ path: Dream.DeleteTarget }))(params)
+
+      if (Result.isFailure(parsed)) throw new Error(parsed.failure.message)
+
+      const removed = await runtime.runPromise(Dream.remove(current.value, parsed.success.path))
+
+      return { content: [{ type: "text", text: `Deleted ${removed}.` }], details: undefined }
+    }
+  })
+
+  pi.registerTool({
     name: "dream_finish",
     label: "Finish the dream",
     description:
@@ -106,4 +137,8 @@ export default function(pi: ExtensionAPI) {
       }
     }
   })
+}
+
+export default function(pi: ExtensionAPI) {
+  attach(pi, Home.layer.pipe(Layer.provide(NodeServices.layer), Layer.orDie))
 }

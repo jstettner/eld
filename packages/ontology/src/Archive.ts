@@ -1,4 +1,4 @@
-import { Option, Schema } from "effect"
+import { DateTime, Option, Schema } from "effect"
 import { Time } from "eld"
 import * as Note from "./Note.ts"
 import * as Reminder from "./Reminder.ts"
@@ -17,40 +17,59 @@ export const Move = Schema.Struct({
 
 export type Move = typeof Move.Type
 
-export const GRACE = Time.Minutes.make(24 * 60)
+const GRACE = Time.Minutes.make(24 * 60)
+
+const FRONTMATTER = /^---\n[\s\S]*?\n---\n?/
 
 const DONE = /^Status:[ \t]*done[ \t]*$/m
 
 const DIRECT_TASK = /^tasks\/([^/]+\.md)$/
 
-export const destination = (candidate: Candidate, now: Time.EpochMillis): Option.Option<Move> => {
+const headerOf = (text: string): string => {
+  const withoutFrontmatter = text.replace(FRONTMATTER, "")
+  const heading = withoutFrontmatter.search(/^# /m)
+
+  return heading < 0 ? withoutFrontmatter : withoutFrontmatter.slice(0, heading)
+}
+
+const yearOf = (at: Time.EpochMillis, zone: DateTime.TimeZone): Option.Option<string> =>
+  Option.map(
+    DateTime.make(at),
+    (utc) => DateTime.format(DateTime.setZone(utc, zone), { year: "numeric", locale: "en-CA" })
+  )
+
+const destination = (
+  candidate: Candidate,
+  now: Time.EpochMillis,
+  zone: DateTime.TimeZone
+): Option.Option<Move> => {
   const match = DIRECT_TASK.exec(candidate.note.path)
 
   if (match === null) return Option.none()
 
-  if (!DONE.test(candidate.note.text)) return Option.none()
+  if (!DONE.test(headerOf(candidate.note.text))) return Option.none()
 
   if (Option.isSome(Reminder.parse(candidate.note))) return Option.none()
 
   if (now - candidate.modified < GRACE * 60_000) return Option.none()
 
   const filename = match[1]
+  const year = yearOf(candidate.modified, zone)
 
-  if (filename === undefined) return Option.none()
-
-  const year = new Date(candidate.modified).getFullYear()
+  if (filename === undefined || Option.isNone(year)) return Option.none()
 
   return Option.some({
     from: candidate.note.path,
-    to: Note.Path.make(`archive/tasks/${year}/${filename}`)
+    to: Note.Path.make(`archive/tasks/${year.value}/${filename}`)
   })
 }
 
 export const plan = (
   candidates: ReadonlyArray<Candidate>,
   existing: ReadonlySet<Note.Path>,
-  now: Time.EpochMillis
+  now: Time.EpochMillis,
+  zone: DateTime.TimeZone
 ): ReadonlyArray<Move> =>
   candidates.flatMap((candidate) =>
-    Option.toArray(Option.filter(destination(candidate, now), (move) => !existing.has(move.to)))
+    Option.toArray(Option.filter(destination(candidate, now, zone), (move) => !existing.has(move.to)))
   )

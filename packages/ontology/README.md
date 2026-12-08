@@ -37,7 +37,7 @@ extension's guard; git happens only inside `dream_start` and `dream_finish`:
 "dream": {
   "model": "openai-codex/gpt-6.2-astra",
   "thinking": "high",
-  "tools": ["read", "edit", "write", "grep", "find", "ls", "dream_start", "dream_finish"],
+  "tools": ["read", "edit", "write", "grep", "find", "ls", "dream_start", "dream_delete", "dream_finish"],
   "skills": ["/opt/eld/packages/ontology/skills/ontology", "/opt/eld/packages/ontology/skills/ontology-dream"],
   "extensions": ["/opt/eld/packages/ontology/src/extension.ts"]
 }

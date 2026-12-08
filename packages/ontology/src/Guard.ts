@@ -5,7 +5,7 @@ import { isAbsolute, relative, resolve } from "node:path"
 
 const READ_TOOLS: ReadonlySet<string> = new Set(["read", "grep", "find", "ls"])
 
-const WRITE_TOOLS: ReadonlySet<string> = new Set(["edit", "write"])
+const WRITE_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "dream_delete"])
 
 const Refusal = Schema.NonEmptyString.pipe(Schema.brand("Refusal"))
 
@@ -33,7 +33,9 @@ export const verdict = (
   tonight: Option.Option<Directory>,
   readable: ReadonlyArray<Directory>
 ): Verdict => {
-  if (tool === "bash") return refused("the dream has no shell; use read, grep, find, ls, edit and write")
+  if (tool === "bash") {
+    return refused("the dream has no shell; use read, grep, find, ls, edit, write and dream_delete")
+  }
 
   if (!READ_TOOLS.has(tool) && !WRITE_TOOLS.has(tool)) return allowed
 

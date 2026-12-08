@@ -287,6 +287,8 @@ const calendarExtension = (events: Array<RemindEval.CalendarEvent>): InlineExten
           summary: parsed.success.summary ?? current.summary,
           start: parsed.success.start ?? current.start,
           end: parsed.success.end ?? current.end,
+          created: current.created,
+          updated: current.updated,
           organizer: current.organizer,
           description: parsed.success.description ?? current.description,
           attendees: parsed.success.attendees === undefined
@@ -506,11 +508,20 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
 
   const zone = Option.getOrElse(DateTime.zoneMakeNamed(ZONE), () => DateTime.zoneMakeLocal())
 
+  const started = yield* Clock.currentTimeMillis
+  const shift = started - scenario.at - 1000
+
   const prompts: ReadonlyArray<string> = yield* RemindEval.Mode.match(scenario.mode, {
     Wake: ({ jobPrompt, signals, priorDecisions, calibration, guides, recent }) =>
       Effect.gen(function*() {
         yield* writeCalibration(home.calibration, calibration)
-        yield* DecisionFiles.append(priorDecisions).pipe(Effect.provide(homeLayer), Effect.mapError(failed))
+
+        const shifted = priorDecisions.map((entry) => ({
+          ...entry,
+          at: Time.EpochMillis.make(entry.at + shift)
+        }))
+
+        yield* DecisionFiles.append(shifted).pipe(Effect.provide(homeLayer), Effect.mapError(failed))
 
         const extraGuides: Record<string, File> = {}
 
@@ -546,7 +557,6 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
   const index = yield* Skill.index()
   const events: Array<RemindEval.CalendarEvent> = [...scenario.events]
   const messages: Array<RemindEval.SentMessage> = []
-  const started = yield* Clock.currentTimeMillis
 
   const { reply, tools } = yield* Effect.acquireUseRelease(
     Effect.tryPromise({

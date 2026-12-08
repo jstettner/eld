@@ -73,6 +73,29 @@ describe("Graph.footer", () => {
 
     expect(Graph.footer(notes, path("topics/Lone.md"))).toEqual(Option.none())
   })
+
+  it("matches block-list YAML aliases, ignores hidden dot-folders, and ignores Tags: inside body prose", () => {
+    const notes: ReadonlyArray<Note.Note> = [
+      note(
+        "people/Omar Haddad.md",
+        "---\ncreated: 2026-11-10 11:00\naliases:\n  - Omar\n  - Big O\n---\nTags:\n\n# Omar Haddad\n\nBody quote:\nTags: [[client]]\n"
+      ),
+      note(
+        "tasks/Ping.md",
+        "---\ncreated: 2026-11-11 09:00\naliases: []\n---\nTags: [[client]]\n\n# Ping\n\nFollow up with [[Big O]].\n"
+      ),
+      note(
+        ".trash/Deleted.md",
+        "---\ncreated: 2026-11-11 09:00\naliases: []\n---\nTags: [[client]]\n\n# Deleted\n\nMentions [[Omar]].\n"
+      )
+    ]
+
+    const rendered = Option.getOrElse(Graph.footer(notes, path("people/Omar Haddad.md")), () => "")
+
+    expect(rendered).toContain("Backlinks (1): tasks/Ping.md")
+    expect(rendered).not.toContain(".trash/Deleted.md")
+    expect(rendered).not.toContain("Shared [[client]]")
+  })
 })
 
 describe("Graph.tagHealth", () => {

@@ -3,10 +3,50 @@ import { Time } from "eld"
 import * as FileError from "eld/FileError"
 import { Home } from "eld/Home"
 import { Directory, File } from "eld/Paths"
+import { homedir } from "node:os"
+import { isAbsolute, relative, resolve } from "node:path"
 import * as Graph from "./Graph.ts"
 import * as Note from "./Note.ts"
 import * as Overview from "./Overview.ts"
 import { checkpoint, Commit, git, isRepo, message, NotAVault, VaultError, vaultOf } from "./Vault.ts"
+
+export const DeleteTarget = Schema.NonEmptyString.pipe(Schema.brand("DreamDeleteTarget"))
+
+export type DeleteTarget = typeof DeleteTarget.Type
+
+const RelativeTarget = Schema.String.pipe(Schema.brand("DreamRelativeTarget"))
+
+class OutsideWorktree extends Schema.TaggedError<OutsideWorktree>()("OutsideWorktree", { worktree: Directory }) {
+  override get message(): string {
+    return `can delete only notes inside ${this.worktree}`
+  }
+}
+
+class NotNote extends Schema.TaggedError<NotNote>()("NotNote", { path: RelativeTarget }) {
+  override get message(): string {
+    return `only .md notes can be retired (${this.path})`
+  }
+}
+
+class Missing extends Schema.TaggedError<Missing>()("Missing", { path: RelativeTarget }) {
+  override get message(): string {
+    return `no note at ${this.path}`
+  }
+}
+
+class NotFile extends Schema.TaggedError<NotFile>()("NotFile", { path: RelativeTarget }) {
+  override get message(): string {
+    return `${this.path} is not a regular file`
+  }
+}
+
+class DeleteRefused extends Schema.TaggedError<DeleteRefused>()("DeleteRefused", {
+  reason: Schema.Union([OutsideWorktree, NotNote, Missing, NotFile])
+}) {
+  override get message(): string {
+    return this.reason.message
+  }
+}
 
 const RunId = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}-\d{6}$/)).pipe(Schema.brand("DreamRunId"))
 
@@ -64,6 +104,52 @@ export const start = Effect.fn("Dream.start")(function*() {
   const overview = Option.match(health, { onNone: () => table, onSome: (section) => `${table}\n\n${section}` })
 
   return { run, overview }
+})
+
+const decodeNotePath = Schema.decodeUnknownOption(Note.Path)
+
+const outside = (root: string, full: string): boolean => {
+  const rel = relative(root, full)
+
+  return rel === "" || rel.startsWith("..") || isAbsolute(rel) || rel.split("/").some((part) => part.startsWith("."))
+}
+
+export const remove = Effect.fn("Dream.remove")(function*(run: Run, target: DeleteTarget) {
+  const fs = yield* FileSystem.FileSystem
+  const expanded = target.replace(/^@/, "").replace(/^~(?=\/|$)/, homedir())
+  const canonicalRoot = yield* fs.realPath(run.worktree).pipe(Effect.orElseSucceed(() => run.worktree))
+  const resolved = resolve(canonicalRoot, expanded)
+
+  if (outside(canonicalRoot, resolved)) {
+    return yield* new DeleteRefused({ reason: new OutsideWorktree({ worktree: run.worktree }) })
+  }
+
+  const rel = relative(canonicalRoot, resolved)
+  const notePath = decodeNotePath(rel)
+
+  if (Option.isNone(notePath)) {
+    return yield* new DeleteRefused({ reason: new NotNote({ path: RelativeTarget.make(rel) }) })
+  }
+
+  const exists = yield* fs.exists(resolved).pipe(Effect.mapError(FileError.unreadable(resolved)))
+
+  if (!exists) return yield* new DeleteRefused({ reason: new Missing({ path: RelativeTarget.make(rel) }) })
+
+  const canonicalTarget = yield* fs.realPath(resolved).pipe(Effect.mapError(FileError.unreadable(resolved)))
+
+  if (outside(canonicalRoot, canonicalTarget)) {
+    return yield* new DeleteRefused({ reason: new OutsideWorktree({ worktree: run.worktree }) })
+  }
+
+  const info = yield* fs.stat(canonicalTarget).pipe(Effect.mapError(FileError.unreadable(canonicalTarget)))
+
+  if (info.type !== "File") {
+    return yield* new DeleteRefused({ reason: new NotFile({ path: RelativeTarget.make(rel) }) })
+  }
+
+  yield* fs.remove(resolved).pipe(Effect.mapError(FileError.unwritable(resolved)))
+
+  return notePath.value
 })
 
 const isRunId = Schema.is(RunId)

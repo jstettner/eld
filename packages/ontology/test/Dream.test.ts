@@ -85,6 +85,45 @@ describe("Dream", () => {
       })
     ))
 
+  it.live("deletes a retired note inside the worktree via relative or absolute path, and refuses escapes, symlinks, or directories", () =>
+    withVault((vault) =>
+      Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+        const { run } = yield* Dream.start()
+
+        const outside = yield* Dream.remove(run, Dream.DeleteTarget.make(`${vault}/people/Ben Hollis.md`)).pipe(
+          Effect.flip
+        )
+
+        const report = yield* Dream.remove(run, Dream.DeleteTarget.make(run.report)).pipe(Effect.flip)
+
+        yield* fs.makeDirectory(`${run.worktree}/topics/Dir.md`, { recursive: true })
+        yield* fs.symlink(`${vault}/people/Ben Hollis.md`, `${run.worktree}/people/Escape.md`)
+
+        const dirRefused = yield* Dream.remove(run, Dream.DeleteTarget.make("topics/Dir.md")).pipe(Effect.flip)
+        const symlinkRefused = yield* Dream.remove(run, Dream.DeleteTarget.make("people/Escape.md")).pipe(Effect.flip)
+
+        expect(outside._tag).toBe("DeleteRefused")
+        expect(report._tag).toBe("DeleteRefused")
+        expect(dirRefused._tag).toBe("DeleteRefused")
+        expect(symlinkRefused._tag).toBe("DeleteRefused")
+
+        const removed = yield* Dream.remove(run, Dream.DeleteTarget.make("people/Ben Hollis.md"))
+
+        expect(removed).toBe("people/Ben Hollis.md")
+        expect(yield* fs.exists(`${run.worktree}/people/Ben Hollis.md`)).toBe(false)
+
+        yield* fs.remove(`${run.worktree}/people/Escape.md`)
+        yield* fs.remove(`${run.worktree}/topics`, { recursive: true })
+
+        const finished = yield* Dream.finish(run)
+
+        expect(finished.files).toEqual(["people/Ben Hollis.md"])
+        expect(yield* fs.readFileString(finished.patch)).toContain("deleted file mode")
+        sh(vault, "apply", "--check", finished.patch)
+      })
+    ))
+
   it.live("refuses a vault that isn't a git repository", () =>
     withVault((vault) =>
       Effect.gen(function*() {

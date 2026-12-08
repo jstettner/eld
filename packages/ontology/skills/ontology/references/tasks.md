@@ -4,7 +4,7 @@
 - When the user says work is done, cancelled, or superseded, update the task's status and Log in the same turn, verify the note, and then acknowledge.
 - Resolve relative deadlines against the current local date and time. A useful reminder is a concrete `Remind:` timestamp, never prose like "after the meeting". When it's tied to a calendar event, log the event's source reference, and recalculate the reminder if the event moves.
 - There's no global task list. Answer "what do I need to do" from `Status:` scans, `Due:`/`Remind:` values, tags, and backlinks.
-- To close a task, edit it in place: set `Status: done`, clear `Remind:`, add a final outcome bullet, and rewrite the body to say how it ended. Leave it in `tasks/` under its own name. Don't delete, move, rename, or archive it in the same turn: the nightly dream decides what to archive or fold into other notes.
+- To close a task, edit it in place: set `Status: done`, clear `Remind:`, add a final outcome bullet, and rewrite the body to say how it ended. Leave it in `tasks/` under its own name. Don't delete, move, rename, or archive it in the same turn: done tasks archive automatically after 24 hours, and the nightly dream decides what to fold or retire.
 - When a new plan replaces a task ("forget the call, we'll do it over email"), close the old task as above, saying what replaced it. If the new plan is itself something the user committed to, give it its own new task. Never rename or rewrite the old task into the new one.
 
 ## One task per outcome

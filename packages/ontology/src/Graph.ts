@@ -27,32 +27,60 @@ const MAX_TAG_STUB_MEMBERS = 15
 
 const META_TAGS = new Set(["collection"])
 
+const FRONTMATTER = /^---\n[\s\S]*?\n---\n?/
+
 const stripCode = (value: string): string => value.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]+`/g, "")
 
 const titleOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "").toLowerCase()
 
-const isLive = (path: string): boolean =>
-  !path.startsWith("archive/") && !path.startsWith("templates/") && !path.startsWith("tags/")
+const isHidden = (path: string): boolean => path.split("/").some((part) => part.startsWith("."))
 
-const isTagStub = (path: string): boolean => path.startsWith("tags/") && !path.slice(5).includes("/")
+const isLive = (path: string): boolean =>
+  !isHidden(path) && !path.startsWith("archive/") && !path.startsWith("templates/") && !path.startsWith("tags/")
+
+const isTagStub = (path: string): boolean => !isHidden(path) && path.startsWith("tags/") && !path.slice(5).includes("/")
+
+const headerOf = (text: string): string => {
+  const withoutFrontmatter = text.replace(FRONTMATTER, "")
+  const heading = withoutFrontmatter.search(/^# /m)
+
+  return heading < 0 ? withoutFrontmatter : withoutFrontmatter.slice(0, heading)
+}
 
 const aliasesOf = (text: string): ReadonlyArray<string> => {
   const frontmatter = /^---\n([\s\S]*?)\n---/.exec(text)
 
   if (frontmatter === null) return []
 
-  const line = /^aliases:[ \t]*\[(.*)\][ \t]*$/m.exec(frontmatter[1] ?? "")
+  const body = frontmatter[1] ?? ""
+  const inline = /^aliases:[ \t]*\[(.*)\][ \t]*$/m.exec(body)
 
-  if (line === null) return []
+  if (inline !== null) {
+    return (inline[1] ?? "")
+      .split(",")
+      .map((item) => item.trim().replace(/^["']|["']$/g, "").toLowerCase())
+      .filter((item) => item !== "")
+  }
 
-  return (line[1] ?? "")
-    .split(",")
-    .map((item) => item.trim().replace(/^["']|["']$/g, "").toLowerCase())
-    .filter((item) => item !== "")
+  const block = /^aliases:[ \t]*\n((?:[ \t]+-[ \t]+.+\n?)+)/m.exec(body)
+
+  if (block === null) return []
+
+  return (block[1] ?? "")
+    .split("\n")
+    .flatMap((line) => {
+      const match = /^[ \t]+-[ \t]+(.+)$/.exec(line)
+
+      if (match === null) return []
+
+      const value = (match[1] ?? "").trim().replace(/^["']|["']$/g, "").toLowerCase()
+
+      return value === "" ? [] : [value]
+    })
 }
 
 const tagsOf = (text: string): ReadonlyArray<string> => {
-  const line = /^Tags:(.*)$/m.exec(text)
+  const line = /^Tags:(.*)$/m.exec(headerOf(text))
 
   if (line === null) return []
 
@@ -133,7 +161,12 @@ export const footer = (
   const archivedBacklinks: Array<string> = []
 
   for (const note of notes) {
-    if (note.path === target || note.path.startsWith("templates/") || note.path.startsWith("tags/")) continue
+    if (
+      note.path === target
+      || isHidden(note.path)
+      || note.path.startsWith("templates/")
+      || note.path.startsWith("tags/")
+    ) continue
 
     const links = bodyLinksOf(note.text)
 

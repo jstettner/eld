@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, FileSystem, Option, Path } from "effect"
+import { DateTime, Effect, FileSystem, Path } from "effect"
 import { Time } from "eld"
 import { utimesSync } from "node:fs"
 import * as Archive from "../src/Archive.ts"
@@ -13,28 +13,37 @@ const old = Time.EpochMillis.make(Date.parse("2026-11-27T18:00:00.000Z"))
 
 const fresh = Time.EpochMillis.make(Date.parse("2026-12-07T12:00:00.000Z"))
 
+const newYork = DateTime.zoneMakeNamedUnsafe("America/New_York")
+
 const candidate = (path: string, text: string, modified: Time.EpochMillis): Archive.Candidate => ({
   note: { path: Note.Path.make(path), text: Note.Text.make(text) },
   modified
 })
 
 describe("Archive.plan", () => {
-  it("moves mature closed tasks with no reminder into archive/tasks/<year>/ and skips open, fresh, reminded, or colliding ones", () => {
-    const done = "Status: done\nDue:\nRemind:\n\n# Old task\n"
-    const open = "Status: open\nDue:\nRemind:\n\n# Open task\n"
-    const reminded = "Status: done\nDue:\nRemind: 2026-12-09T09:00:00-05:00\n\n# Still reminded\n"
+  it("moves mature closed tasks with no reminder into archive/tasks/<year>/ and skips open, fresh, reminded, body-quoted, or colliding ones", () => {
+    const done = "---\ncreated: 2026-11-20 09:00\naliases: []\n---\nStatus: done\nDue:\nRemind:\n\n# Old task\n"
+    const open = "---\ncreated: 2026-11-20 09:00\naliases: []\n---\nStatus: open\nDue:\nRemind:\n\n# Open task\n"
+
+    const quotedDone =
+      "---\ncreated: 2026-11-20 09:00\naliases: []\n---\nStatus: open\n\n# Quoted\n\nExample:\nStatus: done\n"
+
+    const reminded =
+      "---\ncreated: 2026-11-20 09:00\naliases: []\n---\nStatus: done\nDue:\nRemind: 2026-12-09T09:00:00-05:00\n\n# Still reminded\n"
 
     const moves = Archive.plan(
       [
         candidate("tasks/Old task.md", done, old),
         candidate("tasks/Freshly closed.md", done, fresh),
         candidate("tasks/Open task.md", open, old),
+        candidate("tasks/Quoted.md", quotedDone, old),
         candidate("tasks/Still reminded.md", reminded, old),
         candidate("tasks/Already archived.md", done, old),
         candidate("people/Ben Hollis.md", done, old)
       ],
       new Set([Note.Path.make("archive/tasks/2026/Already archived.md")]),
-      now
+      now,
+      newYork
     )
 
     expect(moves).toEqual([
@@ -45,15 +54,16 @@ describe("Archive.plan", () => {
     ])
   })
 
-  it("ignores a done task whose age is still within the grace window", () => {
-    const within = Time.EpochMillis.make(now - Archive.GRACE * 60_000 + 1000)
+  it("ignores a done task whose age is still within the 24-hour grace window", () => {
+    const within = Time.EpochMillis.make(now - 23 * 60 * 60_000)
 
-    expect(Archive.destination(candidate("tasks/Recent.md", "Status: done\n", within), now)).toEqual(Option.none())
+    expect(Archive.plan([candidate("tasks/Recent.md", "Status: done\n\n# Recent\n", within)], new Set(), now, newYork))
+      .toEqual([])
   })
 })
 
 describe("ArchiveFiles.sync", () => {
-  it.live("moves mature done tasks into archive/tasks/<year>/ while leaving open and recently closed tasks in tasks/", () =>
+  it.live("moves mature done tasks into archive/tasks/<year>/ and skips non-files, open tasks, and recently closed ones", () =>
     withVault(
       Effect.fn(function*(vault) {
         const fs = yield* FileSystem.FileSystem
@@ -61,6 +71,7 @@ describe("ArchiveFiles.sync", () => {
         const tasks = path.join(vault, "tasks")
 
         yield* fs.makeDirectory(tasks, { recursive: true })
+        yield* fs.makeDirectory(path.join(tasks, "Folder.md"), { recursive: true })
 
         const stale = path.join(tasks, "Old closed.md")
         const recent = path.join(tasks, "Just closed.md")
