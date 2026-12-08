@@ -1,13 +1,13 @@
-import { Array, Option, Schema } from "effect"
+import * as Conventions from "@eld/ontology/Conventions"
+import * as Note from "@eld/ontology/Note"
+import * as Stamp from "@eld/ontology/Stamp"
+import { Option, Schema } from "effect"
 import { Job, Settings, Thread, Time } from "eld"
 import * as Decision from "eld/Decision/Decision"
 import * as Kind from "eld/Signal/Kind"
 import * as Signal from "eld/Signal/Signal"
 import * as Recent from "eld/Thread/Recent"
-import * as Conventions from "../src/Conventions.ts"
-import * as Note from "../src/Note.ts"
-import * as Stamp from "../src/Stamp.ts"
-import * as Eval from "./Eval.ts"
+import * as Eval from "../ontology/Eval.ts"
 
 export const EventId = Schema.String.pipe(Schema.brand("EvalEventId"))
 
@@ -96,7 +96,6 @@ export const Mode = Schema.TaggedUnion({
     signals: Schema.Array(Signal.Signal),
     priorDecisions: Schema.Array(Decision.Entry),
     calibration: Schema.Record(Conventions.VaultPath, Note.Text),
-    guides: Schema.optional(Schema.Record(Kind.Kind, Note.Text)),
     recent: Schema.Array(Recent.Turn)
   },
   Interactive: {
@@ -596,26 +595,6 @@ const crestlineBaseAdds: Eval.Snapshot = {
   [Conventions.VaultPath.make("tags/venture-capital.md")]: vcTag
 }
 
-const calendarGuide = Note.Text.make(`# google/calendar
-
-An event was created, changed or cancelled on a calendar eld watches.
-
-- \`data.calendar\` is the calendar's address, \`data.id\` the event's, \`data.status\` \`confirmed\`, \`tentative\` or \`cancelled\`. Read it with \`calendar_get\`.
-- Its subject is \`gcal:<id>\`, the same for the event's \`google/upcoming\` and \`google/ended\`.
-- A change only says the calendar changed: not that a meeting happened, or that anyone agreed to it. Still update the current-state prose of the relevant person or company note when a scheduled or rescheduled meeting supersedes stale context (not only a Log bullet).
-`)
-
-const endedGuide = Note.Text.make(`# google/ended
-
-A timed event's scheduled end passed.
-
-- \`data\` names the event as for \`google/upcoming\`. Read it with \`calendar_get\`.
-- Its subject is \`gcal:<id>\`, shared with the event's other signals.
-- The end passing doesn't prove the meeting happened, who came, or what was decided. Don't record outcomes you have no evidence for.
-- Reconcile what you can: bring the current-state prose on the relevant person or company notes up to date with the scheduled meeting (noting that its outcome isn't recorded yet when you have no evidence), close or update preparation tasks that are now moot, and move reminders waiting on this event. Change a task's status only on evidence.
-- A short "that's done" text is worth it only when the event resolved something you were actively tracking for them. Otherwise stay silent.
-`)
-
 const atDec2Morning = Time.EpochMillis.make(Date.parse("2026-12-02T15:20:00.000Z"))
 
 const atDec3Ended = Time.EpochMillis.make(Date.parse("2026-12-03T16:20:00.000Z"))
@@ -808,7 +787,6 @@ export const scenarios: ReadonlyArray<Scenario> = [
       }],
       priorDecisions: [],
       calibration: { [Conventions.VaultPath.make("general.md")]: generalCalibration },
-      guides: { [Kind.Kind.make("google/calendar")]: calendarGuide },
       recent: []
     }),
     rules: [
@@ -855,7 +833,6 @@ export const scenarios: ReadonlyArray<Scenario> = [
         })
       ],
       calibration: { [Conventions.VaultPath.make("general.md")]: generalCalibration },
-      guides: { [Kind.Kind.make("google/ended")]: endedGuide },
       recent: []
     }),
     rules: [
@@ -870,6 +847,3 @@ export const scenarios: ReadonlyArray<Scenario> = [
     ]
   }
 ]
-
-export const passed = (verdicts: ReadonlyArray<Eval.Verdict>): boolean =>
-  Array.every(verdicts, Eval.Verdict.guards.Passed)

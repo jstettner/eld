@@ -18,6 +18,23 @@
         "vitest": "catalog:",
       },
     },
+    "eval": {
+      "name": "@eld/eval",
+      "version": "0.0.0",
+      "dependencies": {
+        "@earendil-works/pi-coding-agent": "catalog:",
+        "@effect/platform-node": "catalog:",
+        "@eld/ontology": "workspace:*",
+        "effect": "catalog:",
+        "eld": "workspace:*",
+        "typebox": "1.3.27",
+      },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
+        "@types/node": "catalog:",
+        "vitest": "catalog:",
+      },
+    },
     "packages/bluebubbles": {
       "name": "@eld/bluebubbles",
       "version": "0.0.0",
@@ -104,6 +121,7 @@
       },
       "devDependencies": {
         "@effect/vitest": "catalog:",
+        "@eld/sdk": "workspace:*",
         "@types/node": "catalog:",
         "vitest": "catalog:",
       },
@@ -252,6 +270,8 @@
     "@effect/vitest": ["@effect/vitest@4.1.5", "", { "peerDependencies": { "effect": "^4.1.5", "vitest": ">=5.0.0 <6.0.0" } }, "sha512-18u1013wkJtSelk1ZYLc/5aUnluTQyDfi2hAemkJW1GQ9qXw4mtPSiSf0AXZPhesmGCvG1Dk2C4JYD2sz+R72w=="],
 
     "@eld/bluebubbles": ["@eld/bluebubbles@workspace:packages/bluebubbles"],
+
+    "@eld/eval": ["@eld/eval@workspace:eval"],
 
     "@eld/google": ["@eld/google@workspace:packages/google"],
 

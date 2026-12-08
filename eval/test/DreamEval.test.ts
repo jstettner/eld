@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Schema } from "effect"
 import { Settings, Thread, Time } from "eld"
-import * as DreamEval from "../eval/DreamEval.ts"
-import * as Eval from "../eval/Eval.ts"
+import * as DreamEval from "../ontology/DreamEval.ts"
+import * as Eval from "../ontology/Eval.ts"
 
 const vault = (files: Readonly<Record<string, string>>) => Schema.decodeSync(Eval.Snapshot)(files)
 

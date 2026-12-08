@@ -6,17 +6,17 @@ import {
   ModelRuntime,
   SessionManager
 } from "@earendil-works/pi-coding-agent"
+import * as Upkeep from "@eld/ontology/Upkeep"
 import { Clock, Duration, Effect, Equal, FileSystem, Option, Path, Record, Schema } from "effect"
 import { Settings, Thread, Time } from "eld"
 import { Directory } from "eld/Paths"
 import { fileURLToPath } from "node:url"
-import * as Upkeep from "../src/Upkeep.ts"
 import * as EvalRun from "./EvalRun.ts"
 import * as GraphEval from "./GraphEval.ts"
 
-const fixture = fileURLToPath(new URL("./vault", import.meta.url))
+const fixture = fileURLToPath(new URL("../vault", import.meta.url))
 
-const shippedSkill = fileURLToPath(new URL("../skills/ontology", import.meta.url))
+const shippedSkill = fileURLToPath(new URL("../../packages/ontology/skills/ontology", import.meta.url))
 
 class GraphEvalFailed extends Schema.TaggedError<GraphEvalFailed>()("GraphEvalFailed", { cause: Schema.Defect() }) {
   override get message(): string {

@@ -6,17 +6,17 @@ import {
   ModelRuntime,
   SessionManager
 } from "@earendil-works/pi-coding-agent"
+import * as Conventions from "@eld/ontology/Conventions"
+import * as Upkeep from "@eld/ontology/Upkeep"
 import { Array, Clock, Duration, Effect, Equal, FileSystem, Option, Path, Record, Schema } from "effect"
 import { Settings, Time } from "eld"
 import { Directory } from "eld/Paths"
 import { fileURLToPath } from "node:url"
-import * as Conventions from "../src/Conventions.ts"
-import * as Upkeep from "../src/Upkeep.ts"
 import * as Eval from "./Eval.ts"
 
-const fixture = fileURLToPath(new URL("./vault", import.meta.url))
+const fixture = fileURLToPath(new URL("../vault", import.meta.url))
 
-const shippedSkill = fileURLToPath(new URL("../skills/ontology", import.meta.url))
+const shippedSkill = fileURLToPath(new URL("../../packages/ontology/skills/ontology", import.meta.url))
 
 class EvalFailed extends Schema.TaggedError<EvalFailed>()("EvalFailed", { cause: Schema.Defect() }) {
   override get message(): string {

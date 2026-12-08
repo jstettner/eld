@@ -1,7 +1,7 @@
+import * as Conventions from "@eld/ontology/Conventions"
+import * as Note from "@eld/ontology/Note"
+import * as Stamp from "@eld/ontology/Stamp"
 import { Array, Equal, Option, Record, Schema } from "effect"
-import * as Conventions from "../src/Conventions.ts"
-import * as Note from "../src/Note.ts"
-import * as Stamp from "../src/Stamp.ts"
 
 export const Pattern = Schema.String.pipe(Schema.brand("EvalPattern"))
 

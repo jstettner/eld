@@ -1,0 +1,22 @@
+{
+  "name": "@eld/eval",
+  "version": "0.0.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "description": "Behavioral evals across eld, @eld/ontology, and @eld/google.",
+  "sideEffects": false,
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "catalog:",
+    "@effect/platform-node": "catalog:",
+    "@eld/ontology": "workspace:*",
+    "effect": "catalog:",
+    "eld": "workspace:*",
+    "typebox": "1.3.27"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "vitest": "catalog:"
+  }
+}

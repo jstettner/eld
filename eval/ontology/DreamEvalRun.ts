@@ -7,6 +7,8 @@ import {
   ModelRuntime,
   SessionManager
 } from "@earendil-works/pi-coding-agent"
+import * as DreamExtension from "@eld/ontology/extension"
+import * as Upkeep from "@eld/ontology/Upkeep"
 import { Clock, DateTime, Duration, Effect, Equal, FileSystem, Layer, Option, Path, Record, Schema } from "effect"
 import { Job, Settings, Thread, Time } from "eld"
 import * as Environment from "eld/Environment/Environment"
@@ -15,16 +17,14 @@ import { Directory, File } from "eld/Paths"
 import * as Skill from "eld/Skill"
 import { execFileSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
-import * as DreamExtension from "../src/extension.ts"
-import * as Upkeep from "../src/Upkeep.ts"
 import * as DreamEval from "./DreamEval.ts"
 import * as EvalRun from "./EvalRun.ts"
 
-const fixture = fileURLToPath(new URL("./vault", import.meta.url))
+const fixture = fileURLToPath(new URL("../vault", import.meta.url))
 
-const ontologySkill = fileURLToPath(new URL("../skills/ontology", import.meta.url))
+const ontologySkill = fileURLToPath(new URL("../../packages/ontology/skills/ontology", import.meta.url))
 
-const dreamSkill = fileURLToPath(new URL("../skills/ontology-dream", import.meta.url))
+const dreamSkill = fileURLToPath(new URL("../../packages/ontology/skills/ontology-dream", import.meta.url))
 
 const ZONE = "America/New_York"
 

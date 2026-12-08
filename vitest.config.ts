@@ -31,6 +31,7 @@ const config: ViteUserConfig = {
       project("@eld/google", "packages/google"),
       project("@eld/memory", "packages/memory"),
       project("@eld/ontology", "packages/ontology"),
+      project("@eld/eval", "eval"),
       project("scripts", "scripts", { test: { include: ["*.test.ts"] } }),
       project("oxlint-eld", "tools/oxlint/eld")
     ]

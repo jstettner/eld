@@ -9,7 +9,8 @@
   "exports": {
     "./package.json": "./package.json",
     "./extension": "./src/extension.ts",
-    "./reminders": "./src/reminders.ts"
+    "./reminders": "./src/reminders.ts",
+    "./*": "./src/*.ts"
   },
   "bin": {
     "eld-ontology": "src/bin.ts"
@@ -23,6 +24,7 @@
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
+    "@eld/sdk": "workspace:*",
     "@types/node": "catalog:",
     "vitest": "catalog:"
   },

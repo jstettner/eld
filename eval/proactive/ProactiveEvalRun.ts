@@ -8,6 +8,9 @@ import {
   SessionManager
 } from "@earendil-works/pi-coding-agent"
 import { NodeServices } from "@effect/platform-node"
+import type * as Conventions from "@eld/ontology/Conventions"
+import type * as Note from "@eld/ontology/Note"
+import * as Upkeep from "@eld/ontology/Upkeep"
 import {
   Clock,
   DateTime,
@@ -35,17 +38,20 @@ import * as Skill from "eld/Skill"
 import * as Recent from "eld/Thread/Recent"
 import { fileURLToPath } from "node:url"
 import { Type } from "typebox"
-import type * as Conventions from "../src/Conventions.ts"
-import type * as Note from "../src/Note.ts"
-import * as Upkeep from "../src/Upkeep.ts"
-import * as EvalRun from "./EvalRun.ts"
-import * as RemindEval from "./RemindEval.ts"
+import * as EvalRun from "../ontology/EvalRun.ts"
+import * as RemindEval from "./ProactiveEval.ts"
 
-const fixture = fileURLToPath(new URL("./vault", import.meta.url))
+const fixture = fileURLToPath(new URL("../vault", import.meta.url))
 
-const shippedSkill = fileURLToPath(new URL("../skills/ontology", import.meta.url))
+const shippedSkill = fileURLToPath(new URL("../../packages/ontology/skills/ontology", import.meta.url))
 
-const shippedGuide = fileURLToPath(new URL("../signals/remind.md", import.meta.url))
+const shippedGuide = fileURLToPath(new URL("../../packages/ontology/signals/remind.md", import.meta.url))
+
+const shippedGuides: Readonly<Record<string, File>> = {
+  "google/calendar": File.make(fileURLToPath(new URL("../../packages/google/signals/calendar.md", import.meta.url))),
+  "google/ended": File.make(fileURLToPath(new URL("../../packages/google/signals/ended.md", import.meta.url))),
+  "google/upcoming": File.make(fileURLToPath(new URL("../../packages/google/signals/upcoming.md", import.meta.url)))
+}
 
 const ZONE = "America/New_York"
 
@@ -457,8 +463,7 @@ const calibrationFor = (
   directory: Directory,
   notes: Readonly<Record<Conventions.VaultPath, Note.Text>>,
   signals: ReadonlyArray<Signal.Signal>,
-  guide: File,
-  extraGuides: Readonly<Record<string, File>>
+  guide: File
 ): Calibration.Calibration => {
   const has = (relative: string) => relative in notes
 
@@ -466,7 +471,7 @@ const calibrationFor = (
     general: { file: Calibration.general(directory), written: Calibration.Written.make(has("general.md")) },
     kinds: Calibration.kinds(signals).map((kind) => ({
       kind,
-      guide: extraGuides[kind] ?? (kind === "ontology/remind" ? guide : undefined),
+      guide: kind === "ontology/remind" ? guide : shippedGuides[kind],
       notes: {
         file: Calibration.notesOf(directory, kind),
         written: Calibration.Written.make(has(`${kind}.md`))
@@ -512,7 +517,7 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
   const shift = started - scenario.at - 1000
 
   const prompts: ReadonlyArray<string> = yield* RemindEval.Mode.match(scenario.mode, {
-    Wake: ({ jobPrompt, signals, priorDecisions, calibration, guides, recent }) =>
+    Wake: ({ jobPrompt, signals, priorDecisions, calibration, recent }) =>
       Effect.gen(function*() {
         yield* writeCalibration(home.calibration, calibration)
 
@@ -523,26 +528,12 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
 
         yield* DecisionFiles.append(shifted).pipe(Effect.provide(homeLayer), Effect.mapError(failed))
 
-        const extraGuides: Record<string, File> = {}
-
-        if (guides !== undefined) {
-          for (const [kind, text] of Object.entries(guides)) {
-            const target = path.join(root, "guides", `${kind}.md`)
-
-            yield* fs.makeDirectory(path.dirname(target), { recursive: true }).pipe(
-              Effect.andThen(fs.writeFileString(target, text)),
-              Effect.mapError(failed)
-            )
-            extraGuides[kind] = File.make(target)
-          }
-        }
-
         return [
           Recent.appendToPrompt(
             Calibration.prompt(
               jobPrompt,
               signals,
-              calibrationFor(home.calibration, calibration, signals, File.make(guide), extraGuides),
+              calibrationFor(home.calibration, calibration, signals, File.make(guide)),
               priorDecisions
             ),
             Recent.format(recent, zone)

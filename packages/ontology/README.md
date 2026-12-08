@@ -57,14 +57,14 @@ Run tonight's ontology dream, following the ontology-dream skill.
 
 ## Judging a model
 
-`eld-ontology eval` runs scenarios (a cousin visiting for New Year's, a hotel for a wedding, a reminder, small talk)
-through a model with the `ontology` skill on a synthetic vault (`eval/vault/`), and checks which notes it created,
-what it named them and where it put each detail. Use it before changing the skill, and to see how a smaller model
-copes:
+`bun run eval` runs behavioral eval suites (`ontology`, `proactive`, `graph`, `dream`) against a synthetic vault
+(`eval/vault/`), checking vault notes, graph traversal, reminders, and dream patches:
 
 ```sh
-node packages/ontology/src/bin.ts eval --runs 2
-node packages/ontology/src/bin.ts eval --model ollama/inkling-2-mini:latest --thinking high --skill path/to/draft --only occasion
+bun run eval ontology --runs 2
+bun run eval proactive --model ollama/inkling-2-mini:latest --thinking high --only reminder
+bun run eval graph --model qwen4-local/qwen4-35b-a3b --thinking high
+bun run eval dream --model qwen4-local/qwen4-35b-a3b --thinking high
 ```
 
 Pass the model and `--thinking` level the session uses in `eld.json` to judge what it would do. A scenario can replay

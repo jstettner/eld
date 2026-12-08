@@ -3,8 +3,8 @@ import { Schema } from "effect"
 import { Settings, Thread, Time } from "eld"
 import * as Decision from "eld/Decision/Decision"
 import * as Signal from "eld/Signal/Signal"
-import * as Eval from "../eval/Eval.ts"
-import * as RemindEval from "../eval/RemindEval.ts"
+import * as Eval from "../ontology/Eval.ts"
+import * as RemindEval from "../proactive/ProactiveEval.ts"
 
 const vault = (files: Readonly<Record<string, string>>) => Schema.decodeSync(Eval.Snapshot)(files)
 

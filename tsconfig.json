@@ -8,6 +8,7 @@
     { "path": "packages/google" },
     { "path": "packages/memory" },
     { "path": "packages/ontology" },
+    { "path": "eval" },
     { "path": "scripts" },
     { "path": "tools/oxlint/eld" }
   ]

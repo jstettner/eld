@@ -1,8 +1,8 @@
-import { Array, Schema } from "effect"
+import * as Conventions from "@eld/ontology/Conventions"
+import * as Note from "@eld/ontology/Note"
+import * as Stamp from "@eld/ontology/Stamp"
+import { Schema } from "effect"
 import { Settings, Thread, Time } from "eld"
-import * as Conventions from "../src/Conventions.ts"
-import * as Note from "../src/Note.ts"
-import * as Stamp from "../src/Stamp.ts"
 import * as Eval from "./Eval.ts"
 
 export const Outcome = Schema.Struct({
@@ -454,8 +454,5 @@ Tags: [[collection]] [[shopping]]
     ]
   }
 ]
-
-export const passed = (verdicts: ReadonlyArray<Eval.Verdict>): boolean =>
-  Array.every(verdicts, Eval.Verdict.guards.Passed)
 
 export const at = Time.EpochMillis.make(Date.parse("2026-11-23T23:00:00.000Z"))

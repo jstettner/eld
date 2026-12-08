@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest"
+import type * as Stamp from "@eld/ontology/Stamp"
 import { Schema } from "effect"
 import { Time } from "eld"
-import * as Eval from "../eval/Eval.ts"
-import type * as Stamp from "../src/Stamp.ts"
+import * as Eval from "../ontology/Eval.ts"
 
 const vault = (files: Readonly<Record<string, string>>) => Schema.decodeSync(Eval.Snapshot)(files)
 
