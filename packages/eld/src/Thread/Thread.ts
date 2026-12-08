@@ -52,6 +52,11 @@ export const Note = Schema.TaggedUnion({
 
 export type Note = typeof Note.Type
 
+export const origin = {
+  provider: "eld",
+  sent: "sent-from-elsewhere"
+}
+
 export const sentContext = (text: Text, about: ReadonlyArray<Signal.Subject>): string => {
   const header =
     "You sent this to the chat from another of your sessions, such as a scheduled job, not as a reply to a text. If they react to it, that's feedback on what deserves their attention: follow the eld skill's proactive reference."

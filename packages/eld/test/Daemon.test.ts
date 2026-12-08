@@ -412,59 +412,6 @@ describe("Daemon.tick", () => {
       expect(error.message).toContain(home.settings)
       expect(error.message).toContain("sesions")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
-
-  it.live("attaches recent activity from non-group sessions to a fresh job prompt", () =>
-    Effect.gen(function*() {
-      const home = yield* homeWith({
-        "proactive.md": "---\non: [tasks/due]\nsession: proactive\nfresh: true\n---\nCheck.\n"
-      })
-
-      const fs = yield* FileSystem.FileSystem
-      const path = yield* Path.Path
-      const now = Date.now()
-      const at = new Date(now - 60_000).toISOString()
-
-      yield* fs.writeFileString(
-        home.settings,
-        JSON.stringify({
-          sessions: { main: {}, proactive: {}, imessage: {}, "imessage-group": {} },
-          listeners: [{ module: "/tmp/ext.ts", session: "imessage", groupSession: "imessage-group", config: {} }]
-        })
-      )
-
-      const writeTurn = (session: string, text: string) => {
-        const target = path.join(home.sessions, session, "today.jsonl")
-
-        return fs.makeDirectory(path.dirname(target), { recursive: true }).pipe(
-          Effect.andThen(
-            fs.writeFileString(
-              target,
-              `${JSON.stringify({ type: "message", timestamp: at, message: { role: "user", content: text } })}\n`
-            )
-          )
-        )
-      }
-
-      yield* writeTurn("main", "booked devon offboarding 4 to 6pm")
-      yield* writeTurn("imessage-group", "group secret")
-
-      const { prompts, pi } = yield* recordingPi(yield* Latch.make(true))
-      const runs = yield* Daemon.runs
-
-      yield* tickWith(home, pi, runs)
-      yield* SignalFiles.emit({
-        kind: Kind.Kind.make("tasks/due"),
-        at: Time.EpochMillis.make(now - 1000)
-      }).pipe(Effect.provideService(Home, home))
-      yield* tickWith(home, pi, runs)
-      yield* FiberMap.awaitEmpty(runs.running)
-
-      const sentPrompt = (yield* Ref.get(prompts))[0]
-
-      expect(sentPrompt).toContain("## Recent activity in other sessions")
-      expect(sentPrompt).toContain("booked devon offboarding 4 to 6pm")
-      expect(sentPrompt).not.toContain("group secret")
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })
 
 describe("Daemon.start", () => {

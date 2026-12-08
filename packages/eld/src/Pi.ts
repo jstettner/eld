@@ -9,7 +9,7 @@ import {
   type PromptOptions,
   SessionManager
 } from "@earendil-works/pi-coding-agent"
-import { Clock, Context, DateTime, Effect, FileSystem, Layer, Option, Path, Record, Schema } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Path, Record, Schema } from "effect"
 import { extension as decisions } from "./Decision/extension.ts"
 import * as Environment from "./Environment/Environment.ts"
 import { extension as environment } from "./Environment/extension.ts"
@@ -19,14 +19,10 @@ import * as Job from "./Job/Job.ts"
 
 import { Directory } from "./Paths.ts"
 import * as Settings from "./Settings/Settings.ts"
-import * as SettingsFile from "./Settings/SettingsFile.ts"
 import * as Skill from "./Skill.ts"
 import * as Command from "./Thread/Command.ts"
-import * as Recent from "./Thread/Recent.ts"
-import * as RecentFiles from "./Thread/RecentFiles.ts"
 import * as Thread from "./Thread/Thread.ts"
 import * as ThreadFiles from "./Thread/ThreadFiles.ts"
-import * as Time from "./Time.ts"
 import { extension as workspaceGuard } from "./Workspace/extension.ts"
 
 const stages = {
@@ -173,27 +169,12 @@ const prompt = (
     Effect.map(() => replyOf(session))
   )
 
-const RecentNote = Schema.Struct({
-  text: Recent.Section,
-  at: Time.EpochMillis
-}).annotate({ identifier: "PiRecentNote" })
-
-type RecentNote = typeof RecentNote.Type
-
 const Conversation = Schema.TaggedUnion({
   Fresh: { directory: Directory },
-  Continued: {
-    directory: Directory,
-    sent: Schema.Array(Thread.Note),
-    recent: Schema.optional(RecentNote)
-  }
+  Continued: { directory: Directory, sent: Schema.Array(Thread.Note) }
 })
 
-const recordSent = (
-  sessionManager: SessionManager,
-  sent: ReadonlyArray<Thread.Note>,
-  recent: Option.Option<RecentNote>
-): SessionManager => {
+const recordSent = (sessionManager: SessionManager, sent: ReadonlyArray<Thread.Note>): SessionManager => {
   for (const note of sent) {
     Thread.Note.match(note, {
       Sent: ({ at, text, about }) => {
@@ -204,8 +185,8 @@ const recordSent = (
             text: Thread.sentContext(text, about ?? [])
           }],
           api: "openai-completions",
-          provider: "eld",
-          model: "sent-from-elsewhere",
+          provider: Thread.origin.provider,
+          model: Thread.origin.sent,
           usage: {
             input: 0,
             output: 0,
@@ -225,26 +206,6 @@ const recordSent = (
           timestamp: at
         })
       }
-    })
-  }
-
-  if (Option.isSome(recent)) {
-    sessionManager.appendMessage({
-      role: "assistant",
-      content: [{ type: "text", text: recent.value.text }],
-      api: "openai-completions",
-      provider: "eld",
-      model: "cross-session",
-      usage: {
-        input: 0,
-        output: 0,
-        cacheRead: 0,
-        cacheWrite: 0,
-        totalTokens: 0,
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
-      },
-      stopReason: "stop",
-      timestamp: recent.value.at
     })
   }
 
@@ -399,12 +360,8 @@ export class Pi extends Context.Service<Pi, {
                   try: async () => {
                     const sessionManager = Conversation.match(conversation, {
                       Fresh: ({ directory }) => SessionManager.create(cwd, directory),
-                      Continued: ({ directory, sent, recent }) =>
-                        recordSent(
-                          SessionManager.continueRecent(cwd, directory),
-                          sent,
-                          Option.fromNullishOr(recent)
-                        )
+                      Continued: ({ directory, sent }) =>
+                        recordSent(SessionManager.continueRecent(cwd, directory), sent)
                     })
 
                     const { session: agent } = await createAgentSession({
@@ -468,36 +425,9 @@ export class Pi extends Context.Service<Pi, {
           onEvent: Option.Option<Thread.TurnObserver>
         ) {
           const directory = yield* ThreadFiles.directory(name, chat.thread)
-          const last = chat.group === undefined ? yield* ThreadFiles.activity(name, chat.thread) : Option.none()
           const sent = yield* ThreadFiles.take(name, chat.thread)
           const cwd = yield* chatCwd(chat)
-          const until = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
-
-          const recent = chat.group !== undefined
-            ? Option.none<RecentNote>()
-            : yield* Effect.gen(function*() {
-              const settings = yield* SettingsFile.read().pipe(Effect.option)
-
-              if (Option.isNone(settings)) return Option.none<RecentNote>()
-
-              const floor = until - Recent.WINDOW * 60_000
-              const since = Time.EpochMillis.make(Math.max(floor, Option.getOrElse(last, () => 0)))
-              const exclude = [name, ...Settings.groupSessions(settings.value)]
-              const turns = yield* RecentFiles.read({ since, until, exclude })
-
-              const zone = Option.getOrElse(
-                Option.flatMap(Option.fromNullishOr(person.zone), DateTime.zoneMakeNamed),
-                () => DateTime.zoneMakeLocal()
-              )
-
-              return Option.map(Recent.format(turns, zone), (text): RecentNote => ({ text, at: until }))
-            })
-
-          const conversation = Conversation.cases.Continued.make({
-            directory,
-            sent,
-            recent: Option.getOrUndefined(recent)
-          })
+          const conversation = Conversation.cases.Continued.make({ directory, sent })
 
           const key = runningKey(name, chat.thread)
 

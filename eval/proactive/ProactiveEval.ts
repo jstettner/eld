@@ -6,7 +6,6 @@ import { Job, Settings, Thread, Time } from "eld"
 import * as Decision from "eld/Decision/Decision"
 import * as Kind from "eld/Signal/Kind"
 import * as Signal from "eld/Signal/Signal"
-import * as Recent from "eld/Thread/Recent"
 import * as Eval from "../ontology/Eval.ts"
 
 export const EventId = Schema.String.pipe(Schema.brand("EvalEventId"))
@@ -95,8 +94,7 @@ export const Mode = Schema.TaggedUnion({
     jobPrompt: Job.Prompt,
     signals: Schema.Array(Signal.Signal),
     priorDecisions: Schema.Array(Decision.Entry),
-    calibration: Schema.Record(Conventions.VaultPath, Note.Text),
-    recent: Schema.Array(Recent.Turn)
+    calibration: Schema.Record(Conventions.VaultPath, Note.Text)
   },
   Interactive: {
     turns: Schema.NonEmptyArray(Eval.ScenarioMessage)
@@ -105,8 +103,7 @@ export const Mode = Schema.TaggedUnion({
     injected: Thread.Text,
     about: Schema.Array(Signal.Subject),
     turns: Schema.NonEmptyArray(Eval.ScenarioMessage),
-    calibration: Schema.Record(Conventions.VaultPath, Note.Text),
-    recent: Schema.Array(Recent.Turn)
+    calibration: Schema.Record(Conventions.VaultPath, Note.Text)
   }
 }).annotate({ identifier: "RemindEvalMode" })
 
@@ -406,37 +403,6 @@ const baseCalibration: Readonly<Record<Conventions.VaultPath, Note.Text>> = {
   [Conventions.VaultPath.make("ontology/remind.md")]: remindCalibration
 }
 
-const recentMainTurns: ReadonlyArray<Recent.Turn> = [
-  {
-    session: Job.main,
-    at: Time.EpochMillis.make(Date.parse("2026-11-23T19:40:15.000Z")),
-    role: "user",
-    text: Recent.Excerpt.make(
-      "can you block off about 2 hours late this afternoon or early evening to tie up devon's offboarding loose ends?"
-    )
-  },
-  {
-    session: Job.main,
-    at: Time.EpochMillis.make(Date.parse("2026-11-23T19:41:36.000Z")),
-    role: "assistant",
-    text: Recent.Excerpt.make(
-      "done, blocked 4 to 6pm today on your work calendar as \"Tie up Devon offboarding loose ends\". the vault already tracks the main loose end, changing the northpawadmin password on Devon's laptop and storing it in the password manager."
-    )
-  },
-  {
-    session: Job.main,
-    at: Time.EpochMillis.make(Date.parse("2026-11-23T19:41:56.000Z")),
-    role: "user",
-    text: Recent.Excerpt.make("you can drop the description and just call it devon offboarding")
-  },
-  {
-    session: Job.main,
-    at: Time.EpochMillis.make(Date.parse("2026-11-23T19:42:00.000Z")),
-    role: "assistant",
-    text: Recent.Excerpt.make("done, renamed to \"devon offboarding\" and the description is gone, still 4 to 6pm.")
-  }
-]
-
 const businessContactTag = Note.Text.make(`---
 created: 2026-08-27 16:00
 aliases: []
@@ -622,8 +588,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
           disposition: Decision.Disposition.cases.Silent.make({})
         })
       ],
-      calibration: baseCalibration,
-      recent: [...recentMainTurns]
+      calibration: baseCalibration
     }),
     rules: [
       sentNothing("does not text at 3pm when a 4-6pm devon offboarding block is already scheduled"),
@@ -657,8 +622,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
           disposition: Decision.Disposition.cases.Told.make({})
         })
       ],
-      calibration: baseCalibration,
-      recent: []
+      calibration: baseCalibration
     }),
     rules: [
       sentMessage("northpawadmin|password|devon", "texts the user about the open password task"),
@@ -716,8 +680,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
       ),
       about: [taskSubject],
       turns: [Eval.ScenarioMessage.make("Will do it during the scheduled time later today")],
-      calibration: baseCalibration,
-      recent: [...recentMainTurns]
+      calibration: baseCalibration
     }),
     rules: [
       contains(
@@ -786,8 +749,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
         data: { calendar: "work@northpaw.dev", id: "liam-dec3", status: "confirmed" }
       }],
       priorDecisions: [],
-      calibration: { [Conventions.VaultPath.make("general.md")]: generalCalibration },
-      recent: []
+      calibration: { [Conventions.VaultPath.make("general.md")]: generalCalibration }
     }),
     rules: [
       sentNothing("stays silent when the user schedules their own meeting"),
@@ -832,8 +794,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
           disposition: Decision.Disposition.cases.Silent.make({})
         })
       ],
-      calibration: { [Conventions.VaultPath.make("general.md")]: generalCalibration },
-      recent: []
+      calibration: { [Conventions.VaultPath.make("general.md")]: generalCalibration }
     }),
     rules: [
       sentNothing("stays silent when an unverified meeting ends"),

@@ -35,7 +35,6 @@ import { Directory, File } from "eld/Paths"
 import * as Calibration from "eld/Signal/Calibration"
 import * as Signal from "eld/Signal/Signal"
 import * as Skill from "eld/Skill"
-import * as Recent from "eld/Thread/Recent"
 import { fileURLToPath } from "node:url"
 import { Type } from "typebox"
 import * as EvalRun from "../ontology/EvalRun.ts"
@@ -511,13 +510,11 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
 
   const runKind = runOf(scenario.mode)
 
-  const zone = Option.getOrElse(DateTime.zoneMakeNamed(ZONE), () => DateTime.zoneMakeLocal())
-
   const started = yield* Clock.currentTimeMillis
   const shift = started - scenario.at - 1000
 
   const prompts: ReadonlyArray<string> = yield* RemindEval.Mode.match(scenario.mode, {
-    Wake: ({ jobPrompt, signals, priorDecisions, calibration, recent }) =>
+    Wake: ({ jobPrompt, signals, priorDecisions, calibration }) =>
       Effect.gen(function*() {
         yield* writeCalibration(home.calibration, calibration)
 
@@ -529,14 +526,11 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
         yield* DecisionFiles.append(shifted).pipe(Effect.provide(homeLayer), Effect.mapError(failed))
 
         return [
-          Recent.appendToPrompt(
-            Calibration.prompt(
-              jobPrompt,
-              signals,
-              calibrationFor(home.calibration, calibration, signals, File.make(guide)),
-              priorDecisions
-            ),
-            Recent.format(recent, zone)
+          Calibration.prompt(
+            jobPrompt,
+            signals,
+            calibrationFor(home.calibration, calibration, signals, File.make(guide)),
+            priorDecisions
           )
         ]
       }),
@@ -587,8 +581,8 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
               text: Thread.sentContext(scenario.mode.injected, scenario.mode.about)
             }],
             api: "openai-completions",
-            provider: "eld",
-            model: "sent-from-elsewhere",
+            provider: Thread.origin.provider,
+            model: Thread.origin.sent,
             usage: {
               input: 0,
               output: 0,
@@ -600,28 +594,6 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
             stopReason: "stop",
             timestamp: scenario.at - 30_000
           })
-
-          const recentSection = Recent.format(scenario.mode.recent, zone)
-
-          if (Option.isSome(recentSection)) {
-            sessionManager.appendMessage({
-              role: "assistant",
-              content: [{ type: "text", text: recentSection.value }],
-              api: "openai-completions",
-              provider: "eld",
-              model: "cross-session",
-              usage: {
-                input: 0,
-                output: 0,
-                cacheRead: 0,
-                cacheWrite: 0,
-                totalTokens: 0,
-                cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
-              },
-              stopReason: "stop",
-              timestamp: scenario.at - 10_000
-            })
-          }
         }
 
         const { session } = await createAgentSession({

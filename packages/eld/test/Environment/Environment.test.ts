@@ -19,6 +19,8 @@ type Message = ContextWithSystemEvent["messages"][number]
 
 type User = Extract<Message, { readonly role: "user" }>
 
+type Assistant = Extract<Message, { readonly role: "assistant" }>
+
 type System = Extract<Message, { readonly role: "system" }>
 
 const home = Directory.make("/Users/someone/.eld")
@@ -41,8 +43,26 @@ const system = (content: string): System => ({
   timestamp: 0
 })
 
+const assistant = (text: string, iso: string, provider: string, model: string): Assistant => ({
+  role: "assistant",
+  content: [{ type: "text", text }],
+  api: "openai-completions",
+  provider,
+  model,
+  usage: {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 0,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
+  },
+  stopReason: "stop",
+  timestamp: instant(iso)
+})
+
 const firstText = (message: Message | undefined): string => {
-  if (message === undefined || message.role !== "user") return ""
+  if (message === undefined || (message.role !== "user" && message.role !== "assistant")) return ""
 
   if (!Array.isArray(message.content)) return message.content
 
@@ -170,6 +190,29 @@ describe("Environment", () => {
     expect(turnTwo.slice(0, 3)).toEqual(turnOne)
     expect(turnOne[0]).toBe(lead)
     expect(turnOne[2]).toBe(unstamped)
+  })
+
+  it("stamps sent-from-elsewhere assistant notes with local date and time without altering other assistant turns or user calendar days", () => {
+    const reply = assistant("normal reply", "2026-12-08T17:00:00Z", "anthropic", "claude-sonnet")
+
+    const sent = assistant(
+      "heads up, suspicious share",
+      "2026-12-08T22:08:00Z",
+      Thread.origin.provider,
+      Thread.origin.sent
+    )
+
+    const followup = user("yeah remind me tomorrow", "2026-12-08T22:31:00Z")
+
+    const stamped = Environment.stamp([reply, sent, followup], newYork)
+
+    expect(stamped[0]).toBe(reply)
+    expect(firstText(stamped[1])).toContain("December 8, 2026")
+    expect(firstText(stamped[1])).toContain("5:08 PM")
+    expect(firstText(stamped[1])).toContain("heads up, suspicious share")
+    expect(firstText(stamped[1])).not.toContain("Coming days:")
+    expect(firstText(stamped[2])).toContain("5:31 PM")
+    expect(firstText(stamped[2])).toContain("Coming days: Wed 2026-12-09")
   })
 
   it("prepends the timestamp onto image-only user messages without losing the image", () => {

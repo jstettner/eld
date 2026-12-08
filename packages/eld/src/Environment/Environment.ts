@@ -64,6 +64,8 @@ type Message = ContextWithSystemEvent["messages"][number]
 
 type User = Extract<Message, { readonly role: "user" }>
 
+type Assistant = Extract<Message, { readonly role: "assistant" }>
+
 const Day = Schema.String.pipe(Schema.brand("LocalDay"))
 
 type Day = typeof Day.Type
@@ -102,7 +104,15 @@ const prepend = (content: User["content"], prefix: Header): User["content"] => {
     : [{ type: "text", text: prefix }, ...content]
 }
 
-const zonedAt = (message: User, zone: DateTime.TimeZone): Option.Option<DateTime.Zoned> =>
+const prependAssistant = (content: Assistant["content"], prefix: Header): Assistant["content"] => {
+  const [first, ...rest] = content
+
+  return first !== undefined && first.type === "text"
+    ? [{ ...first, text: first.text === "" ? prefix : `${prefix}\n\n${first.text}` }, ...rest]
+    : [{ type: "text", text: prefix }, ...content]
+}
+
+const zonedAt = (message: User | Assistant, zone: DateTime.TimeZone): Option.Option<DateTime.Zoned> =>
   message.timestamp > 0
     ? Option.map(DateTime.make(message.timestamp), (utc) => DateTime.setZone(utc, zone))
     : Option.none()
@@ -111,6 +121,18 @@ export const stamp = (messages: ReadonlyArray<Message>, zone: DateTime.TimeZone)
   let current = Option.none<Day>()
 
   return messages.map((message) => {
+    if (
+      message.role === "assistant"
+      && message.provider === Thread.origin.provider
+      && message.model === Thread.origin.sent
+    ) {
+      const zoned = zonedAt(message, zone)
+
+      if (Option.isNone(zoned)) return message
+
+      return { ...message, content: prependAssistant(message.content, header(zoned.value, false)) }
+    }
+
     if (message.role !== "user") return message
 
     const zoned = zonedAt(message, zone)
