@@ -40,6 +40,7 @@ import * as SecretsFile from "./Secrets/SecretsFile.ts"
 import * as Launchd from "./Service/Launchd.ts"
 import * as Settings from "./Settings/Settings.ts"
 import * as SettingsFile from "./Settings/SettingsFile.ts"
+import * as CalibrationFiles from "./Signal/CalibrationFiles.ts"
 import * as Thread from "./Thread/Thread.ts"
 import * as Time from "./Time.ts"
 
@@ -176,6 +177,13 @@ const check = Command.make(
 
     yield* listJobs
     yield* Console.log("eld.json and every job file check out.")
+
+    const notices = yield* CalibrationFiles.notices()
+
+    if (notices.length > 0) {
+      yield* Console.log("\nCalibration budget:")
+      yield* Effect.forEach(notices, (notice) => Console.log(`- ${notice}`))
+    }
   })
 ).pipe(Command.withDescription("Check eld.json and the job files the way the service reads them"))
 

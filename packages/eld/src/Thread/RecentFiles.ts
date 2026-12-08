@@ -1,14 +1,17 @@
-import { Effect, FileSystem, Option, Path } from "effect"
+import { Effect, FileSystem, Option, Path, Schema } from "effect"
 import { Home } from "../Home.ts"
 import * as Job from "../Job/Job.ts"
+import { Directory } from "../Paths.ts"
 import type * as Time from "../Time.ts"
 import * as Recent from "./Recent.ts"
 
 const IGNORED = new Set(["notes.jsonl", "compacted.json"])
 
+const decodeSessionName = Schema.decodeUnknownOption(Job.SessionName)
+
 const readSession = Effect.fn("RecentFiles.readSession")(function*(
   session: Job.SessionName,
-  folder: string,
+  folder: Directory,
   since: Time.EpochMillis,
   until: Time.EpochMillis
 ) {
@@ -16,7 +19,11 @@ const readSession = Effect.fn("RecentFiles.readSession")(function*(
   const path = yield* Path.Path
   const entries = yield* fs.readDirectory(folder, { recursive: true }).pipe(Effect.orElseSucceed(() => []))
 
-  const files = entries.filter((entry) => entry.endsWith(".jsonl") && !IGNORED.has(path.basename(entry)))
+  const files = entries.filter((entry) =>
+    entry.endsWith(".jsonl")
+    && !IGNORED.has(path.basename(entry))
+    && !entry.split(path.sep).includes("previous")
+  )
 
   const extracted = yield* Effect.forEach(files, (relative) => {
     const file = path.join(folder, relative)
@@ -57,12 +64,16 @@ export const read = Effect.fn("RecentFiles.read")(function*(options: {
   const turns = yield* Effect.forEach(
     names.filter((name) => !excluded.has(name)),
     (name) => {
-      const folder = path.join(home.sessions, name)
+      const session = decodeSessionName(name)
+
+      if (Option.isNone(session)) return Effect.succeed<ReadonlyArray<Recent.Turn>>([])
+
+      const folder = Directory.make(path.join(home.sessions, name))
 
       return fs.stat(folder).pipe(
         Effect.flatMap((info) =>
           info.type === "Directory"
-            ? readSession(Job.SessionName.make(name), folder, options.since, options.until)
+            ? readSession(session.value, folder, options.since, options.until)
             : Effect.succeed<ReadonlyArray<Recent.Turn>>([])
         ),
         Effect.orElseSucceed((): ReadonlyArray<Recent.Turn> => [])

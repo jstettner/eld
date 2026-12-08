@@ -1,11 +1,11 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, FileSystem, Path } from "effect"
+import { Effect, FileSystem, Option, Path } from "effect"
 import { Job, Settings, Time } from "eld"
 import * as Decision from "eld/Decision/Decision"
 import * as Environment from "eld/Environment/Environment"
 import { Home } from "eld/Home"
-import { File } from "eld/Paths"
+import { Directory, File } from "eld/Paths"
 import * as Calibration from "eld/Signal/Calibration"
 import * as CalibrationFiles from "eld/Signal/CalibrationFiles"
 import * as Kind from "eld/Signal/Kind"
@@ -146,4 +146,53 @@ describe("Calibration.prompt", () => {
   it("doesn't mention decisions when no signal has a subject", () => {
     expect(Calibration.prompt(base, [signal("tasks/due")], calibration, [])).not.toContain("decide tool")
   })
+})
+
+describe("Calibration.audit", () => {
+  const dir = Directory.make("/calibration")
+
+  it("matches only markdown files inside the calibration folder", () => {
+    expect(Calibration.within(dir, "/calibration/general.md")).toEqual(
+      Option.some(File.make("/calibration/general.md"))
+    )
+    expect(Calibration.within(dir, "/calibration/google/mail.md")).toEqual(
+      Option.some(File.make("/calibration/google/mail.md"))
+    )
+    expect(Calibration.within(dir, "/calibration/general.md.before-i1")).toEqual(Option.none())
+    expect(Calibration.within(dir, "/other/general.md")).toEqual(Option.none())
+  })
+
+  it("stays quiet within budget and warns when a calibration file grows past its limit", () => {
+    const concise = Calibration.NoteText.make("# Reminders\n\n## One\n\nShort example.\n")
+
+    const bloated = Calibration.NoteText.make(
+      `# Mail\n\n## One\n\n${"x".repeat(Calibration.LIMIT)}\n\n## Two\n\nMore.\n`
+    )
+
+    expect(Calibration.audit(file("ontology/remind.md"), concise, dir)).toEqual(Option.none())
+
+    const notice = Option.getOrElse(Calibration.audit(file("google/mail.md"), bloated, dir), () => "")
+
+    expect(notice).toContain("google/mail.md")
+    expect(notice).toContain("2 examples")
+  })
+
+  it.effect("collects notices across all over-budget calibration files", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const home = yield* account()
+
+      yield* fs.makeDirectory(path.join(home.calibration, "google"), { recursive: true })
+      yield* fs.writeFileString(path.join(home.calibration, "general.md"), "# General\n\nShort.\n")
+      yield* fs.writeFileString(
+        path.join(home.calibration, "google", "mail.md"),
+        `# Mail\n\n## A\n\n${"a".repeat(Calibration.LIMIT + 10)}\n`
+      )
+
+      const found = yield* CalibrationFiles.notices().pipe(Effect.provideService(Home, home))
+
+      expect(found).toHaveLength(1)
+      expect(found[0]).toContain("google/mail.md")
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })

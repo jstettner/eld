@@ -7,11 +7,12 @@ import {
 } from "@earendil-works/pi-coding-agent"
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { DateTime, Effect, FileSystem, Option, Predicate, Schema } from "effect"
+import { DateTime, Effect, FileSystem, Option, Path, Predicate, Schema } from "effect"
 import { Extension, Job, Settings, Thread, Trigger } from "eld"
 import * as Environment from "eld/Environment/Environment"
 import { extension } from "eld/Environment/extension"
 import { Directory } from "eld/Paths"
+import * as Calibration from "eld/Signal/Calibration"
 import * as Skill from "eld/Skill"
 
 type Message = ContextWithSystemEvent["messages"][number]
@@ -481,5 +482,62 @@ describe("Environment", () => {
       yield* fire("agent_start", { type: "agent_start" })
 
       expect(yield* search("4")).toBeUndefined()
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("appends a [Calibration] budget notice when write/edit pushes a calibration file over its limit", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const root = yield* fs.makeTempDirectoryScoped()
+      const eldHome = Directory.make(path.join(root, ".eld"))
+      const calDir = path.join(eldHome, "calibration")
+      const general = path.join(calDir, "general.md")
+
+      yield* fs.makeDirectory(calDir, { recursive: true })
+
+      const handlers = yield* Effect.promise(async () => {
+        const loader = new DefaultResourceLoader({
+          cwd: root,
+          agentDir: root,
+          extensionFactories: [extension(interactive, eldHome, {}, index, configured)],
+          noSkills: true,
+          noPromptTemplates: true,
+          noThemes: true,
+          noContextFiles: true
+        })
+
+        await loader.reload()
+
+        return loader.getExtensions().extensions[0]?.handlers ?? new Map()
+      })
+
+      const [onResult] = handlers.get("tool_result") ?? []
+
+      const writeCheck = (text: string) =>
+        fs.writeFileString(general, text).pipe(
+          Effect.andThen(
+            Effect.promise(async () =>
+              onResult?.(
+                {
+                  type: "tool_result",
+                  toolCallId: "c1",
+                  toolName: "edit",
+                  input: { path: ".eld/calibration/general.md" },
+                  content: [{ type: "text", text: "Updated." }],
+                  isError: false,
+                  details: undefined
+                },
+                { cwd: root }
+              )
+            )
+          )
+        )
+
+      expect(yield* writeCheck("# General\n\n## One\n\nShort.\n")).toBeUndefined()
+
+      const warned = yield* writeCheck(`# General\n\n## One\n\n${"x".repeat(Calibration.LIMIT + 50)}\n`)
+
+      expect(JSON.stringify(warned)).toContain("[Calibration]")
+      expect(JSON.stringify(warned)).toContain("general.md")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })

@@ -1,5 +1,5 @@
 import { Array, Option, Schema } from "effect"
-import { join } from "node:path"
+import { isAbsolute, join, relative } from "node:path"
 import * as Decision from "../Decision/Decision.ts"
 import * as Job from "../Job/Job.ts"
 import type * as Declaration from "../Package/Declaration.ts"
@@ -11,6 +11,41 @@ import type * as Signal from "./Signal.ts"
 export const Written = Schema.Boolean.pipe(Schema.brand("CalibrationWritten"))
 
 export type Written = typeof Written.Type
+
+const Chars = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("CalibrationChars"))
+
+export const NoteText = Schema.String.pipe(Schema.brand("CalibrationText"))
+
+export type NoteText = typeof NoteText.Type
+
+export const Notice = Schema.NonEmptyString.pipe(Schema.brand("CalibrationNotice"))
+
+export type Notice = typeof Notice.Type
+
+export const LIMIT = Chars.make(4000)
+
+export const within = (directory: Directory, target: string): Option.Option<File> => {
+  const step = relative(directory, target)
+
+  return step === "" || step.startsWith("..") || isAbsolute(step) || !step.endsWith(".md")
+    ? Option.none()
+    : Option.some(File.make(target))
+}
+
+export const audit = (file: File, text: NoteText, directory: Directory): Option.Option<Notice> => {
+  const chars = text.length
+
+  if (chars <= LIMIT) return Option.none()
+
+  const examples = (text.match(/^## /gm) ?? []).length
+  const name = relative(directory, file)
+
+  return Option.some(
+    Notice.make(
+      `${name} is ${chars}/${LIMIT} chars (${examples} examples). Merge overlapping examples, drop ones already covered by tools or skills, or move entity-specific preferences to notes to keep calibration concise.`
+    )
+  )
+}
 
 const Note = Schema.Struct({ file: File, written: Written }).annotate({ identifier: "CalibrationNote" })
 

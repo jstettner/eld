@@ -173,21 +173,26 @@ const prompt = (
     Effect.map(() => replyOf(session))
   )
 
+const RecentNote = Schema.Struct({
+  text: Recent.Section,
+  at: Time.EpochMillis
+}).annotate({ identifier: "PiRecentNote" })
+
+type RecentNote = typeof RecentNote.Type
+
 const Conversation = Schema.TaggedUnion({
   Fresh: { directory: Directory },
   Continued: {
     directory: Directory,
     sent: Schema.Array(Thread.Note),
-    recent: Schema.optional(Recent.Section),
-    recentAt: Schema.optional(Time.EpochMillis)
+    recent: Schema.optional(RecentNote)
   }
 })
 
 const recordSent = (
   sessionManager: SessionManager,
   sent: ReadonlyArray<Thread.Note>,
-  recent: Option.Option<Recent.Section>,
-  recentAt: Option.Option<Time.EpochMillis>
+  recent: Option.Option<RecentNote>
 ): SessionManager => {
   for (const note of sent) {
     Thread.Note.match(note, {
@@ -226,7 +231,7 @@ const recordSent = (
   if (Option.isSome(recent)) {
     sessionManager.appendMessage({
       role: "assistant",
-      content: [{ type: "text", text: recent.value }],
+      content: [{ type: "text", text: recent.value.text }],
       api: "openai-completions",
       provider: "eld",
       model: "cross-session",
@@ -239,7 +244,7 @@ const recordSent = (
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
       },
       stopReason: "stop",
-      timestamp: Option.getOrElse(recentAt, () => Date.now())
+      timestamp: recent.value.at
     })
   }
 
@@ -394,12 +399,11 @@ export class Pi extends Context.Service<Pi, {
                   try: async () => {
                     const sessionManager = Conversation.match(conversation, {
                       Fresh: ({ directory }) => SessionManager.create(cwd, directory),
-                      Continued: ({ directory, sent, recent, recentAt }) =>
+                      Continued: ({ directory, sent, recent }) =>
                         recordSent(
                           SessionManager.continueRecent(cwd, directory),
                           sent,
-                          Option.fromNullishOr(recent),
-                          Option.fromNullishOr(recentAt)
+                          Option.fromNullishOr(recent)
                         )
                     })
 
@@ -470,12 +474,15 @@ export class Pi extends Context.Service<Pi, {
           const until = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
 
           const recent = chat.group !== undefined
-            ? Option.none<Recent.Section>()
+            ? Option.none<RecentNote>()
             : yield* Effect.gen(function*() {
-              const settings = yield* SettingsFile.read().pipe(Effect.orElseSucceed(() => Settings.empty))
+              const settings = yield* SettingsFile.read().pipe(Effect.option)
+
+              if (Option.isNone(settings)) return Option.none<RecentNote>()
+
               const floor = until - Recent.WINDOW * 60_000
               const since = Time.EpochMillis.make(Math.max(floor, Option.getOrElse(last, () => 0)))
-              const exclude = [name, ...Settings.groupSessions(settings)]
+              const exclude = [name, ...Settings.groupSessions(settings.value)]
               const turns = yield* RecentFiles.read({ since, until, exclude })
 
               const zone = Option.getOrElse(
@@ -483,14 +490,13 @@ export class Pi extends Context.Service<Pi, {
                 () => DateTime.zoneMakeLocal()
               )
 
-              return Recent.format(turns, zone)
+              return Option.map(Recent.format(turns, zone), (text): RecentNote => ({ text, at: until }))
             })
 
           const conversation = Conversation.cases.Continued.make({
             directory,
             sent,
-            recent: Option.getOrUndefined(recent),
-            recentAt: Option.isSome(recent) ? until : undefined
+            recent: Option.getOrUndefined(recent)
           })
 
           const key = runningKey(name, chat.thread)

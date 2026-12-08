@@ -64,3 +64,17 @@ export const list = Effect.fn("CalibrationFiles.list")(function*() {
     .toSorted()
     .map((entry) => File.make(path.join(home.calibration, entry)))
 })
+
+export const notices = Effect.fn("CalibrationFiles.notices")(function*() {
+  const fs = yield* FileSystem.FileSystem
+  const home = yield* Home
+  const files = yield* list().pipe(Effect.orElseSucceed((): ReadonlyArray<File> => []))
+
+  const checked = yield* Effect.forEach(files, (file) =>
+    fs.readFileString(file).pipe(
+      Effect.map((text) => Option.toArray(Calibration.audit(file, Calibration.NoteText.make(text), home.calibration))),
+      Effect.orElseSucceed((): ReadonlyArray<Calibration.Notice> => [])
+    ))
+
+  return checked.flat()
+})

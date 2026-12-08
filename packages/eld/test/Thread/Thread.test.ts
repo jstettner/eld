@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Effect, Option } from "effect"
 import { Job, Thread } from "eld"
 import { Home } from "eld/Home"
 import * as Signal from "eld/Signal/Signal"
@@ -54,5 +54,8 @@ describe("ThreadFiles notes", () => {
       ])
       expect(yield* ThreadFiles.waiting(session, thread).pipe(provide)).toBe(false)
       expect(yield* ThreadFiles.take(session, thread).pipe(provide)).toEqual([])
+      expect(yield* ThreadFiles.activity(session, Thread.Name.make("brand-new-thread")).pipe(provide)).toEqual(
+        Option.none()
+      )
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })

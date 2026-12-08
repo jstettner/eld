@@ -1,8 +1,13 @@
 import type { InlineExtension } from "@earendil-works/pi-coding-agent"
-import { DateTime, Option, Schema } from "effect"
+import { NodeServices } from "@effect/platform-node"
+import { DateTime, Effect, FileSystem, Option, Schema } from "effect"
+import { homedir } from "node:os"
+import { join, resolve } from "node:path"
+import * as Extension from "../Extension.ts"
 import type * as Trigger from "../Job/Trigger.ts"
-import type { Directory } from "../Paths.ts"
+import { Directory } from "../Paths.ts"
 import type * as Settings from "../Settings/Settings.ts"
+import * as Calibration from "../Signal/Calibration.ts"
 import type * as Skill from "../Skill.ts"
 import * as Environment from "./Environment.ts"
 import * as Reading from "./Reading.ts"
@@ -31,6 +36,8 @@ export const extension = (
   name: "eld-environment",
   hidden: true,
   factory: (pi) => {
+    const runtime = Extension.runtime(pi, NodeServices.layer)
+    const calibrationDir = Directory.make(join(home, "calibration"))
     const zone = resolveZone(Option.fromNullishOr(person.zone))
     const section = Environment.describe(run, home, index, Option.fromNullishOr(person.name), fresh)
 
@@ -79,7 +86,7 @@ export const extension = (
       })
     })
 
-    pi.on("tool_result", (event) => {
+    pi.on("tool_result", async (event, ctx) => {
       const key = pending.get(event.toolCallId)
 
       pending.delete(event.toolCallId)
@@ -100,10 +107,49 @@ export const extension = (
         ? Option.flatMap(decodePath(event.input), ({ path }) => Reading.missedSkill(path, skills))
         : Option.none()
 
-      return Option.match(hint, {
-        onNone: () => undefined,
-        onSome: (text) => ({ content: [...event.content, { type: "text" as const, text }] })
-      })
+      if (Option.isSome(hint)) {
+        return { content: [...event.content, { type: "text" as const, text: hint.value }] }
+      }
+
+      if (!event.isError && (event.toolName === "write" || event.toolName === "edit")) {
+        const rawTarget = Option.map(
+          decodePath(event.input),
+          ({ path }) => resolve(ctx.cwd, path.replace(/^@/, "").replace(/^~(?=\/|$)/, homedir()))
+        )
+
+        if (Option.isSome(rawTarget)) {
+          const notice = await runtime.runPromise(
+            Effect.gen(function*() {
+              const fs = yield* FileSystem.FileSystem
+
+              const canonicalDir = Directory.make(
+                yield* fs.realPath(calibrationDir).pipe(Effect.orElseSucceed(() => calibrationDir))
+              )
+
+              const canonicalTarget = yield* fs.realPath(rawTarget.value).pipe(
+                Effect.orElseSucceed(() => rawTarget.value)
+              )
+
+              const targetFile = Calibration.within(canonicalDir, canonicalTarget)
+
+              if (Option.isNone(targetFile)) return Option.none<Calibration.Notice>()
+
+              return yield* fs.readFileString(targetFile.value).pipe(
+                Effect.map((text) =>
+                  Calibration.audit(targetFile.value, Calibration.NoteText.make(text), canonicalDir)
+                ),
+                Effect.orElseSucceed(() => Option.none<Calibration.Notice>())
+              )
+            })
+          )
+
+          if (Option.isSome(notice)) {
+            return { content: [...event.content, { type: "text" as const, text: `\n\n[Calibration] ${notice.value}` }] }
+          }
+        }
+      }
+
+      return undefined
     })
   }
 })

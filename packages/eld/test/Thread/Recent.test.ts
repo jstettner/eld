@@ -100,8 +100,15 @@ describe("RecentFiles.read", () => {
       }
 
       yield* write(main, "today.jsonl", "blocked devon offboarding 4 to 6pm")
+      yield* write(main, "previous/retired.jsonl", "old retired thread")
       yield* write(imessage, "+15555550199/thread.jsonl", "sounds good")
       yield* write(group, "chat-1/thread.jsonl", "private group chatter")
+
+      const nonSlug = path.join(home.sessions, ".backup", "today.jsonl")
+
+      yield* fs.makeDirectory(path.dirname(nonSlug), { recursive: true }).pipe(
+        Effect.andThen(fs.writeFileString(nonSlug, `${messageLine(recentAt, "user", "ignored")}\n`))
+      )
 
       const turns = yield* RecentFiles.read({
         since: Time.EpochMillis.make(now - 60 * 60_000),

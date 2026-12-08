@@ -141,6 +141,11 @@ export const activity = Effect.fn("ThreadFiles.activity")(function*(session: Job
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const folder = yield* directory(session, thread)
+
+  if (!(yield* fs.exists(folder).pipe(Effect.mapError(FileError.unreadable(folder))))) {
+    return Option.none<Time.EpochMillis>()
+  }
+
   const files = yield* fs.readDirectory(folder).pipe(Effect.mapError(FileError.unreadable(folder)))
 
   const times = yield* Effect.forEach(
