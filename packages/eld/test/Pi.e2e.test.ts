@@ -1,5 +1,6 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
+import * as FakeLlm from "@eld/sdk/FakeLlm"
 import { Effect, FileSystem, Option, Path } from "effect"
 import { Extension, Job, Settings, Thread } from "eld"
 import * as Environment from "eld/Environment/Environment"
@@ -9,7 +10,6 @@ import * as Calibration from "eld/Signal/Calibration"
 import * as Signal from "eld/Signal/Signal"
 import * as ThreadFiles from "eld/Thread/ThreadFiles"
 import { account } from "./Backup/account.ts"
-import * as FakeLlm from "./fixtures/FakeLlm.ts"
 
 const sessionConfig = (model: string): Settings.Session => ({
   extensions: [],

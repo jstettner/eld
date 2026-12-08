@@ -1,5 +1,7 @@
 export * as Extension from "./Extension.ts"
 
+export * as FakeLlm from "./FakeLlm.ts"
+
 export * as FileError from "./FileError.ts"
 
 export * as Home from "./Home.ts"

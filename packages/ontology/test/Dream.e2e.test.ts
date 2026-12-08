@@ -6,12 +6,12 @@ import {
   SessionManager
 } from "@earendil-works/pi-coding-agent"
 import { describe, expect, it } from "@effect/vitest"
+import * as fakeLlm from "@eld/sdk/FakeLlm"
 import { Effect, FileSystem, Layer, Path } from "effect"
 import { Home } from "eld/Home"
 import { Directory } from "eld/Paths"
 import * as DreamExtension from "../src/extension.ts"
 import * as Upkeep from "../src/Upkeep.ts"
-import * as fakeLlm from "./fakeLlm.ts"
 import { sh, withVault } from "./vault.ts"
 
 describe("Ontology E2E via scripted LLM", () => {
