@@ -1,0 +1,75 @@
+import { describe, expect, it } from "@effect/vitest"
+import { Option } from "effect"
+import * as Graph from "../src/Graph.ts"
+import * as Note from "../src/Note.ts"
+
+const note = (path: string, text: string): Note.Note => ({
+  path: Note.Path.make(path),
+  text: Note.Text.make(text)
+})
+
+const path = (value: string) => Note.Path.make(value)
+
+describe("Graph.footer", () => {
+  it("lists direct backlinks (including via aliases) and selective shared-tag neighbors", () => {
+    const notes: ReadonlyArray<Note.Note> = [
+      note(
+        "people/Omar Haddad.md",
+        "---\ncreated: 2026-11-10 11:00\naliases: [Omar]\n---\nTags: [[client]] [[shopping]]\n\n# Omar Haddad\n"
+      ),
+      note(
+        "companies/Harbor Labs.md",
+        "---\ncreated: 2026-08-27 16:10\naliases: []\n---\nTags: [[client]]\n\n# Harbor Labs\n\n[[Omar Haddad]] leads ops.\n"
+      ),
+      note(
+        "tasks/Send packet.md",
+        "---\ncreated: 2026-11-22 15:00\naliases: []\n---\nTags: [[compliance]]\n\n# Send packet\n\nRequested by [[Omar]].\n"
+      ),
+      note(
+        "events/Holiday gifts.md",
+        "---\ncreated: 2026-11-15 12:00\naliases: []\n---\nTags: [[collection]] [[shopping]]\n\n# Holiday gifts\n"
+      )
+    ]
+
+    const rendered = Option.getOrElse(Graph.footer(notes, path("people/Omar Haddad.md")), () => "")
+
+    expect(rendered).toContain("Backlinks (2): companies/Harbor Labs.md, tasks/Send packet.md")
+    expect(rendered).toContain("Shared [[client]] (2 live): companies/Harbor Labs.md")
+    expect(rendered).toContain("Shared [[shopping]] (2 live): events/Holiday gifts.md")
+    expect(rendered).not.toContain("[[collection]]")
+  })
+
+  it("omits mega-bucket tags above the cluster cap while keeping selective tags", () => {
+    const megaNotes = Array.from({ length: 16 }, (_, index) =>
+      note(
+        `topics/Tech ${index}.md`,
+        `---\ncreated: 2026-11-01 09:00\naliases: []\n---\nTags: [[software]]${
+          index < 3 ? " [[gaming]]" : ""
+        }\n\n# Tech ${index}\n`
+      ))
+
+    const rendered = Option.getOrElse(Graph.footer(megaNotes, path("topics/Tech 0.md")), () => "")
+
+    expect(rendered).toContain("Shared [[gaming]] (3 live): topics/Tech 1.md, topics/Tech 2.md")
+    expect(rendered).not.toContain("[[software]]")
+  })
+
+  it("lists live members when reading a tag stub", () => {
+    const notes: ReadonlyArray<Note.Note> = [
+      note("tags/gaming.md", "---\ncreated: 2026-12-04 17:20\naliases: []\n---\n\n# gaming\n"),
+      note("topics/Switch 2.md", "---\ncreated: 2026-12-04 17:20\naliases: []\n---\nTags: [[gaming]]\n\n# Switch 2\n"),
+      note("archive/tasks/2026/Old game.md", "---\ncreated: 2026-01-01 09:00\naliases: []\n---\nTags: [[gaming]]\n")
+    ]
+
+    const rendered = Option.getOrElse(Graph.footer(notes, path("tags/gaming.md")), () => "")
+
+    expect(rendered).toContain("Tag [[gaming]] (1 live): topics/Switch 2.md")
+    expect(rendered).not.toContain("Old game")
+  })
+
+  it("returns none when a note has no backlinks and no selective shared tags", () => {
+    const notes = [note("topics/Lone.md", "---\ncreated: 2026-11-01 09:00\naliases: []\n---\nTags:\n\n# Lone\n")]
+
+    expect(Graph.footer(notes, path("topics/Lone.md"))).toEqual(Option.none())
+  })
+})

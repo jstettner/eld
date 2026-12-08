@@ -8,6 +8,7 @@ import { homedir } from "node:os"
 import { resolve } from "node:path"
 import * as Changes from "./Changes.ts"
 import * as Conventions from "./Conventions.ts"
+import * as Graph from "./Graph.ts"
 import * as Note from "./Note.ts"
 
 const ToolPath = Schema.String.pipe(Schema.brand("ToolPath"))
@@ -107,11 +108,43 @@ const guidance = (vault: Directory): Section =>
   Section.make(
     [
       `The ontology vault at ${vault} is the user's durable store for their world (people, companies, topics, events, meetings, tasks).`,
-      "Check it before answering about anyone, anything, or any product or topic the user may already track.",
+      "Check it before answering about anyone, anything, or any product or topic the user may already track. Reading a vault note with the read tool also returns its [Graph] backlinks and selective shared-tag neighbors.",
       "Whenever the user mentions a durable fact about their life — a plan, purchase, date, interest, preference, decision, person or commitment — capture it to the vault in the same turn, even when it came up in passing inside an unrelated question. Follow the ontology skill (read its SKILL.md before writing).",
       "Skip pure general questions with no personal detail, small talk, promos and cold outreach."
     ].join("\n\n")
   )
+
+const readNotes = Effect.fn("Upkeep.readNotes")(function*(vault: Directory) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+
+  if (!(yield* fs.exists(vault).pipe(Effect.orElseSucceed(() => false)))) return []
+
+  const files = yield* fs.readDirectory(vault, { recursive: true }).pipe(Effect.orElseSucceed(() => []))
+
+  const noteFiles = files.filter((file) =>
+    !file.split("/").some((part) => part.startsWith(".")) && file.endsWith(".md")
+  )
+
+  const loaded = yield* Effect.forEach(noteFiles, (file) =>
+    fs.readFileString(path.join(vault, file)).pipe(
+      Effect.map((text): ReadonlyArray<Note.Note> => [{
+        path: Note.Path.make(file),
+        text: Note.Text.make(text)
+      }]),
+      Effect.orElseSucceed((): ReadonlyArray<Note.Note> => [])
+    ))
+
+  return loaded.flat()
+})
+
+const decodeNotePath = Schema.decodeOption(Note.Path)
+
+const graphFor = Effect.fn("Upkeep.graphFor")(function*(vault: Directory, relative: Note.Path) {
+  const notes = yield* readNotes(vault)
+
+  return Graph.footer(notes, relative)
+})
 
 export const watch = (pi: ExtensionAPI, vault: Effect.Effect<Directory>) => {
   const runtime = Extension.runtime(pi, NodeServices.layer)
@@ -137,6 +170,26 @@ export const watch = (pi: ExtensionAPI, vault: Effect.Effect<Directory>) => {
 
   pi.on("tool_result", async (event, ctx) => {
     const root = await runtime.runPromise(vault)
+
+    if (!event.isError && event.toolName === "read") {
+      const relative = Option.flatMap(
+        Option.flatMap(
+          decodePath(event.input),
+          ({ path }) => Conventions.within(root, target(path, ctx.cwd))
+        ),
+        decodeNotePath
+      )
+
+      if (Option.isNone(relative)) return undefined
+
+      const footer = await runtime.runPromise(
+        graphFor(root, relative.value).pipe(Effect.orElseSucceed(() => Option.none<Graph.Footer>()))
+      )
+
+      return Option.isNone(footer)
+        ? undefined
+        : { content: [...event.content, { type: "text" as const, text: `\n\n${footer.value}` }] }
+    }
 
     const notes = await runtime.runPromise(
       Effect.gen(function*() {

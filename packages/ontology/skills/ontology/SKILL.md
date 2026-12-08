@@ -93,9 +93,10 @@ The user's accountant, at [[Hollis & Grant]].
 - Frontmatter is exactly `created` and `aliases`. `created` is the date and time now, from the timestamp on the
   latest message, as `YYYY-MM-DD HH:mm`; never guess it. Templates are in `templates/`.
 - Tags go only on the `Tags:` line, never in the body. They link empty stubs in `tags/` (create a missing one from
-  `templates/Tag.md`). Check `tags/` before tagging, reuse existing tags, and don't make synonyms. Subject tags
-  (`[[software]]`, `[[shopping]]`, `[[hiring]]`) group related notes across folders; relationship tags (`[[friend]]`,
-  `[[colleague]]`, `[[candidate]]`) belong on people notes.
+  `templates/Tag.md`). Check `tags/` before tagging, reuse existing tags when they genuinely fit, and don't make
+  synonyms. Subject tags (`[[taxes]]`, `[[shopping]]`, `[[hiring]]`) group related notes across folders; relationship
+  tags (`[[friend]]`, `[[colleague]]`, `[[candidate]]`) belong on people notes. Prefer specific domain tags over
+  catch-all buckets, and create a new tag stub in `tags/` when no existing tag fits the domain.
 - **Tags are how related notes find each other.** When a note you create or change belongs with notes that already
   exist (a Black Friday list and the standing wishlist; a new hire and the other candidates), give them the same
   subject tag, what they're about (`[[shopping]]`, `[[hiring]]`), not only a kind like `[[collection]]`: add it to

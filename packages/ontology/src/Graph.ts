@@ -1,0 +1,172 @@
+import { Option, Schema } from "effect"
+import type * as Note from "./Note.ts"
+
+export const Footer = Schema.NonEmptyString.pipe(Schema.brand("GraphFooter"))
+
+export type Footer = typeof Footer.Type
+
+const MAX_BACKLINKS = 12
+
+const MAX_ARCHIVED_BACKLINKS = 5
+
+const MAX_TAG_CLUSTER = 15
+
+const MAX_SHARED_TAGS = 3
+
+const MAX_TAG_NEIGHBORS = 8
+
+const MAX_TAG_STUB_MEMBERS = 15
+
+const META_TAGS = new Set(["collection"])
+
+const stripCode = (value: string): string => value.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]+`/g, "")
+
+const titleOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "").toLowerCase()
+
+const isLive = (path: string): boolean =>
+  !path.startsWith("archive/") && !path.startsWith("templates/") && !path.startsWith("tags/")
+
+const isTagStub = (path: string): boolean => path.startsWith("tags/") && !path.slice(5).includes("/")
+
+const aliasesOf = (text: string): ReadonlyArray<string> => {
+  const frontmatter = /^---\n([\s\S]*?)\n---/.exec(text)
+
+  if (frontmatter === null) return []
+
+  const line = /^aliases:[ \t]*\[(.*)\][ \t]*$/m.exec(frontmatter[1] ?? "")
+
+  if (line === null) return []
+
+  return (line[1] ?? "")
+    .split(",")
+    .map((item) => item.trim().replace(/^["']|["']$/g, "").toLowerCase())
+    .filter((item) => item !== "")
+}
+
+const tagsOf = (text: string): ReadonlyArray<string> => {
+  const line = /^Tags:(.*)$/m.exec(text)
+
+  if (line === null) return []
+
+  const seen = new Set<string>()
+  const result: Array<string> = []
+
+  for (const match of (line[1] ?? "").matchAll(/\[\[([^\]|#\n]+?)(?:\\?\|[^\]\n]*|#[^\]\n]*)?\]\]/g)) {
+    const tag = (match[1] ?? "").trim().toLowerCase()
+
+    if (tag !== "" && !seen.has(tag)) {
+      seen.add(tag)
+      result.push(tag)
+    }
+  }
+
+  return result
+}
+
+const bodyLinksOf = (text: string): ReadonlySet<string> => {
+  const withoutTags = stripCode(text).replace(/^Tags:.*$/m, "")
+  const links = new Set<string>()
+
+  for (const match of withoutTags.matchAll(/\[\[([^\]|#\n]+?)(?:\\?\|[^\]\n]*|#[^\]\n]*)?\]\]/g)) {
+    const target = (match[1] ?? "").trim().toLowerCase()
+
+    if (target !== "") links.add(target)
+  }
+
+  return links
+}
+
+const formatList = (paths: ReadonlyArray<string>, limit: number): string => {
+  const shown = paths.slice(0, limit)
+  const rest = paths.length - shown.length
+
+  return rest > 0 ? `${shown.join(", ")} (+${rest} more)` : shown.join(", ")
+}
+
+export const footer = (
+  notes: ReadonlyArray<Note.Note>,
+  target: Note.Path
+): Option.Option<Footer> => {
+  if (target.startsWith("templates/")) return Option.none()
+
+  const tagMembers = new Map<string, Array<Note.Path>>()
+
+  for (const note of notes) {
+    if (!isLive(note.path)) continue
+
+    for (const tag of tagsOf(note.text)) {
+      const list = tagMembers.get(tag)
+
+      if (list === undefined) {
+        tagMembers.set(tag, [note.path])
+      } else {
+        list.push(note.path)
+      }
+    }
+  }
+
+  if (isTagStub(target)) {
+    const tag = titleOf(target)
+    const members = (tagMembers.get(tag) ?? []).toSorted()
+
+    if (members.length === 0) return Option.none()
+
+    return Option.some(
+      Footer.make(`[Graph]\nTag [[${tag}]] (${members.length} live): ${formatList(members, MAX_TAG_STUB_MEMBERS)}`)
+    )
+  }
+
+  const current = notes.find((note) => note.path === target)
+
+  if (current === undefined) return Option.none()
+
+  const names = new Set([titleOf(target), ...aliasesOf(current.text)])
+  const liveBacklinks: Array<string> = []
+  const archivedBacklinks: Array<string> = []
+
+  for (const note of notes) {
+    if (note.path === target || note.path.startsWith("templates/") || note.path.startsWith("tags/")) continue
+
+    const links = bodyLinksOf(note.text)
+
+    if (![...names].some((name) => links.has(name))) continue
+
+    if (note.path.startsWith("archive/")) {
+      archivedBacklinks.push(note.path)
+    } else {
+      liveBacklinks.push(note.path)
+    }
+  }
+
+  liveBacklinks.sort()
+  archivedBacklinks.sort()
+
+  const lines: Array<string> = []
+
+  if (liveBacklinks.length > 0) {
+    lines.push(`Backlinks (${liveBacklinks.length}): ${formatList(liveBacklinks, MAX_BACKLINKS)}`)
+  } else if (archivedBacklinks.length > 0) {
+    lines.push(
+      `Archived backlinks (${archivedBacklinks.length}): ${formatList(archivedBacklinks, MAX_ARCHIVED_BACKLINKS)}`
+    )
+  }
+
+  const shared = tagsOf(current.text)
+    .filter((tag) => !META_TAGS.has(tag))
+    .flatMap((tag) => {
+      const all = tagMembers.get(tag) ?? []
+      const others = all.filter((path) => path !== target).toSorted()
+
+      return others.length > 0 && all.length <= MAX_TAG_CLUSTER
+        ? [{ tag, total: all.length, others }]
+        : []
+    })
+    .toSorted((left, right) => left.total - right.total || left.tag.localeCompare(right.tag))
+    .slice(0, MAX_SHARED_TAGS)
+
+  for (const { tag, total, others } of shared) {
+    lines.push(`Shared [[${tag}]] (${total} live): ${formatList(others, MAX_TAG_NEIGHBORS)}`)
+  }
+
+  return lines.length === 0 ? Option.none() : Option.some(Footer.make(`[Graph]\n${lines.join("\n")}`))
+}

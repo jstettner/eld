@@ -151,4 +151,37 @@ describe("Upkeep.watch", () => {
       expect(JSON.stringify(missing)).toContain("[[Rosa Alvarez]]")
       expect(linked).toBeUndefined()
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("appends a [Graph] footer with backlinks and selective shared tags when reading a vault note", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const { root, vault, handlers } = yield* vaultIn
+      const [onResult] = handlers.get("tool_result") ?? []
+
+      yield* fs.makeDirectory(path.join(vault, "people"), { recursive: true })
+      yield* fs.writeFileString(
+        path.join(vault, "people", "Rosa Alvarez.md"),
+        "---\ncreated: 2026-11-23 18:01\naliases: []\n---\nTags: [[family]]\n\n# Rosa Alvarez\n"
+      )
+      yield* fs.writeFileString(path.join(vault, "events", "Picnic.md"), `${picnic}\nWith [[Rosa Alvarez]].\n`)
+
+      const result = yield* Effect.promise(async () =>
+        onResult?.(
+          {
+            toolName: "read",
+            input: { path: "ontology/people/Rosa Alvarez.md" },
+            content: [{ type: "text", text: "# Rosa Alvarez" }],
+            isError: false
+          },
+          { cwd: root }
+        )
+      )
+
+      const rendered = JSON.stringify(result)
+
+      expect(rendered).toContain("[Graph]")
+      expect(rendered).toContain("Backlinks (1): events/Picnic.md")
+      expect(rendered).toContain("Shared [[family]] (2 live): events/Picnic.md")
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })

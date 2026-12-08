@@ -115,10 +115,10 @@ export const describe = (problem: Problem): string =>
     Untitled: ({ title }) => `After the field lines, the note needs the heading "# ${title}", matching its file name.`,
     Unstubbed: ({ tag, existing }) =>
       existing.length > 0
-        ? `[[${tag}]] has no tag note. Reuse an existing tag (${
+        ? `[[${tag}]] has no tag note. Create tags/${tag}.md from templates/Tag.md if this is a distinct domain, or reuse an existing tag only if one means the same (${
           existing.map((each) => `[[${each}]]`).join(", ")
-        }) if one means the same, or create tags/${tag}.md from templates/Tag.md.`
-        : `[[${tag}]] has no tag note. Reuse an existing tag from tags/ if one means the same, or create tags/${tag}.md from templates/Tag.md.`,
+        }).`
+        : `[[${tag}]] has no tag note. Create tags/${tag}.md from templates/Tag.md if this is a distinct domain, or reuse an existing tag from tags/ if one means the same.`,
     BrokenLink: ({ target }) =>
       `[[${target}]] doesn't match any note in the vault. Fix the title, or create the note if it's worth one.`
   })

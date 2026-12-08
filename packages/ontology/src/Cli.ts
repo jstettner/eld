@@ -6,6 +6,8 @@ import { Home } from "eld/Home"
 import { Directory } from "eld/Paths"
 import * as Eval from "../eval/Eval.ts"
 import * as EvalRun from "../eval/EvalRun.ts"
+import * as GraphEval from "../eval/GraphEval.ts"
+import * as GraphEvalRun from "../eval/GraphEvalRun.ts"
 import * as RemindEval from "../eval/RemindEval.ts"
 import * as RemindEvalRun from "../eval/RemindEvalRun.ts"
 import * as Conventions from "./Conventions.ts"
@@ -243,7 +245,102 @@ const remindEvaluate = Command.make(
   })
 ).pipe(Command.withDescription("Judge how well a model handles reminders alongside scheduled calendar blocks"))
 
+const graphEvaluate = Command.make(
+  "graph-eval",
+  {
+    model: Flag.String("model").pipe(
+      Flag.withSchema(Settings.ModelName),
+      Flag.optional,
+      Flag.withDescription("The model to judge, as provider/id; pi's default model when left out")
+    ),
+    thinking: Flag.Literals("thinking", Settings.Thinking.literals).pipe(
+      Flag.optional,
+      Flag.withDescription("The thinking level, as eld.json names it; pi's default when left out")
+    ),
+    runs: Flag.Int("runs").pipe(Flag.withDefault(1), Flag.withDescription("How many times to run each scenario")),
+    parallel: Flag.Int("parallel").pipe(
+      Flag.withDefault(4),
+      Flag.withDescription("How many sessions to run at once")
+    ),
+    only: Flag.String("only").pipe(
+      Flag.optional,
+      Flag.withDescription("Run only scenarios whose name matches this regular expression")
+    ),
+    skill: Flag.String("skill").pipe(
+      Flag.optional,
+      Flag.withDescription("A skill folder to judge instead of the shipped one")
+    )
+  },
+  Effect.fn(function*({ model, thinking, runs, only, skill, parallel }) {
+    const path = yield* Path.Path
+    const folder = GraphEvalRun.skillOf(skill, (each) => path.resolve(each))
+
+    const chosen = GraphEval.scenarios.filter((each) =>
+      Option.match(only, { onNone: () => true, onSome: (pattern) => new RegExp(pattern, "i").test(each.name) })
+    )
+
+    yield* Console.log(
+      `Judging graph traversal & tagging (${folder}) on ${Option.getOrElse(model, () => "pi's default model")}${
+        Option.match(thinking, { onNone: () => "", onSome: (level) => ` (thinking ${level})` })
+      }: ${chosen.length} scenarios × ${runs}\n`
+    )
+
+    const results = yield* Effect.forEach(
+      chosen.flatMap((scenario) => Array.from({ length: runs }, () => scenario)),
+      (scenario) =>
+        GraphEvalRun.run(scenario, folder, model, thinking).pipe(
+          Effect.tap((result) =>
+            Console.log(
+              [
+                `${GraphEval.passed(result.verdicts) ? "✓" : "✗"} ${scenario.name} (${
+                  Duration.format(result.took)
+                }, ${result.tools.length} tool calls)`,
+                ...result.verdicts.flatMap((verdict) =>
+                  Eval.Verdict.guards.Failed(verdict) ? [`    missed: ${verdict.why}`] : []
+                ),
+                ...(GraphEval.passed(result.verdicts)
+                  ? []
+                  : [
+                    `    tools: ${result.tools.join(", ") || "none"}`,
+                    `    created: ${result.created.join(", ") || "nothing"}; changed: ${
+                      result.changed.join(", ") || "nothing"
+                    }`,
+                    `    replied: ${result.reply.replace(/\s+/g, " ").slice(0, 300)}`
+                  ])
+              ].join("\n")
+            )
+          ),
+          Effect.map((result) => result.verdicts),
+          Effect.catch((error) =>
+            Console.log(`✗ ${scenario.name} (didn't finish: ${error.message})`).pipe(
+              Effect.as(
+                scenario.rules.map((rule) =>
+                  Eval.Verdict.cases.Failed.make({
+                    why: GraphEval.Rule.match(rule, {
+                      Vault: ({ check: vaultCheck }) => vaultCheck.why,
+                      ReplyContains: ({ why }) => why,
+                      ReplyLacks: ({ why }) => why
+                    })
+                  })
+                )
+              )
+            )
+          )
+        ),
+      { concurrency: Math.max(1, parallel) }
+    )
+
+    const checks = results.flat()
+
+    yield* Console.log(
+      `\n${results.filter(GraphEval.passed).length}/${results.length} runs passed, ${
+        checks.filter(Eval.Verdict.guards.Passed).length
+      }/${checks.length} checks`
+    )
+  })
+).pipe(Command.withDescription("Judge how well a model traverses the vault graph and chooses traversable tags"))
+
 export const ontology = Command.make("ontology").pipe(
   Command.withDescription("Tools for the ontology package"),
-  Command.withSubcommands([evaluate, remindEvaluate, check])
+  Command.withSubcommands([evaluate, remindEvaluate, graphEvaluate, check])
 )
