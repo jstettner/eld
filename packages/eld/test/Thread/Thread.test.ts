@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { Job, Thread } from "eld"
 import { Home } from "eld/Home"
+import * as Signal from "eld/Signal/Signal"
 import * as ThreadFiles from "eld/Thread/ThreadFiles"
 import { account } from "../Backup/account.ts"
 
@@ -11,6 +12,15 @@ describe("Thread", () => {
     expect(Thread.nameOf("+15551234567")).toBe("+15551234567")
     expect(Thread.nameOf("iMessage;+;chat 12/34")).toBe("iMessage_+_chat_12_34")
     expect(Thread.nameOf("")).toBe("_")
+  })
+
+  it("includes subjects in sentContext when present and leaves them out when absent", () => {
+    const text = Thread.Text.make("Reminder: call Ben.")
+    const subject = Signal.Subject.make("vault:tasks/Call Ben.md")
+
+    expect(Thread.sentContext(text, [])).not.toContain("Subjects:")
+    expect(Thread.sentContext(text, [subject])).toContain("Subjects: vault:tasks/Call Ben.md")
+    expect(Thread.sentContext(text, [subject])).toContain(text)
   })
 })
 

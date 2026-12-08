@@ -79,11 +79,14 @@ export const load = Effect.fn("Listeners.load")(function*(listener: Settings.Lis
   )
 })
 
-const notesFor = Effect.fn("Listeners.notesFor")(function*(session: Job.SessionName) {
+const notesFor = Effect.fn("Listeners.notesFor")(function*(
+  session: Job.SessionName,
+  about: ReadonlyArray<Signal.Subject> = []
+) {
   const files = yield* Effect.context<FileSystem.FileSystem | Path.Path | Home>()
 
   const notes: Extension.Notes = {
-    note: (thread, text) => ThreadFiles.note(session, thread, text).pipe(Effect.provide(files))
+    note: (thread, text) => ThreadFiles.note(session, thread, text, about).pipe(Effect.provide(files))
   }
 
   return notes
@@ -307,7 +310,7 @@ export const send = Effect.fn("Listeners.send")(function*(
 
   const extension = yield* load(listener)
 
-  yield* extension.send(listener.config, yield* notesFor(listener.session), to, text)
+  yield* extension.send(listener.config, yield* notesFor(listener.session, about), to, text)
 
   const at = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
 

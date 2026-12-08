@@ -3,6 +3,7 @@ import * as FileError from "../FileError.ts"
 import { Home } from "../Home.ts"
 import type * as Job from "../Job/Job.ts"
 import { Directory } from "../Paths.ts"
+import type * as Signal from "../Signal/Signal.ts"
 import * as Time from "../Time.ts"
 import * as Thread from "./Thread.ts"
 
@@ -48,11 +49,16 @@ const decodeLines = (text: string) =>
 export const note = Effect.fn("ThreadFiles.note")(function*(
   session: Job.SessionName,
   thread: Thread.Name,
-  text: Thread.Text
+  text: Thread.Text,
+  about: ReadonlyArray<Signal.Subject> = []
 ) {
   const at = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
 
-  yield* append(session, thread, Thread.Note.cases.Sent.make({ at, text }))
+  yield* append(
+    session,
+    thread,
+    Thread.Note.cases.Sent.make({ at, text, about: about.length === 0 ? undefined : [...about] })
+  )
 })
 
 export const hear = Effect.fn("ThreadFiles.hear")(function*(

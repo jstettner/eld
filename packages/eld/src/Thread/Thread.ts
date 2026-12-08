@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import * as Settings from "../Settings/Settings.ts"
+import * as Signal from "../Signal/Signal.ts"
 import * as Time from "../Time.ts"
 
 export const Name = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9+._@-]{1,128}$/)).pipe(Schema.brand("ThreadName"))
@@ -41,11 +42,26 @@ export const Reply = Schema.String.pipe(Schema.brand("Reply"))
 export type Reply = typeof Reply.Type
 
 export const Note = Schema.TaggedUnion({
-  Sent: { at: Time.EpochMillis, text: Text },
+  Sent: {
+    at: Time.EpochMillis,
+    text: Text,
+    about: Schema.optional(Schema.Array(Signal.Subject))
+  },
   Heard: { at: Time.EpochMillis, text: Text }
 }).annotate({ identifier: "ThreadNote" })
 
 export type Note = typeof Note.Type
+
+export const sentContext = (text: Text, about: ReadonlyArray<Signal.Subject>): string => {
+  const header =
+    "You sent this to the chat from another of your sessions, such as a scheduled job, not as a reply to a text. If they react to it, that's feedback on what deserves their attention: follow the eld skill's proactive reference."
+
+  const prefix = about.length === 0
+    ? `[${header}]`
+    : `[${header} Subjects: ${about.join(", ")}]`
+
+  return `${prefix}\n\n${text}`
+}
 
 export const Commands = Schema.Literals(["allowed", "denied"])
 

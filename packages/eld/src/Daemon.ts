@@ -1,4 +1,17 @@
-import { Array, Clock, Duration, Effect, FiberMap, Latch, Result, Schedule, type Scope, Semaphore } from "effect"
+import {
+  Array,
+  Clock,
+  DateTime,
+  Duration,
+  Effect,
+  FiberMap,
+  Latch,
+  Option,
+  Result,
+  Schedule,
+  type Scope,
+  Semaphore
+} from "effect"
 import * as Backup from "./Backup/Backup.ts"
 import * as Decision from "./Decision/Decision.ts"
 import * as DecisionFiles from "./Decision/DecisionFiles.ts"
@@ -18,6 +31,8 @@ import * as Calibration from "./Signal/Calibration.ts"
 import * as CalibrationFiles from "./Signal/CalibrationFiles.ts"
 import type * as Signal from "./Signal/Signal.ts"
 import * as SignalFiles from "./Signal/SignalFiles.ts"
+import * as Recent from "./Thread/Recent.ts"
+import * as RecentFiles from "./Thread/RecentFiles.ts"
 import * as Time from "./Time.ts"
 
 interface Runnable {
@@ -42,20 +57,38 @@ const run = Effect.fn("Daemon.run")(function*({ job, session, person }: Runnable
     Effect.annotateLogs({ job: job.name })
   ))
 
+const resolveZone = (settings: Settings.Settings): DateTime.TimeZone =>
+  Option.getOrElse(Option.flatMap(Settings.zoneOf(settings), DateTime.zoneMakeNamed), () => DateTime.zoneMakeLocal())
+
 const woken = Effect.fn("Daemon.woken")(function*(
   settings: Settings.Settings,
   each: Runnable,
   taken: ReadonlyArray<Signal.Signal>
 ) {
-  if (taken.length === 0) return each
+  let prompt = each.job.prompt
 
-  const calibration = yield* CalibrationFiles.find(settings, taken)
-  const decisions = yield* DecisionFiles.all()
+  if (taken.length > 0) {
+    const calibration = yield* CalibrationFiles.find(settings, taken)
+    const decisions = yield* DecisionFiles.all()
 
-  return {
-    ...each,
-    job: { ...each.job, prompt: Calibration.prompt(each.job.prompt, taken, calibration, decisions) }
+    prompt = Calibration.prompt(prompt, taken, calibration, decisions)
   }
+
+  if (Option.isNone(Job.continued(each.job))) {
+    const until = yield* now
+    const since = Time.EpochMillis.make(until - Recent.WINDOW * 60_000)
+
+    const exclude = [
+      ...Settings.groupSessions(settings),
+      ...(each.job.session === undefined ? [] : [each.job.session])
+    ]
+
+    const turns = yield* RecentFiles.read({ since, until, exclude })
+
+    prompt = Recent.appendToPrompt(prompt, Recent.format(turns, resolveZone(settings)))
+  }
+
+  return prompt === each.job.prompt ? each : { ...each, job: { ...each.job, prompt } }
 })
 
 const closeUnrecorded = Effect.fn("Daemon.closeUnrecorded")(function*(

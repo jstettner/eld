@@ -111,6 +111,9 @@ export const sessionFor = (settings: Settings, job: Job.Job): Result.Result<Sess
 export const named = (settings: Settings, name: Job.SessionName): Option.Option<Session> =>
   Record.get(settings.sessions, name)
 
+export const groupSessions = (settings: Settings): ReadonlyArray<Job.SessionName> =>
+  settings.listeners.flatMap((listener) => (listener.groupSession === undefined ? [] : [listener.groupSession]))
+
 export const mainSession = (settings: Settings): Session =>
   Record.get(settings.sessions, Job.main).pipe(Option.getOrElse(() => bare))
 

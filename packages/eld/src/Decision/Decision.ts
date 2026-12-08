@@ -125,7 +125,7 @@ export class Repeated extends Schema.TaggedError<Repeated>()("Repeated", {
   override get message(): string {
     return `they were already told about ${this.subject} at ${
       iso(this.told)
-    }, and nothing new has arrived on it since: decide \`held\` with \`until\` if it should come back`
+    }, and nothing new has arrived on it since: drop this item from the message (don't omit it from \`about\`) or decide \`held\` with \`until\` if it should come back`
   }
 }
 

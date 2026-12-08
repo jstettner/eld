@@ -7,6 +7,7 @@ import { Home } from "eld/Home"
 import * as Listeners from "eld/Listeners"
 import { Directory, File } from "eld/Paths"
 import { Pi } from "eld/Pi"
+import * as Signal from "eld/Signal/Signal"
 import * as Command from "eld/Thread/Command"
 import * as ThreadFiles from "eld/Thread/ThreadFiles"
 import { fileURLToPath } from "node:url"
@@ -355,8 +356,9 @@ describe("Listeners", () => {
 
       const home = yield* homeIn(settingsWith({ failFirst: false, threads: [] }))
       const text = Thread.Text.make("Your 3pm moved to 4.")
+      const subject = Signal.Subject.make("gcal:ev-1")
 
-      yield* Listeners.send(Option.some(Extension.Recipient.make("+15551234567")), text, []).pipe(
+      yield* Listeners.send(Option.some(Extension.Recipient.make("+15551234567")), text, [subject]).pipe(
         Effect.provideService(Home, home)
       )
 
@@ -367,6 +369,7 @@ describe("Listeners", () => {
       )
 
       expect(notes.map((note) => note.text)).toEqual([text])
+      expect(notes.flatMap((note) => Thread.Note.guards.Sent(note) ? [note.about] : [])).toEqual([[subject]])
     }).pipe(Effect.scoped, Effect.provide(services)))
 
   it.live("refuses a module that isn't an eld extension", () =>
