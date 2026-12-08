@@ -169,11 +169,25 @@ const bashFooter = Effect.fn("Upkeep.bashFooter")(function*(
   return Graph.bashFooter(notes, command, output, maxNotes)
 })
 
-export const watch = (pi: ExtensionAPI, vault: Effect.Effect<Directory>, options: Options = {}) => {
+export const watch = (
+  pi: ExtensionAPI,
+  vault: Effect.Effect<Directory>,
+  options: Effect.Effect<Options> = Effect.succeed({})
+) => {
   const runtime = Extension.runtime(pi, NodeServices.layer)
-  const maxBashNotes = options.maxBashNotes ?? Graph.DEFAULT_BASH_NOTE_LIMIT
   const before = new Map<string, Changes.Snapshot>()
   let section = Option.none<Section>()
+  let resolvedOptions = Option.none<Options>()
+
+  const resolveOptions = async (): Promise<Options> => {
+    if (Option.isSome(resolvedOptions)) return resolvedOptions.value
+
+    const loaded = await runtime.runPromise(options.pipe(Effect.orElseSucceed((): Options => ({}))))
+
+    resolvedOptions = Option.some(loaded)
+
+    return loaded
+  }
 
   pi.on("before_agent_start", async (event) => {
     const resolved = Option.isSome(section)
@@ -238,6 +252,9 @@ export const watch = (pi: ExtensionAPI, vault: Effect.Effect<Directory>, options
       const parsed = decodeCommand(event.input)
 
       if (Option.isSome(parsed)) {
+        const loaded = await resolveOptions()
+        const maxBashNotes = loaded.maxBashNotes ?? Graph.DEFAULT_BASH_NOTE_LIMIT
+
         const output = Graph.ShellOutput.make(
           event.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n")
         )

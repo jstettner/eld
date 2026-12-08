@@ -38,6 +38,11 @@ should also load `src/reminders.ts` (it checkpoints the vault before each run, c
 
 ```json
 {
+  "packages": {
+    "ontology": {
+      "maxBashNotes": 20
+    }
+  },
   "sessions": {
     "main": {
       "skills": ["/path/to/eld/packages/ontology/skills/ontology"],

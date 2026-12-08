@@ -1,9 +1,12 @@
 import { DefaultResourceLoader } from "@earendil-works/pi-coding-agent"
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, FileSystem, Path } from "effect"
+import { Effect, FileSystem, Layer, Path } from "effect"
+import { Home } from "eld/Home"
 import { Directory } from "eld/Paths"
+import * as Reminders from "../src/reminders.ts"
 import * as Upkeep from "../src/Upkeep.ts"
+import { withVault } from "./vault.ts"
 
 const picnic = "---\ncreated: 2026-11-23 18:01\naliases: []\n---\nTags: [[family]]\n\n# Picnic\n"
 
@@ -230,4 +233,73 @@ describe("Upkeep.watch", () => {
       expect(rendered).toContain("Shared [[family]] (2 live): events/Picnic.md")
       expect(searchResult).toBeUndefined()
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.live("reads packages.ontology.maxBashNotes from eld.json via reminders.attach", () =>
+    withVault((vault) =>
+      Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const home = yield* Home
+
+        yield* fs.makeDirectory(home.root, { recursive: true })
+        yield* fs.makeDirectory(path.join(vault, "events"), { recursive: true })
+        yield* fs.makeDirectory(path.join(vault, "people"), { recursive: true })
+        yield* fs.makeDirectory(path.join(vault, "tags"), { recursive: true })
+        yield* fs.writeFileString(path.join(vault, "tags", "family.md"), stub)
+        yield* fs.writeFileString(
+          path.join(vault, "people", "Rosa Alvarez.md"),
+          "---\ncreated: 2026-11-23 18:01\naliases: []\n---\nTags: [[family]]\n\n# Rosa Alvarez\n"
+        )
+        yield* fs.writeFileString(path.join(vault, "events", "Picnic.md"), `${picnic}\nWith [[Rosa Alvarez]].\n`)
+
+        const runCat = (config: { readonly maxBashNotes: number }) =>
+          Effect.gen(function*() {
+            yield* fs.writeFileString(home.settings, JSON.stringify({ packages: { ontology: config } }))
+
+            const homeLayer = Layer.succeed(Home, home)
+
+            const handlers = yield* Effect.promise(async () => {
+              const loader = new DefaultResourceLoader({
+                cwd: home.cwd,
+                agentDir: home.cwd,
+                extensionFactories: [(pi) => Reminders.attach(pi, homeLayer)],
+                noSkills: true,
+                noPromptTemplates: true,
+                noThemes: true,
+                noContextFiles: true
+              })
+
+              await loader.reload()
+
+              return loader.getExtensions().extensions[0]?.handlers ?? new Map()
+            })
+
+            const [onCall] = handlers.get("tool_call") ?? []
+            const [onResult] = handlers.get("tool_result") ?? []
+
+            const event = {
+              toolCallId: "cat-1",
+              toolName: "bash",
+              input: { command: "cd ~/ontology && cat \"events/Picnic.md\" \"people/Rosa Alvarez.md\"" },
+              content: [{ type: "text", text: "# Picnic\n# Rosa Alvarez\n" }],
+              isError: false
+            }
+
+            yield* Effect.promise(async () => onCall?.(event, { cwd: home.cwd }))
+
+            return yield* Effect.promise(async () => onResult?.(event, { cwd: home.cwd }))
+          })
+
+        const capped = yield* runCat({ maxBashNotes: 1 })
+        const rendered = JSON.stringify(capped)
+
+        expect(rendered).toContain("[Graph: events/Picnic.md]")
+        expect(rendered).not.toContain("[Graph: people/Rosa Alvarez.md]")
+        expect(rendered).toContain("(+1 more note omitted)")
+
+        const disabled = yield* runCat({ maxBashNotes: 0 })
+
+        expect(disabled).toBeUndefined()
+      })
+    ))
 })

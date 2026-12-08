@@ -9,13 +9,18 @@ import * as ReminderFiles from "./ReminderFiles.ts"
 import * as Upkeep from "./Upkeep.ts"
 import * as Vault from "./Vault.ts"
 
-const services = Home.layer.pipe(Layer.provideMerge(NodeServices.layer))
-
-export default function(pi: ExtensionAPI) {
+export const attach = (pi: ExtensionAPI, homeLayer: Layer.Layer<Home>) => {
+  const services = homeLayer.pipe(Layer.provideMerge(NodeServices.layer))
   const runtime = Extension.runtime(pi, services)
   let started = Option.none<NoteStamps.Before>()
 
-  Upkeep.watch(pi, Vault.vaultOf.pipe(Effect.provide(services), Effect.orDie))
+  const options = Extension.packageConfig(Extension.Name.make("ontology"), Upkeep.Options).pipe(
+    Effect.map(Option.getOrElse((): Upkeep.Options => ({}))),
+    Effect.orElseSucceed((): Upkeep.Options => ({})),
+    Effect.provide(services)
+  )
+
+  Upkeep.watch(pi, Vault.vaultOf.pipe(Effect.provide(services), Effect.orDie), options)
 
   pi.on("agent_start", async () => {
     await runtime.runPromise(
@@ -51,4 +56,8 @@ export default function(pi: ExtensionAPI) {
       )
     )
   })
+}
+
+export default function(pi: ExtensionAPI) {
+  attach(pi, Home.layer.pipe(Layer.provide(NodeServices.layer), Layer.orDie))
 }

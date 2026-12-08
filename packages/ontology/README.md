@@ -25,6 +25,19 @@ jobs it wakes.
 "extensions": ["/opt/eld/packages/ontology/src/reminders.ts"]
 ```
 
+You can configure optional settings under `packages.ontology` in `eld.json`:
+
+```json
+"packages": {
+  "ontology": {
+    "maxBashNotes": 20
+  }
+}
+```
+
+`maxBashNotes` caps how many matched vault notes receive a `[Graph: …]` footer on a single `bash` read (defaults to
+`20`; set to `0` to disable `bash` graph footers).
+
 ## The nightly dream
 
 The dream reviews the vault and proposes fixes on a branch, `dream/<run>`, with a report and patch in
