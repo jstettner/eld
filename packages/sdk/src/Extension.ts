@@ -159,11 +159,28 @@ const SettingsSensors = Schema.fromJsonString(Schema.Struct({
 
 const decodeSettingsSensors = Schema.decodeUnknownOption(SettingsSensors)
 
+const SettingsPackages = Schema.fromJsonString(Schema.Struct({
+  packages: Schema.optional(Schema.Record(Name, Schema.Json))
+})).annotate({ identifier: "SettingsPackages" })
+
+const decodeSettingsPackages = Schema.decodeUnknownOption(SettingsPackages)
+
 const isWithin = (path: Path.Path, candidate: string, root: Directory): boolean => {
   const relative = path.relative(root, candidate)
 
   return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative)
 }
+
+const decodeWithSecrets = Effect.fn("Extension.decodeWithSecrets")(function*<C, I>(
+  raw: Schema.Json,
+  schema: Schema.Codec<C, I>
+) {
+  const secrets = yield* SecretsFile.read().pipe(Effect.orElseSucceed(() => Secrets.empty))
+  const resolved = Secrets.resolve(raw, secrets)
+  const input = Result.isSuccess(resolved) ? resolved.success : raw
+
+  return Schema.decodeUnknownOption(schema)(input)
+})
 
 export const sensorConfig = Effect.fn("Extension.sensorConfig")(function*<C, I>(
   packageRoot: Directory,
@@ -188,9 +205,28 @@ export const sensorConfig = Effect.fn("Extension.sensorConfig")(function*<C, I>(
 
   if (matching === undefined || matching.config === undefined) return Option.none<C>()
 
-  const secrets = yield* SecretsFile.read().pipe(Effect.orElseSucceed(() => Secrets.empty))
-  const resolved = Secrets.resolve(matching.config, secrets)
-  const input = Result.isSuccess(resolved) ? resolved.success : matching.config
+  return yield* decodeWithSecrets(matching.config, schema)
+})
 
-  return Schema.decodeUnknownOption(schema)(input)
+export const packageConfig = Effect.fn("Extension.packageConfig")(function*<C, I>(
+  name: Name,
+  schema: Schema.Codec<C, I>
+) {
+  const fs = yield* FileSystem.FileSystem
+  const home = yield* Home
+
+  if (!(yield* fs.exists(home.settings).pipe(Effect.mapError(FileError.unreadable(home.settings))))) {
+    return Option.none<C>()
+  }
+
+  const text = yield* fs.readFileString(home.settings).pipe(Effect.mapError(FileError.unreadable(home.settings)))
+  const parsed = decodeSettingsPackages(text)
+
+  if (Option.isNone(parsed)) return Option.none<C>()
+
+  const entry = parsed.value.packages?.[name]
+
+  if (entry === undefined) return Option.none<C>()
+
+  return yield* decodeWithSecrets(entry, schema)
 })

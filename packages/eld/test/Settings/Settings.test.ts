@@ -112,4 +112,14 @@ describe("Settings", () => {
     expect(withGroup.listeners[0]?.groupSession).toBe("imessage-group")
     expect(withoutGroup.listeners[0]?.groupSession).toBeUndefined()
   })
+
+  it("decodes per-package config under packages, defaulting to empty and rejecting invalid names", () => {
+    const decode = Schema.decodeUnknownSync(Settings.Settings, { onExcessProperty: "error" })
+
+    expect(decode({}).packages).toEqual({})
+    expect(decode({ packages: { ontology: { maxBashNotes: 30 } } }).packages).toEqual({
+      ontology: { maxBashNotes: 30 }
+    })
+    expect(() => decode({ packages: { "Bad Name": {} } })).toThrow()
+  })
 })

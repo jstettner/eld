@@ -1,4 +1,4 @@
-import { ExtensionConfig, ResourcePath } from "@eld/sdk/Extension"
+import { ExtensionConfig, Name as ExtensionName, ResourcePath } from "@eld/sdk/Extension"
 import { Effect, Option, Record, Result, Schema, Struct } from "effect"
 import { resolve } from "node:path"
 import * as Job from "../Job/Job.ts"
@@ -80,6 +80,7 @@ export const Settings = Schema.Struct({
   sessions: Schema.Record(Job.SessionName, Session).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
   listeners: Schema.Array(Listener).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   sensors: Schema.Array(Sensor).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  packages: Schema.Record(ExtensionName, ExtensionConfig).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
   zone: Schema.optional(Trigger.Zone),
   person: Schema.optional(PersonSettings),
   backup: Schema.optional(Backup)
@@ -87,7 +88,7 @@ export const Settings = Schema.Struct({
 
 export type Settings = typeof Settings.Type
 
-export const empty: Settings = { sessions: {}, listeners: [], sensors: [] }
+export const empty: Settings = { sessions: {}, listeners: [], sensors: [], packages: {} }
 
 export const zoneOf = (settings: Settings): Option.Option<Trigger.Zone> => Option.fromNullishOr(settings.zone)
 

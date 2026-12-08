@@ -105,3 +105,62 @@ describe("Extension.sensorConfig", () => {
       )
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })
+
+describe("Extension.packageConfig", () => {
+  it.effect("reads and decodes packages.<name> from eld.json, resolving secrets", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const root = yield* fs.makeTempDirectoryScoped()
+
+      yield* fs.writeFileString(path.join(root, "secrets.json"), JSON.stringify({ "pkg-token": "secret-value" }))
+      yield* fs.writeFileString(
+        path.join(root, "eld.json"),
+        JSON.stringify({
+          packages: {
+            other: { endpoint: "https://other.test", token: "other" },
+            sample: { endpoint: "https://right.test", token: { secret: "pkg-token" } }
+          }
+        })
+      )
+
+      const found = yield* Extension.packageConfig(Extension.Name.make("sample"), SampleConfig).pipe(
+        Effect.provide(withHome(root))
+      )
+
+      expect(Option.isSome(found)).toBe(true)
+
+      if (Option.isSome(found)) {
+        expect(found.value.endpoint).toBe("https://right.test")
+        expect(Redacted.value(found.value.token)).toBe("secret-value")
+      }
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("returns none when eld.json is missing, the package entry is absent, or decoding fails", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const root = yield* fs.makeTempDirectoryScoped()
+
+      expect(
+        Option.isNone(
+          yield* Extension.packageConfig(Extension.Name.make("sample"), SampleConfig).pipe(
+            Effect.provide(withHome(root))
+          )
+        )
+      ).toBe(true)
+
+      yield* fs.writeFileString(
+        path.join(root, "eld.json"),
+        JSON.stringify({ packages: { sample: { endpoint: "" } } })
+      )
+
+      expect(
+        Option.isNone(
+          yield* Extension.packageConfig(Extension.Name.make("sample"), SampleConfig).pipe(
+            Effect.provide(withHome(root))
+          )
+        )
+      ).toBe(true)
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+})
