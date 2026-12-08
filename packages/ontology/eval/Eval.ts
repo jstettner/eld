@@ -1,15 +1,15 @@
 import { Array, Equal, Option, Record, Schema } from "effect"
-import * as Conventions from "./Conventions.ts"
-import * as Note from "./Note.ts"
-import * as Stamp from "./Stamp.ts"
+import * as Conventions from "../src/Conventions.ts"
+import * as Note from "../src/Note.ts"
+import * as Stamp from "../src/Stamp.ts"
 
 export const Pattern = Schema.String.pipe(Schema.brand("EvalPattern"))
 
 export type Pattern = typeof Pattern.Type
 
-const Why = Schema.String.pipe(Schema.brand("EvalWhy"))
+export const Why = Schema.String.pipe(Schema.brand("EvalWhy"))
 
-type Why = typeof Why.Type
+export type Why = typeof Why.Type
 
 const Tag = Schema.String.pipe(Schema.brand("EvalTag"))
 
@@ -39,9 +39,9 @@ export const Check = Schema.TaggedUnion({
 
 export type Check = typeof Check.Type
 
-const ScenarioName = Schema.String.pipe(Schema.brand("EvalName"))
+export const ScenarioName = Schema.String.pipe(Schema.brand("EvalName"))
 
-const ScenarioMessage = Schema.String.pipe(Schema.brand("EvalMessage"))
+export const ScenarioMessage = Schema.String.pipe(Schema.brand("EvalMessage"))
 
 export const Scenario = Schema.Struct({
   name: ScenarioName,

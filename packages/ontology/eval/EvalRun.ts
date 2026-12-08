@@ -10,11 +10,11 @@ import { Array, Clock, Duration, Effect, Equal, FileSystem, Option, Path, Record
 import { Settings, Time } from "eld"
 import { Directory } from "eld/Paths"
 import { fileURLToPath } from "node:url"
-import * as Conventions from "./Conventions.ts"
+import * as Conventions from "../src/Conventions.ts"
+import * as Upkeep from "../src/Upkeep.ts"
 import * as Eval from "./Eval.ts"
-import * as Upkeep from "./Upkeep.ts"
 
-const fixture = fileURLToPath(new URL("../eval/vault", import.meta.url))
+const fixture = fileURLToPath(new URL("./vault", import.meta.url))
 
 const shippedSkill = fileURLToPath(new URL("../skills/ontology", import.meta.url))
 
@@ -26,7 +26,7 @@ class EvalFailed extends Schema.TaggedError<EvalFailed>()("EvalFailed", { cause:
 
 const failed = (cause: unknown) => new EvalFailed({ cause })
 
-const snapshot = Effect.fn("EvalRun.snapshot")(function*(vault: string) {
+export const snapshot = Effect.fn("EvalRun.snapshot")(function*(vault: string) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const files = yield* fs.readDirectory(vault, { recursive: true }).pipe(Effect.mapError(failed))

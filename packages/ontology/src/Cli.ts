@@ -1,11 +1,14 @@
 import { Console, Duration, Effect, FileSystem, Option, Path } from "effect"
 import { Command, Flag } from "effect/cli"
 import { Settings } from "eld"
+import * as Decision from "eld/Decision/Decision"
 import { Home } from "eld/Home"
 import { Directory } from "eld/Paths"
+import * as Eval from "../eval/Eval.ts"
+import * as EvalRun from "../eval/EvalRun.ts"
+import * as RemindEval from "../eval/RemindEval.ts"
+import * as RemindEvalRun from "../eval/RemindEvalRun.ts"
 import * as Conventions from "./Conventions.ts"
-import * as Eval from "./Eval.ts"
-import * as EvalRun from "./EvalRun.ts"
 import * as Upkeep from "./Upkeep.ts"
 import { vaultOf } from "./Vault.ts"
 
@@ -131,7 +134,114 @@ const check = Command.make(
   })
 ).pipe(Command.withDescription("Check every note in a vault against the note shape the ontology skill writes"))
 
+const remindEvaluate = Command.make(
+  "remind-eval",
+  {
+    model: Flag.String("model").pipe(
+      Flag.withSchema(Settings.ModelName),
+      Flag.optional,
+      Flag.withDescription("The model to judge, as provider/id; pi's default model when left out")
+    ),
+    thinking: Flag.Literals("thinking", Settings.Thinking.literals).pipe(
+      Flag.optional,
+      Flag.withDescription("The thinking level, as eld.json names it; pi's default when left out")
+    ),
+    runs: Flag.Int("runs").pipe(Flag.withDefault(1), Flag.withDescription("How many times to run each scenario")),
+    parallel: Flag.Int("parallel").pipe(
+      Flag.withDefault(4),
+      Flag.withDescription("How many sessions to run at once")
+    ),
+    only: Flag.String("only").pipe(
+      Flag.optional,
+      Flag.withDescription("Run only scenarios whose name matches this regular expression")
+    ),
+    skill: Flag.String("skill").pipe(
+      Flag.optional,
+      Flag.withDescription("A skill folder to judge instead of the shipped one")
+    ),
+    guide: Flag.String("guide").pipe(
+      Flag.optional,
+      Flag.withDescription("A remind signal guide file to judge instead of the shipped one")
+    )
+  },
+  Effect.fn(function*({ model, thinking, runs, only, skill, guide, parallel }) {
+    const path = yield* Path.Path
+    const folder = RemindEvalRun.skillOf(skill, (each) => path.resolve(each))
+    const remindGuide = RemindEvalRun.guideOf(guide, (each) => path.resolve(each))
+
+    const chosen = RemindEval.scenarios.filter((each) =>
+      Option.match(only, { onNone: () => true, onSome: (pattern) => new RegExp(pattern, "i").test(each.name) })
+    )
+
+    yield* Console.log(
+      `Judging reminders (${remindGuide}) on ${Option.getOrElse(model, () => "pi's default model")}${
+        Option.match(thinking, { onNone: () => "", onSome: (level) => ` (thinking ${level})` })
+      }: ${chosen.length} scenarios × ${runs}\n`
+    )
+
+    const results = yield* Effect.forEach(
+      chosen.flatMap((scenario) => Array.from({ length: runs }, () => scenario)),
+      (scenario) =>
+        RemindEvalRun.run(scenario, folder, remindGuide, model, thinking).pipe(
+          Effect.tap((result) =>
+            Console.log(
+              [
+                `${RemindEval.passed(result.verdicts) ? "✓" : "✗"} ${scenario.name} (${
+                  Duration.format(result.took)
+                }, ${result.tools.length} tool calls, ${result.messages.length} texts)`,
+                ...result.verdicts.flatMap((verdict) =>
+                  Eval.Verdict.guards.Failed(verdict) ? [`    missed: ${verdict.why}`] : []
+                ),
+                ...(RemindEval.passed(result.verdicts)
+                  ? []
+                  : [
+                    `    tools: ${result.tools.join(", ") || "none"}`,
+                    `    texts: ${result.messages.map((message) => message.text).join(" | ") || "none"}`,
+                    `    decisions: ${
+                      result.decisions.filter(Decision.Entry.guards.Decided).map((entry) =>
+                        `${entry.subject}=${entry.disposition._tag}`
+                      ).join(", ") || "none"
+                    }`,
+                    `    changed: ${result.changed.join(", ") || "nothing"}`,
+                    `    replied: ${result.reply.replace(/\s+/g, " ").slice(0, 300)}`
+                  ])
+              ].join("\n")
+            )
+          ),
+          Effect.map((result) => result.verdicts),
+          Effect.catch((error) =>
+            Console.log(`✗ ${scenario.name} (didn't finish: ${error.message})`).pipe(
+              Effect.as(
+                scenario.rules.map((rule) =>
+                  Eval.Verdict.cases.Failed.make({
+                    why: RemindEval.Rule.match(rule, {
+                      Vault: ({ check: vaultCheck }) => vaultCheck.why,
+                      UsedTool: ({ why }) => why,
+                      SentNothing: ({ why }) => why,
+                      SentMessage: ({ why }) => why,
+                      Decided: ({ why }) => why,
+                      NoUnknownSubjects: ({ why }) => why
+                    })
+                  })
+                )
+              )
+            )
+          )
+        ),
+      { concurrency: Math.max(1, parallel) }
+    )
+
+    const checks = results.flat()
+
+    yield* Console.log(
+      `\n${results.filter(RemindEval.passed).length}/${results.length} runs passed, ${
+        checks.filter(Eval.Verdict.guards.Passed).length
+      }/${checks.length} checks`
+    )
+  })
+).pipe(Command.withDescription("Judge how well a model handles reminders alongside scheduled calendar blocks"))
+
 export const ontology = Command.make("ontology").pipe(
   Command.withDescription("Tools for the ontology package"),
-  Command.withSubcommands([evaluate, check])
+  Command.withSubcommands([evaluate, remindEvaluate, check])
 )
