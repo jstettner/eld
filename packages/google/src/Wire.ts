@@ -213,6 +213,8 @@ export const Event = Schema.Struct({
   location: Schema.optionalKey(Text),
   start: Schema.optionalKey(When),
   end: Schema.optionalKey(When),
+  created: Schema.optionalKey(Instant),
+  updated: Schema.optionalKey(Instant),
   htmlLink: Schema.optionalKey(Link),
   organizer: Schema.optionalKey(Schema.Struct({ email: Schema.optionalKey(Email) })),
   attendees: Schema.optionalKey(Schema.Array(Attendee)),

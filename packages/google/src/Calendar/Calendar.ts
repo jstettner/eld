@@ -21,6 +21,8 @@ export const Summary = Schema.Struct({
   when: Schema.optional(Label),
   start: Schema.optional(Moment),
   end: Schema.optional(Moment),
+  created: Schema.optional(Moment),
+  updated: Schema.optional(Moment),
   location: Schema.optional(Wire.Text),
   description: Schema.optional(Wire.Text),
   organizer: Schema.optional(Wire.Email),
@@ -107,6 +109,16 @@ export const range = (
       )
   )
 
+const localized = (value: Option.Option<typeof Wire.Instant.Type>, zone: DateTime.TimeZone): Option.Option<Moment> =>
+  Option.map(
+    value,
+    (raw) =>
+      Option.match(DateTime.make(raw), {
+        onNone: () => Moment.make(raw),
+        onSome: (parsed) => Moment.make(DateTime.formatIsoOffset(DateTime.setZone(parsed, zone)))
+      })
+  )
+
 export const summary = (event: Wire.Event, calendar: Wire.CalendarId, zone: DateTime.TimeZone): Summary => {
   const start = moment(Option.fromNullishOr(event.start))
   const end = moment(Option.fromNullishOr(event.end))
@@ -119,6 +131,8 @@ export const summary = (event: Wire.Event, calendar: Wire.CalendarId, zone: Date
     when: Option.getOrUndefined(Option.flatMap(Option.all([start, end]), ([from, to]) => label(from, to, zone))),
     start: Option.getOrUndefined(start),
     end: Option.getOrUndefined(end),
+    created: Option.getOrUndefined(localized(Option.fromNullishOr(event.created), zone)),
+    updated: Option.getOrUndefined(localized(Option.fromNullishOr(event.updated), zone)),
     location: event.location,
     description: event.description,
     organizer: event.organizer?.email,

@@ -131,12 +131,29 @@ describe("Calendar.summary", () => {
     expect(when(on("2026-12-04"), on("2026-12-07"))).toBe("Fri, Dec 4 to Sun, Dec 6, all day")
   })
 
+  it("carries created and updated times in the zone when Google sends them", () => {
+    const detailed = Calendar.summary(
+      {
+        id: Wire.EventId.make("e"),
+        created: Wire.Instant.make("2026-12-07T19:41:32.000Z"),
+        updated: Wire.Instant.make("2026-12-07T19:41:58.000Z")
+      },
+      personal,
+      newYork
+    )
+
+    expect(detailed.created).toBe("2026-12-07T14:41:32.000-05:00")
+    expect(detailed.updated).toBe("2026-12-07T14:41:58.000-05:00")
+  })
+
   it("omits missing fields when the event has no times or optional details", () => {
     const empty = Calendar.summary({ id: Wire.EventId.make("e") }, personal, newYork)
 
     expect(empty.when).toBeUndefined()
     expect(empty.start).toBeUndefined()
     expect(empty.end).toBeUndefined()
+    expect(empty.created).toBeUndefined()
+    expect(empty.updated).toBeUndefined()
     expect(empty.status).toBeUndefined()
     expect(empty.location).toBeUndefined()
     expect(empty.organizer).toBeUndefined()
