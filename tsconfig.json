@@ -4,6 +4,7 @@
   "references": [
     { "path": "packages/sdk" },
     { "path": "packages/eld" },
+    { "path": "packages/backup" },
     { "path": "packages/bluebubbles" },
     { "path": "packages/google" },
     { "path": "packages/memory" },

@@ -11,7 +11,7 @@ import * as Calibration from "eld/Signal/Calibration"
 import * as Kind from "eld/Signal/Kind"
 import * as Skill from "eld/Skill"
 import { fileURLToPath } from "node:url"
-import { account } from "../Backup/account.ts"
+import { account } from "../account.ts"
 
 const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url))
 

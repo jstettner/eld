@@ -1,5 +1,4 @@
 import { Array, Clock, Duration, Effect, FiberMap, Latch, Result, Schedule, type Scope, Semaphore } from "effect"
-import * as Backup from "./Backup/Backup.ts"
 import * as Decision from "./Decision/Decision.ts"
 import * as DecisionFiles from "./Decision/DecisionFiles.ts"
 import * as Environment from "./Environment/Environment.ts"
@@ -147,29 +146,6 @@ export const runnable = Effect.fn("Daemon.runnable")(function*() {
   return each.flat()
 })
 
-const BACKUP = "backup"
-
-const backUpIfDue = Effect.fn("Daemon.backUpIfDue")(function*(
-  running: FiberMap.FiberMap<string>,
-  at: Time.EpochMillis
-) {
-  const settings = yield* SettingsFile.read()
-  const busy = Array.fromIterable(running).some(([key]) => key === BACKUP)
-
-  if (settings.backup === undefined || busy) return
-
-  if (Trigger.Plan.guards.Run(Backup.plan(settings.backup, yield* Backup.last(), at))) {
-    yield* FiberMap.run(
-      running,
-      BACKUP,
-      Backup.run().pipe(
-        Effect.tap(() => Effect.logInfo("backed up")),
-        Effect.catch((error) => Effect.logError("backup failed").pipe(Effect.annotateLogs({ reason: error.message })))
-      )
-    )
-  }
-})
-
 export interface Runs {
   readonly running: FiberMap.FiberMap<string>
   readonly writing: Semaphore.Semaphore
@@ -223,7 +199,6 @@ export const tick = Effect.fn("Daemon.tick")(function*({ running, writing }: Run
       })
     }
   )
-  yield* backUpIfDue(running, at)
 })
 
 export const start = Effect.gen(function*() {

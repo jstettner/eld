@@ -5,7 +5,7 @@ import { Job, Thread } from "eld"
 import { Home } from "eld/Home"
 import * as Signal from "eld/Signal/Signal"
 import * as ThreadFiles from "eld/Thread/ThreadFiles"
-import { account } from "../Backup/account.ts"
+import { account } from "../account.ts"
 
 describe("Thread", () => {
   it("names a thread safely from any chat id", () => {

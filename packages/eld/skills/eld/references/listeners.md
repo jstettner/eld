@@ -43,7 +43,7 @@ Mark a session `"isolated": true` in `eld.json` for shared or untrusted chats (t
 session):
 
 - **Per-thread workspace isolation**: eld creates a dedicated workspace at `~/.eld/workspaces/<thread>/` and sets it as
-  the session's working directory (included automatically in `eld backup` with eld's home). The built-in workspace guard
+  the session's working directory (included automatically by `@eld/backup` with eld's home). The built-in workspace guard
   blocks shell tools (`bash`, `powershell`) and any file access outside that workspace, allowing reads outside it only
   for the session's loaded skill folders.
 - **No owner internals**: isolated runs do not load `eld-decisions`, the `eld` skill, or project context files, and the

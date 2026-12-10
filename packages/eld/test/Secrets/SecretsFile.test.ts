@@ -1,6 +1,7 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, FileSystem, Option, Path, Redacted } from "effect"
+import { Effect, FileSystem, Path, Redacted } from "effect"
+import { Extension } from "eld"
 import { Home } from "eld/Home"
 import { Directory, File } from "eld/Paths"
 import * as Secrets from "eld/Secrets/Secrets"
@@ -57,15 +58,13 @@ describe("SettingsFile.read with secrets", () => {
 
       yield* fs.writeFileString(
         home.settings,
-        JSON.stringify({ backup: { to: "https://example.com/backup.git", token: { secret: "backup-token" } } })
+        JSON.stringify({ packages: { backup: { config: { token: { secret: "backup-token" } } } } })
       )
       yield* SecretsFile.set(token, Redacted.make("github_pat_123")).pipe(Effect.provideService(Home, home))
 
       const settings = yield* SettingsFile.read().pipe(Effect.provideService(Home, home))
 
-      expect(Option.map(Option.fromNullishOr(settings.backup?.token), Redacted.value)).toEqual(
-        Option.some("github_pat_123")
-      )
+      expect(settings.packages[Extension.Name.make("backup")]?.config).toEqual({ token: "github_pat_123" })
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
   it.effect("names a missing secret without showing any saved value", () =>
@@ -75,7 +74,7 @@ describe("SettingsFile.read with secrets", () => {
 
       yield* fs.writeFileString(
         home.settings,
-        JSON.stringify({ backup: { to: "https://example.com/backup.git", token: { secret: "not-saved" } } })
+        JSON.stringify({ packages: { backup: { config: { token: { secret: "not-saved" } } } } })
       )
       yield* SecretsFile.set(token, Redacted.make("github_pat_123")).pipe(Effect.provideService(Home, home))
 

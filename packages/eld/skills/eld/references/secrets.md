@@ -11,7 +11,11 @@ lands in this conversation's transcript, which is kept and backed up.
 Anywhere in `eld.json`, an object that is exactly `{ "secret": "<name>" }` stands for that secret's value:
 
 ```json
-"backup": { "to": "https://github.com/<person>/eld-backup.git", "token": { "secret": "backup-token" } }
+"packages": {
+  "backup": {
+    "config": { "to": "https://github.com/<person>/eld-backup.git", "token": { "secret": "backup-token" } }
+  }
+}
 ```
 
 ```json

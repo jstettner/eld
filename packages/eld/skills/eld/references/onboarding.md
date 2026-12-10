@@ -75,8 +75,8 @@ group session rather than reusing their private 1:1 session:
 3. **How it stays isolated**:
    - Group chats are mention-only (`eld`, direct replies to eld's messages, or owner-only slash commands); messages
      between mentions are recorded passively for context.
-   - eld automatically gives each group thread its own isolated workspace at `~/.eld/workspaces/<thread>/` (don't add a
-     `cwd` key to the session) and backs it up automatically with eld's home in `eld backup`.
+   - eld automatically gives each isolated thread its own workspace at `~/.eld/workspaces/<thread>/` (don't add a
+     `cwd` key to the session), which `@eld/backup` includes automatically with eld's home.
    - The workspace guard blocks shell tools and any file access outside that workspace (aside from reading loaded
      skills).
 
@@ -154,4 +154,4 @@ Once the person has at least one job, listener or sensor configured:
 
 - Have them run `eld install` from their macOS login session to start the background service (or run `eld restart` if
   `eld status` shows it's already running).
-- Offer to set up encrypted/private git backups once things are working (see [backup](backup.md)).
+- Offer to set up encrypted/private git backups using `@eld/backup` (`packages/backup/skills/backup/SKILL.md`) once things are working.

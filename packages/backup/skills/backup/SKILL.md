@@ -1,0 +1,95 @@
+---
+name: backup
+description: Set up and run @eld/backup to back up eld to a private git remote on a schedule, or export and restore redacted tar archives. Use when the person wants automated backups, asks how backups work, or wants to export or restore an eld account.
+---
+
+# Backup
+
+`@eld/backup` backs eld up to a private git remote on a schedule inside the daemon, and ships `eld-backup` for manual
+snapshots, status checks, and tar export/import.
+
+## Setup
+
+Add `backup` under `packages` in `eld.json`:
+
+```json
+{
+  "packages": {
+    "backup": {
+      "module": "/path/to/eld/packages/backup/src/eld.ts",
+      "config": {
+        "to": "https://github.com/<person>/eld-backup.git",
+        "token": { "secret": "backup-token" },
+        "every": 240
+      }
+    }
+  }
+}
+```
+
+| Key     |                                                                                                                                      |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `to`    | A private git repository, over HTTPS. It holds every conversation, so it must be private.                                            |
+| `token` | A fine-grained token for that one repository, with only Contents: read and write, saved as a secret (`eld secret set backup-token`). |
+| `every` | Minutes between backups. Default 240.                                                                                                |
+
+Put `eld-backup` on `PATH` (for example `~/.local/bin/eld-backup`):
+
+```sh
+#!/bin/sh
+exec node /path/to/eld/packages/backup/src/bin.ts "$@"
+```
+
+Make it executable (`chmod +x ~/.local/bin/eld-backup`).
+
+The daemon backs up right away the first time, then every `every` minutes after the last run, committing only when
+something changed.
+
+## Setting up the remote (the person)
+
+These steps belong to the person:
+
+1. Create a private repository.
+2. Create a fine-grained token: that repository only, Contents: read and write, nothing else.
+3. Add a ruleset to the repository (Settings → Rules → Rulesets) for all branches that blocks force pushes and
+   deletions. With it, eld can only add commits, so no mistake can erase an earlier backup.
+4. Save the token with `eld secret set backup-token`; add `packages.backup` to `eld.json`, run `eld check`, and run
+   `eld restart`.
+
+## What's in a backup
+
+| In the backup                      | From                                                                                                                                   |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `snapshot/home/`                   | eld's home: `eld.json`, `jobs/`, `sessions/` (every conversation), `runs/`, `state.json`, and whatever else is there, except `eld.log` |
+| `snapshot/pi/`                     | `APPEND_SYSTEM.md` (the soul), `models.json` and `settings.json` from `~/.pi/agent`                                                    |
+| `snapshot/extra/<package>/<name>/` | what packages declare, such as ontology's vault, without its `.git`                                                                    |
+| branches `<package>/<name>/*`      | that folder's git history                                                                                                              |
+
+Never in it: pi's logins (`~/.pi/agent/auth.json`) and `secrets.json`. Secret references in `eld.json` are kept as
+written; any literal secret written directly into `eld.json` is replaced with `"<redacted>"`. If a package's config
+can't be read, the backup fails rather than risk copying a secret.
+
+Packages declare their own data in their `package.json`, with `path` relative to the account's home:
+
+```json
+"eld": { "backup": [{ "name": "vault", "path": "ontology" }] }
+```
+
+## Checking on it
+
+- `eld-backup status`: where it backs up, the last run and its result, the next run.
+- `eld-backup run`: back up now.
+- `eld.log` has `backed up` and `backup failed` with the reason.
+- The clone is `~/.eld-backup/repo`; the last run is `~/.eld-backup/last.json`.
+
+## Restoring
+
+`eld-backup export` writes the same backup as a tar archive to stdout; `eld-backup import` restores one from stdin into
+an account eld hasn't set up yet, cloning declared folders from their history and laying their latest files over them.
+Then the person puts back their secrets (`eld secret set`) and pi's login.
+
+From the git backup, on the machine to restore to:
+
+1. `git clone <remote> /tmp/eld-restore`
+2. For each declared folder: `git -C /tmp/eld-restore bundle create /tmp/eld-restore/snapshot/extra/<package>/<name>.bundle 'refs/remotes/origin/<package>/<name>/*'`
+3. `tar -C /tmp/eld-restore/snapshot -cf - . | eld-backup import`

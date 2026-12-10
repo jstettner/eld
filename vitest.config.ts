@@ -27,6 +27,7 @@ const config: ViteUserConfig = {
     projects: [
       project("@eld/sdk", "packages/sdk"),
       project("eld", "packages/eld"),
+      project("@eld/backup", "packages/backup"),
       project("@eld/bluebubbles", "packages/bluebubbles"),
       project("@eld/google", "packages/google"),
       project("@eld/memory", "packages/memory"),

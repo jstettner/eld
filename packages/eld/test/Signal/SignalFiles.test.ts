@@ -6,7 +6,7 @@ import { Home } from "eld/Home"
 import * as Kind from "eld/Signal/Kind"
 import * as Signal from "eld/Signal/Signal"
 import * as SignalFiles from "eld/Signal/SignalFiles"
-import { account } from "../Backup/account.ts"
+import { account } from "../account.ts"
 
 const remind = Kind.Kind.make("tasks/remind")
 

@@ -12,7 +12,7 @@ import * as Kind from "eld/Signal/Kind"
 import * as Signal from "eld/Signal/Signal"
 import { existsSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { account } from "../Backup/account.ts"
+import { account } from "../account.ts"
 
 const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url))
 

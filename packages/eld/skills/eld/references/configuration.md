@@ -54,7 +54,6 @@ being ignored.
 | `person`   | Who eld works for: `{ "name": "...", "zone": "America/New_York" }`. Every run is told the name (without it, the terminal and chats ask for it) and the time in `zone`; cron jobs without their own `zone` run in it (defaults to the machine's zone). |
 | `sessions` | Named sessions, below.                                                                                                                                                                                                                                |
 | `packages` | Package config and daemon modules keyed by package name. Each entry holds `config` (default `{}`) and an optional `module` (a channel extension or sensor that runs in the daemon). See [listeners](listeners.md).                                    |
-| `backup`   | Where and how often eld backs itself up. See [backup](backup.md).                                                                                                                                                                                     |
 
 ## A session
 

@@ -1,6 +1,6 @@
 import { Schema } from "effect"
-import { Directory } from "../Paths.ts"
-import { ExitCode } from "../Process.ts"
+import { Directory } from "eld/Paths"
+import { ExitCode } from "eld/Process"
 
 const Command = Schema.String.pipe(Schema.brand("BackupCommand"))
 
@@ -30,7 +30,7 @@ class NotEmpty extends Schema.TaggedError<NotEmpty>()("NotEmpty", { directory: D
 
 class NotConfigured extends Schema.TaggedError<NotConfigured>()("NotConfigured", {}) {
   override get message(): string {
-    return "eld.json has no `backup`; add one with the git remote to back up to (`to`) and a token for it"
+    return "eld.json has no `packages.backup.config`; add one with the git remote to back up to (`to`) and a token for it"
   }
 }
 

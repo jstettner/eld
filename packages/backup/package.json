@@ -1,0 +1,28 @@
+{
+  "name": "@eld/backup",
+  "version": "0.0.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "description": "An eld extension: backs eld up to a private git remote on a schedule, and exports/imports redacted tar archives.",
+  "sideEffects": false,
+  "exports": {
+    "./package.json": "./package.json",
+    "./eld": "./src/eld.ts"
+  },
+  "bin": {
+    "eld-backup": "src/bin.ts"
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "catalog:",
+    "@effect/platform-node": "catalog:",
+    "@eld/sdk": "workspace:*",
+    "effect": "catalog:",
+    "eld": "workspace:*"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "vitest": "catalog:"
+  }
+}

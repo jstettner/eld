@@ -47,20 +47,6 @@ export const Package = Schema.Struct({
 
 export type Package = typeof Package.Type
 
-const Remote = Schema.String.check(Schema.isPattern(/^(https:\/\/\S+|\/\S+)$/)).pipe(
-  Schema.brand("BackupRemote")
-)
-
-type Remote = typeof Remote.Type
-
-export const Backup = Schema.Struct({
-  to: Remote,
-  token: Schema.optional(Schema.RedactedFromValue(Schema.NonEmptyString)),
-  every: Time.Minutes.pipe(Schema.withDecodingDefaultKey(Effect.succeed(Time.Minutes.make(240))))
-}).annotate({ identifier: "BackupSettings" })
-
-export type Backup = typeof Backup.Type
-
 export const PersonName = Schema.NonEmptyString.pipe(Schema.brand("PersonName"))
 
 export type PersonName = typeof PersonName.Type
@@ -75,8 +61,7 @@ export type Person = typeof Person.Type
 export const Settings = Schema.Struct({
   sessions: Schema.Record(Job.SessionName, Session).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
   packages: Schema.Record(ExtensionName, Package).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
-  person: Schema.optional(Person),
-  backup: Schema.optional(Backup)
+  person: Schema.optional(Person)
 }).annotate({ identifier: "Settings" })
 
 export type Settings = typeof Settings.Type

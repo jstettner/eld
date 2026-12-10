@@ -6,7 +6,7 @@ import * as Check from "eld/Check"
 import { Home } from "eld/Home"
 import * as JobFiles from "eld/Job/JobFiles"
 import { File } from "eld/Paths"
-import { account } from "./Backup/account.ts"
+import { account } from "./account.ts"
 
 const job = (name: string, session?: string): Job.Job =>
   Result.getOrThrow(Job.fromFile(`${name}.md`, session === undefined ? { every: 5 } : { every: 5, session }, "Go."))

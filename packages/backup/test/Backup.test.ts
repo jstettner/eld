@@ -1,16 +1,19 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, FileSystem, Layer, Option, Path, Ref, Schema } from "effect"
+import { Effect, Fiber, FileSystem, Layer, Option, Path, Ref, Schedule, Schema } from "effect"
+import { FetchHttpClient } from "effect/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { Settings, Time, Trigger } from "eld"
-import * as Backup from "eld/Backup/Backup"
-import * as Repo from "eld/Backup/Repo"
+import { Extension, Settings, Time, Trigger } from "eld"
 import { Home } from "eld/Home"
+import * as Backup from "../src/Backup.ts"
+import * as Config from "../src/Config.ts"
+import backupSensor from "../src/eld.ts"
+import * as Repo from "../src/Repo.ts"
 import { account, git, settled } from "./account.ts"
 
 const TOKEN = "github_pat_never_seen_anywhere"
 
-const backup = Schema.decodeSync(Settings.Backup)({ to: "/remote.git", every: 60 })
+const backup = Schema.decodeSync(Config.Config)({ to: "/remote.git", every: 60 })
 
 const at = (minutes: number) => Time.EpochMillis.make(minutes * 60_000)
 
@@ -100,6 +103,33 @@ describe("Backup.run", () => {
 
       const error = yield* Backup.run().pipe(Effect.provideService(Home, home), Effect.flip)
 
-      expect(error.message).toContain("eld.json has no `backup`")
+      expect(error.message).toContain("packages.backup.config")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+})
+
+describe("backup sensor", () => {
+  it.live("runs as an eld sensor and backs up when due", () =>
+    Effect.gen(function*() {
+      const { home, remote } = yield* backingUp(true)
+
+      expect(Extension.isSensor(backupSensor)).toBe(true)
+
+      const fiber = yield* Effect.forkChild(
+        backupSensor.run(Settings.ExtensionConfig.make({ to: remote, token: TOKEN }), {
+          storage: home.root,
+          emit: () => Effect.die("unused"),
+          cancel: () => Effect.die("unused")
+        }).pipe(Effect.scoped, Effect.provideService(Home, home))
+      )
+
+      yield* Backup.last().pipe(
+        Effect.provideService(Home, home),
+        Effect.filterOrFail(Option.isSome, () => "waiting"),
+        Effect.retry({ schedule: Schedule.spaced("20 millis"), times: 200 })
+      )
+
+      yield* Fiber.interrupt(fiber)
+
+      expect(git(remote, "rev-list", "--count", "main")).toBe("1")
+    }).pipe(Effect.scoped, Effect.provide([NodeServices.layer, FetchHttpClient.layer])))
 })

@@ -35,6 +35,25 @@
         "vitest": "catalog:",
       },
     },
+    "packages/backup": {
+      "name": "@eld/backup",
+      "version": "0.0.0",
+      "bin": {
+        "eld-backup": "src/bin.ts",
+      },
+      "dependencies": {
+        "@earendil-works/pi-coding-agent": "catalog:",
+        "@effect/platform-node": "catalog:",
+        "@eld/sdk": "workspace:*",
+        "effect": "catalog:",
+        "eld": "workspace:*",
+      },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
+        "@types/node": "catalog:",
+        "vitest": "catalog:",
+      },
+    },
     "packages/bluebubbles": {
       "name": "@eld/bluebubbles",
       "version": "0.0.0",
@@ -268,6 +287,8 @@
     "@effect/tsgo-win32-x64": ["@effect/tsgo-win32-x64@0.68.1", "", { "os": "win32", "cpu": "x64" }, "sha512-HjvFHWpyyAIJ1yozzi8PCPo2KOZ4tCjyFCxgWhNOH4hmvbKtLFBl/Iw6t6LtIbeOkdDDkGLD2Q3lxmLRKE7hgw=="],
 
     "@effect/vitest": ["@effect/vitest@4.1.5", "", { "peerDependencies": { "effect": "^4.1.5", "vitest": ">=5.0.0 <6.0.0" } }, "sha512-18u1013wkJtSelk1ZYLc/5aUnluTQyDfi2hAemkJW1GQ9qXw4mtPSiSf0AXZPhesmGCvG1Dk2C4JYD2sz+R72w=="],
+
+    "@eld/backup": ["@eld/backup@workspace:packages/backup"],
 
     "@eld/bluebubbles": ["@eld/bluebubbles@workspace:packages/bluebubbles"],
 

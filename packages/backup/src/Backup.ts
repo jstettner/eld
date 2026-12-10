@@ -1,18 +1,18 @@
 import { getAgentDir } from "@earendil-works/pi-coding-agent"
 import { Clock, Effect, FileSystem, Option, Path, Redacted, Schema } from "effect"
-import * as FileError from "../FileError.ts"
-import { Home } from "../Home.ts"
-import * as Trigger from "../Job/Trigger.ts"
-import { Directory } from "../Paths.ts"
-import * as Settings from "../Settings/Settings.ts"
-import * as SettingsFile from "../Settings/SettingsFile.ts"
-import * as Time from "../Time.ts"
+import { Extension, Time, Trigger } from "eld"
+import * as FileError from "eld/FileError"
+import { Home } from "eld/Home"
+import { Directory } from "eld/Paths"
 import * as Archive from "./Archive.ts"
 import * as BackupError from "./BackupError.ts"
+import * as Config from "./Config.ts"
 import * as Repo from "./Repo.ts"
 import * as Run from "./Run.ts"
 
 const Reason = Schema.String.pipe(Schema.brand("BackupFailure"))
+
+const BACKUP_NAME = Extension.Name.make("backup")
 
 export const LastRun = Schema.TaggedUnion({
   Succeeded: { at: Time.EpochMillis, outcome: Repo.Outcome },
@@ -25,13 +25,13 @@ const lastJson = Schema.fromJsonString(LastRun)
 
 const now = Clock.currentTimeMillis.pipe(Effect.map(Time.EpochMillis.make))
 
-export const plan = (backup: Settings.Backup, last: Option.Option<LastRun>, at: Time.EpochMillis): Trigger.Plan =>
+export const plan = (backup: Config.Config, last: Option.Option<LastRun>, at: Time.EpochMillis): Trigger.Plan =>
   Option.match(last, {
     onNone: () => Trigger.Plan.cases.Run.make({}),
     onSome: (previous) => Trigger.plan(Trigger.Trigger.cases.Every.make({ minutes: backup.every }), previous.at, at)
   })
 
-const authorization = (backup: Settings.Backup): Run.Environment =>
+const authorization = (backup: Config.Config): Run.Environment =>
   Option.match(Option.fromNullishOr(backup.token), {
     onNone: () => ({ GIT_TERMINAL_PROMPT: "0" }),
     onSome: (token) => ({
@@ -72,7 +72,7 @@ const record = Effect.fn("Backup.record")(function*(run: LastRun) {
   )
 })
 
-const clone = Effect.fn("Backup.clone")(function*(backup: Settings.Backup, repo: Directory, env: Run.Environment) {
+const clone = Effect.fn("Backup.clone")(function*(backup: Config.Config, repo: Directory, env: Run.Environment) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
 
@@ -86,7 +86,7 @@ const clone = Effect.fn("Backup.clone")(function*(backup: Settings.Backup, repo:
   }
 })
 
-const backUp = Effect.fn("Backup.backUp")(function*(backup: Settings.Backup, agentDir: Directory) {
+const backUp = Effect.fn("Backup.backUp")(function*(backup: Config.Config, agentDir: Directory) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const home = yield* Home
@@ -110,13 +110,16 @@ const backUp = Effect.fn("Backup.backUp")(function*(backup: Settings.Backup, age
   return outcome
 }, Effect.scoped)
 
-export const run = Effect.fn("Backup.run")(function*(agentDir: Directory = Directory.make(getAgentDir())) {
-  const settings = yield* SettingsFile.read()
-
-  const backup = yield* Effect.fromOption(Option.fromNullishOr(settings.backup)).pipe(
+const loadConfig = Effect.fn("Backup.loadConfig")(function*() {
+  return yield* Effect.fromOption(yield* Extension.config(BACKUP_NAME, Config.Config)).pipe(
     Effect.mapError(BackupError.notConfigured)
   )
+})
 
+export const runConfig = Effect.fn("Backup.runConfig")(function*(
+  backup: Config.Config,
+  agentDir: Directory = Directory.make(getAgentDir())
+) {
   return yield* backUp(backup, agentDir).pipe(
     Effect.tap((outcome) => Effect.flatMap(now, (at) => record(LastRun.cases.Succeeded.make({ at, outcome })))),
     Effect.tapError((error) =>
@@ -125,13 +128,14 @@ export const run = Effect.fn("Backup.run")(function*(agentDir: Directory = Direc
   )
 })
 
+export const run = Effect.fn("Backup.run")(function*(agentDir: Directory = Directory.make(getAgentDir())) {
+  const backup = yield* loadConfig()
+
+  return yield* runConfig(backup, agentDir)
+})
+
 export const status = Effect.fn("Backup.status")(function*() {
-  const settings = yield* SettingsFile.read()
-
-  const backup = yield* Effect.fromOption(Option.fromNullishOr(settings.backup)).pipe(
-    Effect.mapError(BackupError.notConfigured)
-  )
-
+  const backup = yield* loadConfig()
   const previous = yield* last()
 
   return { backup, last: previous, next: plan(backup, previous, yield* now) }

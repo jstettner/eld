@@ -1,14 +1,16 @@
+import * as Redaction from "@eld/sdk/Redaction"
 import { Effect, FileSystem, Path, Record, Schema } from "effect"
+import { Extension, Settings } from "eld"
+import * as FileError from "eld/FileError"
+import { Home } from "eld/Home"
+import { Name as DeclarationName } from "eld/Package/Declaration"
+import * as Packages from "eld/Packages"
+import { Directory } from "eld/Paths"
+import * as SettingsFile from "eld/Settings/SettingsFile"
 import { userInfo } from "node:os"
-import * as FileError from "../FileError.ts"
-import { Home } from "../Home.ts"
-import * as Declaration from "../Package/Declaration.ts"
-import * as Packages from "../Packages.ts"
-import { Directory } from "../Paths.ts"
-import * as Settings from "../Settings/Settings.ts"
-import * as SettingsFile from "../Settings/SettingsFile.ts"
 import * as BackupError from "./BackupError.ts"
-import * as Redaction from "./Redaction.ts"
+import * as Config from "./Config.ts"
+import * as Declaration from "./Declaration.ts"
 import * as Run from "./Run.ts"
 
 const Account = Schema.String.pipe(Schema.brand("AccountName"))
@@ -16,8 +18,8 @@ const Account = Schema.String.pipe(Schema.brand("AccountName"))
 const Within = Schema.String.pipe(Schema.brand("BackupPath"))
 
 export const Extra = Schema.Struct({
-  package: Declaration.Name,
-  name: Declaration.Name,
+  package: DeclarationName,
+  name: DeclarationName,
   path: Within,
   history: Schema.Boolean.pipe(Schema.brand("BackupHasHistory"))
 }).annotate({ identifier: "BackupExtra" })
@@ -44,6 +46,10 @@ const PI_FILES = ["APPEND_SYSTEM.md", "models.json", "settings.json"]
 
 const LEFT_OUT = new Set(["eld.log", "eld.sock", "secrets.json", "eld.json"])
 
+const BACKUP_NAME = Extension.Name.make("backup")
+
+const redactOwn = Extension.sensor({ name: "backup", config: Config.Config, run: () => Effect.void }).redact
+
 const writing = (file: string) => Effect.mapError(FileError.unwritable(file))
 
 const manifestJson = Schema.fromJsonString(Manifest)
@@ -64,13 +70,13 @@ const withoutSecrets = Effect.fn("Archive.withoutSecrets")(function*(written: st
 export const bundleOf = (extra: Extra) => `${extra.package}/${extra.name}.bundle`
 
 const redacted = Effect.fn("Archive.redacted")(function*(settings: Settings.Settings) {
-  const packages = yield* Effect.forEach(
-    Record.toEntries(settings.packages),
-    ([name, pkg]) =>
-      Packages.redact(name, pkg).pipe(
-        Effect.map((config): readonly [typeof name, Settings.Package] => [name, { ...pkg, config }])
-      )
-  )
+  const packages = yield* Effect.forEach(Record.toEntries(settings.packages), ([name, pkg]) => {
+    const next = pkg.module === undefined && name === BACKUP_NAME
+      ? redactOwn(pkg.config)
+      : Packages.redact(name, pkg)
+
+    return next.pipe(Effect.map((config): readonly [typeof name, Settings.Package] => [name, { ...pkg, config }]))
+  })
 
   return { ...settings, packages: Record.fromEntries(packages) }
 })

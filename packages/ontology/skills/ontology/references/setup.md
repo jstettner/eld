@@ -27,7 +27,7 @@ git -C ~/ontology add -A
 git -C ~/ontology commit -m "init ontology vault"
 ```
 
-`@eld/ontology` declares `~/ontology` in its `package.json`, so `eld backup` backs up the vault and its git history
+`@eld/ontology` declares `~/ontology` in its `package.json`, so `@eld/backup` backs up the vault and its git history
 automatically once backups are configured.
 
 ## 2. Add the skill and reminders extension to `eld.json`

@@ -1,7 +1,7 @@
 import { Effect, FileSystem, Path, Schema } from "effect"
-import * as FileError from "../FileError.ts"
-import type { Directory } from "../Paths.ts"
-import type * as Time from "../Time.ts"
+import type { Time } from "eld"
+import * as FileError from "eld/FileError"
+import type { Directory } from "eld/Paths"
 import * as Archive from "./Archive.ts"
 import * as Run from "./Run.ts"
 

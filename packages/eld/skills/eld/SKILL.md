@@ -1,6 +1,6 @@
 ---
 name: eld
-description: How eld works and how to configure it - eld.json, sessions, MCP servers, scheduled jobs, listeners such as iMessage, extensions, the time zone, and backup. Use when the person asks about eld itself, wants a job, session, MCP server or listener added or changed, or asks why eld did something.
+description: How eld works and how to configure it - eld.json, sessions, MCP servers, scheduled jobs, listeners such as iMessage, extensions, and the time zone. Use when the person asks about eld itself, wants a job, session, MCP server or listener added or changed, or asks why eld did something.
 ---
 
 # eld
@@ -51,8 +51,6 @@ pasting secrets. Tell them the exact steps instead of trying.
 | `eld status`                                | Shows whether eld's daemon is running, with its PID and start time.                                      |
 | `eld restart`                               | Restarts the running daemon through `eld.sock` so launchd respawns it with new code or config.           |
 | `eld install` / `eld uninstall`             | Installs or removes the launchd service (run from the account's own macOS login session).                |
-| `eld export` / `eld import`                 | Writes a backup of this eld to stdout, or restores one from stdin. See [backup](references/backup.md).   |
-| `eld backup run` / `eld backup status`      | Backs up now, or shows the last backup and the next. See [backup](references/backup.md).                 |
 | `eld secret set <name>` / `list` / `remove` | Saves secrets outside `eld.json`; the person sets them. See [secrets](references/secrets.md).            |
 
 Restart the service, so it rereads which sessions listeners use: `eld restart`. Never fall back to running `eld start`
@@ -111,5 +109,4 @@ Change local config only when the person asks.
 - [listeners](references/listeners.md): threads, how chats are answered, sending, channels.
 - [extensions](references/extensions.md): pi extensions and skills, eld extensions, bringing your own.
 - [environment](references/environment.md): what eld tells you every turn, and why.
-- [backup](references/backup.md): backing up to git, what's in a backup and what isn't, restoring.
 - [secrets](references/secrets.md): where passwords and tokens go, and why you never read them.

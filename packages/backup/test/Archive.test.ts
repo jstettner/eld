@@ -1,10 +1,10 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, FileSystem, Path } from "effect"
-import * as Archive from "eld/Backup/Archive"
 import { Home } from "eld/Home"
 import { Directory } from "eld/Paths"
 import { createServer, type Server } from "node:net"
+import * as Archive from "../src/Archive.ts"
 import { account, exists, git, settled } from "./account.ts"
 
 describe("Archive", () => {

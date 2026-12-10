@@ -1,11 +1,12 @@
 import { Effect, FileSystem, Option, Path } from "effect"
-import { Settings } from "eld"
+import type { Settings } from "eld"
 import { Home } from "eld/Home"
 import { Directory, File } from "eld/Paths"
 import { execFileSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
+import type * as Config from "../src/Config.ts"
 
-const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url))
+const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
 
 export const git = (cwd: string, ...args: Array<string>) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=test", "-c", "user.email=test@example.com", ...args], {
@@ -34,7 +35,7 @@ export const account = Effect.fn(function*() {
 })
 
 export const settled = Effect.fn(
-  function*(home: Home["Service"], backup: Option.Option<typeof Settings.Backup.Encoded> = Option.none()) {
+  function*(home: Home["Service"], backup: Option.Option<typeof Config.Config.Encoded> = Option.none()) {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const agent = path.join(home.cwd, ".pi", "agent")
@@ -51,16 +52,15 @@ export const settled = Effect.fn(
         secret: {
           module: fixture("SecretExtension.ts"),
           config: { password: "hunter2", people: [], home: "+15551234567" }
-        }
+        },
+        ...Option.match(backup, {
+          onNone: () => ({}),
+          onSome: (config) => ({ backup: { config } })
+        })
       }
     }
 
-    yield* fs.writeFileString(
-      home.settings,
-      JSON.stringify(
-        Option.match(backup, { onNone: () => settings, onSome: (each) => ({ ...settings, backup: each }) })
-      )
-    )
+    yield* fs.writeFileString(home.settings, JSON.stringify(settings))
     yield* fs.writeFileString(path.join(home.jobs, "brief.md"), "---\nevery: 60\n---\nGo.\n")
     yield* fs.writeFileString(path.join(home.sessions, "notes", "chat.jsonl"), "{}\n")
     yield* fs.writeFileString(path.join(home.root, "eld.log"), "log\n")

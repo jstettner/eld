@@ -9,7 +9,7 @@ import { Pi } from "eld/Pi"
 import * as Calibration from "eld/Signal/Calibration"
 import * as Signal from "eld/Signal/Signal"
 import * as ThreadFiles from "eld/Thread/ThreadFiles"
-import { account } from "./Backup/account.ts"
+import { account } from "./account.ts"
 
 const sessionConfig = (
   model: string,

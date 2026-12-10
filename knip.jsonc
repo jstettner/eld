@@ -6,6 +6,7 @@
     ".": {},
     "packages/sdk": { "includeEntryExports": false },
     "packages/eld": {},
+    "packages/backup": { "includeEntryExports": false, "entry": ["test/fixtures/*.ts"] },
     "packages/bluebubbles": { "includeEntryExports": false },
     "packages/google": { "includeEntryExports": false },
     "packages/memory": { "includeEntryExports": false },

@@ -8,7 +8,7 @@ import * as Packages from "eld/Packages"
 import { Pi } from "eld/Pi"
 import * as SignalFiles from "eld/Signal/SignalFiles"
 import { fileURLToPath } from "node:url"
-import { account } from "./Backup/account.ts"
+import { account } from "./account.ts"
 import { outcomes } from "./fixtures/RecordingSensor.ts"
 
 const fixture = fileURLToPath(new URL("./fixtures/RecordingSensor.ts", import.meta.url))

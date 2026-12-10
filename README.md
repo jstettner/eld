@@ -114,15 +114,13 @@ eld send [--to <who>] <text>    send through eld's channel package, no model inv
 eld start | status | restart    run in foreground, check daemon, or restart via eld.sock
 eld install | uninstall         install or remove the macOS launchd service
 eld secret set|list|remove      store tokens outside eld.json (mode 600)
-eld backup run | status         push a snapshot to your backup remote, or check status
-eld export | import             stream a redacted tar backup to stdout / restore from stdin
 ```
 
 ## Hygiene
 
 - **Secrets.** Passwords and OAuth tokens live in `~/.eld/secrets.json` (`0600`) and are referenced in `eld.json` as `{ "secret": "name" }`. The agent is told never to read `secrets.json`, and backups never include it.
 - **Logs.** `~/.eld/eld.log` records lifecycle events (jobs started/finished, texts received, errors), never prompts, replies, or tool output. Transcripts stay in pi's session files.
-- **Backups.** Point `eld.json`'s `backup` block at a private git repo with a fine-grained token and a branch ruleset that blocks force-pushes and deletions. `eld` backs up `~/.eld`, your pi soul/config, and package-declared folders (like `~/ontology` with its git history) on a schedule, so a bad run can only append history, never erase it.
+- **Backups.** Optional via `@eld/backup` (`packages/backup`): point `packages.backup.config` at a private git repo with a fine-grained token and a branch ruleset that blocks force-pushes and deletions. It backs up `~/.eld`, your pi soul/config, and package-declared folders (like `~/ontology` with its git history) on a schedule, so a bad run can only append history, never erase it.
 
 ## Extending it
 

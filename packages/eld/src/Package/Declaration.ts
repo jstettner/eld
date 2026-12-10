@@ -8,8 +8,6 @@ export type Name = typeof Name.Type
 
 const Within = Schema.NonEmptyString.pipe(Schema.brand("DeclarationPath"))
 
-const Backup = Schema.Struct({ name: Name, path: Within }).annotate({ identifier: "BackupDeclaration" })
-
 const SignalDeclaration = Schema.Struct({ guide: Within }).annotate({ identifier: "SignalDeclaration" })
 
 const PackageName = Schema.NonEmptyString.pipe(Schema.brand("PackageName"))
@@ -24,7 +22,6 @@ const PackageFile = Schema.Struct({
   name: Schema.optional(PackageName),
   eld: Schema.optional(Schema.Struct({
     name: Schema.optional(Name),
-    backup: Schema.optional(Schema.Array(Backup)),
     signals: Schema.optional(Schema.Record(Name, SignalDeclaration))
   }))
 })
@@ -32,12 +29,6 @@ const PackageFile = Schema.Struct({
 type PackageFile = typeof PackageFile.Type
 
 const decodePackage = Schema.decodeUnknownOption(Schema.fromJsonString(PackageFile))
-
-const Owned = Schema.Struct({ package: Name, name: Name, path: Directory }).annotate({
-  identifier: "BackupOwned"
-})
-
-type Owned = typeof Owned.Type
 
 export const Guide = Schema.Struct({ kind: Kind.Kind, file: File }).annotate({ identifier: "SignalGuide" })
 
@@ -119,21 +110,6 @@ const declared = Effect.fn("Declaration.declared")(function*(paths: ReadonlyArra
   const each = yield* Effect.forEach(unique, declaredIn)
 
   return Array.dedupeWith(Array.getSomes(each), (one, other) => one.name === other.name)
-})
-
-export const backups = Effect.fn("Declaration.backups")(function*(
-  paths: ReadonlyArray<string>,
-  accountHome: Directory
-) {
-  const path = yield* Path.Path
-
-  return (yield* declared(paths)).flatMap((each) =>
-    (each.file.eld?.backup ?? []).map((backup): Owned => ({
-      package: each.name,
-      name: backup.name,
-      path: Directory.make(path.resolve(accountHome, backup.path))
-    }))
-  )
 })
 
 export const guides = Effect.fn("Declaration.guides")(function*(paths: ReadonlyArray<string>) {

@@ -10,7 +10,7 @@ import * as Environment from "eld/Environment/Environment"
 import { Home } from "eld/Home"
 import * as Kind from "eld/Signal/Kind"
 import * as Signal from "eld/Signal/Signal"
-import { account } from "../Backup/account.ts"
+import { account } from "../account.ts"
 
 const chat = Environment.Run.cases.Chat.make({
   listener: Extension.Name.make("bluebubbles"),

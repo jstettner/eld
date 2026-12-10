@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { Settings } from "eld"
-import secret from "../fixtures/SecretExtension.ts"
+import secret from "./fixtures/SecretExtension.ts"
 
 describe("Extension.redact", () => {
   it.effect("blanks every value the extension's schema says is secret, and keeps the rest as written", () =>
