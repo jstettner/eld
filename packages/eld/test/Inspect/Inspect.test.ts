@@ -101,6 +101,7 @@ describe("Inspect", () => {
       settings: {
         extensions: [],
         skills: [],
+        mcp: Settings.Mcp.make(true),
         model: Settings.ModelName.make("openai/gpt-6"),
         thinking: "high",
         tools: [Settings.ToolName.make("read"), Settings.ToolName.make("send_message")],
@@ -144,6 +145,7 @@ describe("Inspect", () => {
     expect(localPart).toContain("/Users/rosa/.eld/eld.json (sessions.proactive)")
     expect(localPart).toContain("/Users/rosa/.pi/agent/APPEND_SYSTEM.md (not written yet)")
     expect(localPart).toContain("read, send_message")
+    expect(localPart).toContain("enabled")
     expect(localPart).toContain("30 minutes")
     expect(localPart).toContain("/Users/rosa/.eld/extensions/local.ts")
     expect(localPart).toContain("/Users/rosa/.eld/skills/triage")
@@ -159,6 +161,7 @@ describe("Inspect", () => {
       person: {},
       soul: { file: File.make("/Users/rosa/.pi/agent/APPEND_SYSTEM.md"), present: Inspect.Present.make(false) },
       models: { file: File.make("/Users/rosa/.pi/agent/models.json"), present: Inspect.Present.make(false) },
+      mcp: { file: File.make("/Users/rosa/.pi/agent/mcp.json"), present: Inspect.Present.make(true) },
       skill: Directory.make("/opt/eld/packages/eld/skills/eld"),
       listeners: [
         {
@@ -192,6 +195,7 @@ describe("Inspect", () => {
     expect(rendered).toContain("-> session: imessage, groups: imessage-group")
     expect(rendered).toContain("-> session: direct")
     expect(rendered).not.toContain("-> session: direct, groups:")
+    expect(rendered).toContain("/Users/rosa/.pi/agent/mcp.json")
   })
 
   it("formats UnknownSession with configured session names", () => {

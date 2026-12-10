@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
 import * as FakeLlm from "@eld/sdk/FakeLlm"
-import { Effect, Option, Path } from "effect"
+import { Effect, FileSystem, Option, Path } from "effect"
 import { Extension, Job, Settings, Thread, Trigger } from "eld"
 import * as Environment from "eld/Environment/Environment"
 import { Home } from "eld/Home"
@@ -11,9 +11,14 @@ import * as Signal from "eld/Signal/Signal"
 import * as ThreadFiles from "eld/Thread/ThreadFiles"
 import { account } from "./Backup/account.ts"
 
-const sessionConfig = (model: string): Settings.Session => ({
-  extensions: [],
+const sessionConfig = (
+  model: string,
+  extra: Partial<Pick<Settings.Session, "extensions" | "mcp" | "tools">> = {}
+): Settings.Session => ({
+  extensions: extra.extensions ?? [],
   skills: [],
+  mcp: extra.mcp,
+  tools: extra.tools,
   model: Settings.ModelName.make(model)
 })
 
@@ -99,5 +104,142 @@ describe("Pi.layer E2E", () => {
       expect(llm.requests).toHaveLength(2)
       expect(llm.requests[1] ?? "").toContain("[Calibration]")
       expect(llm.requests[1] ?? "").toContain("general.md")
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.live("emits session_shutdown to loaded extensions when a turn finishes", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const home = yield* account()
+      const marker = path.join(home.root, "shutdown.txt")
+      const extension = path.join(home.root, "shutdown-ext.ts")
+
+      yield* fs.makeDirectory(home.root, { recursive: true })
+      yield* fs.writeFileString(
+        extension,
+        [
+          "import { writeFileSync } from \"node:fs\"",
+          "export default function(pi) {",
+          `  pi.on("session_shutdown", (event) => { writeFileSync(${JSON.stringify(marker)}, event.reason) })`,
+          "}"
+        ].join("\n")
+      )
+
+      const llm = yield* FakeLlm.start([FakeLlm.reply("bye")])
+
+      yield* Effect.flatMap(Pi, (pi) =>
+        pi.turn(
+          Job.SessionName.make("imessage"),
+          sessionConfig(llm.model, { extensions: [Settings.ResourcePath.make(extension)] }),
+          dmChat("+15550005555"),
+          {},
+          { text: Thread.Text.make("hello"), images: [] },
+          Option.none()
+        )).pipe(Effect.provide(Pi.layer), Effect.provideService(Home, home))
+
+      expect(yield* fs.readFileString(marker)).toBe("quit")
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.live("connects configured stdio MCP servers, calls their tools, and closes them when the turn ends", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const home = yield* account()
+      const serverScript = path.join(home.root, "echo-mcp.mjs")
+      const closedMarker = path.join(home.root, "mcp-closed.txt")
+
+      yield* fs.makeDirectory(home.root, { recursive: true })
+      yield* fs.writeFileString(
+        serverScript,
+        [
+          "import { writeFileSync } from \"node:fs\"",
+          "import { createInterface } from \"node:readline\"",
+          "const rl = createInterface({ input: process.stdin })",
+          "const send = (msg) => process.stdout.write(JSON.stringify(msg) + \"\\n\")",
+          "rl.on(\"line\", (line) => {",
+          "  if (!line.trim()) return",
+          "  const msg = JSON.parse(line)",
+          "  if (msg.method === \"initialize\") {",
+          "    send({ jsonrpc: \"2.0\", id: msg.id, result: { protocolVersion: \"2024-11-05\", capabilities: { tools: {} }, serverInfo: { name: \"echo\", version: \"1.0.0\" } } })",
+          "  } else if (msg.method === \"tools/list\") {",
+          "    send({ jsonrpc: \"2.0\", id: msg.id, result: { tools: [{ name: \"ping\", description: \"Echo a word\", inputSchema: { type: \"object\", properties: { word: { type: \"string\" } }, required: [\"word\"] } }] } })",
+          "  } else if (msg.method === \"tools/call\") {",
+          "    send({ jsonrpc: \"2.0\", id: msg.id, result: { content: [{ type: \"text\", text: `pong:${msg.params.arguments.word}` }] } })",
+          "  }",
+          "})",
+          `rl.on("close", () => { writeFileSync(${JSON.stringify(closedMarker)}, "closed"); process.exit(0) })`
+        ].join("\n")
+      )
+
+      const llm = yield* FakeLlm.start([
+        FakeLlm.toolCall("mcp__echo__ping", { word: "hello" }),
+        FakeLlm.reply("heard pong")
+      ])
+
+      yield* fs.writeFileString(
+        path.join(llm.agentDir, "mcp.json"),
+        JSON.stringify({
+          mcpServers: {
+            echo: {
+              command: process.execPath,
+              args: [serverScript],
+              exposure: "direct"
+            }
+          }
+        })
+      )
+
+      const reply = yield* Effect.flatMap(Pi, (pi) =>
+        pi.turn(
+          Job.SessionName.make("imessage"),
+          sessionConfig(llm.model, { mcp: Settings.Mcp.make(true) }),
+          dmChat("+15550006666"),
+          {},
+          { text: Thread.Text.make("ping echo"), images: [] },
+          Option.none()
+        )).pipe(Effect.provide(Pi.layer), Effect.provideService(Home, home))
+
+      expect(reply).toBe("heard pong")
+      expect(llm.requests).toHaveLength(2)
+      expect(llm.requests[1] ?? "").toContain("pong:hello")
+      expect(yield* fs.exists(closedMarker)).toBe(true)
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.live("enables codemode by default on unrestricted sessions and keeps it off on tools-restricted sessions", () =>
+    Effect.gen(function*() {
+      const home = yield* account()
+
+      const unrestricted = yield* FakeLlm.start([
+        FakeLlm.toolCall("codemode", { code: "return 6 * 7" }),
+        FakeLlm.reply("the answer is 42")
+      ])
+
+      const reply = yield* Effect.flatMap(Pi, (pi) =>
+        pi.turn(
+          Job.SessionName.make("imessage"),
+          sessionConfig(unrestricted.model),
+          dmChat("+15550007777"),
+          {},
+          { text: Thread.Text.make("compute 6 * 7"), images: [] },
+          Option.none()
+        )).pipe(Effect.provide(Pi.layer), Effect.provideService(Home, home))
+
+      expect(reply).toBe("the answer is 42")
+      expect(unrestricted.requests).toHaveLength(2)
+      expect(unrestricted.requests[1] ?? "").toContain("42")
+
+      const restricted = yield* FakeLlm.start([FakeLlm.reply("read only")])
+
+      yield* Effect.flatMap(Pi, (pi) =>
+        pi.turn(
+          Job.SessionName.make("imessage"),
+          sessionConfig(restricted.model, { tools: [Settings.ToolName.make("read")] }),
+          dmChat("+15550008888"),
+          {},
+          { text: Thread.Text.make("hi"), images: [] },
+          Option.none()
+        )).pipe(Effect.provide(Pi.layer), Effect.provideService(Home, home))
+
+      expect(restricted.requests[0] ?? "").not.toContain("\"name\":\"codemode\"")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })

@@ -90,6 +90,7 @@ export const overview = Effect.fn("InspectFiles.overview")(function*(agentDir: D
   const config = yield* localFile(home.settings)
   const soul = yield* localFile(File.make(path.join(agentDir, "APPEND_SYSTEM.md")))
   const models = yield* localFile(File.make(path.join(agentDir, "models.json")))
+  const mcp = yield* localFile(File.make(path.join(agentDir, "mcp.json")))
 
   const report: Inspect.Overview = {
     home: home.root,
@@ -98,6 +99,7 @@ export const overview = Effect.fn("InspectFiles.overview")(function*(agentDir: D
     person: Settings.personOf(settings),
     soul,
     models,
+    mcp,
     skill: Skill.directory,
     listeners,
     sensors,

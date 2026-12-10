@@ -18,7 +18,7 @@
 
 The eld runtime spawns pi sessions that wake on a schedule, on signals from the outside world, or when someone texts you.
 
-State is plain files in `~/.eld`. Every session loads _only_ what `eld.json` lists (model, thinking level, tools, skills, and extensions), keeping prompts lean enough for small local models alongside frontier ones. Logs never record message content. Secrets stay out of your config and out of your backups.
+State is plain files in `~/.eld`. Every session loads _only_ what `eld.json` lists (model, thinking level, tools, skills, extensions, and MCP servers), keeping prompts lean enough for small local models alongside frontier ones. Logs never record message content. Secrets stay out of your config and out of your backups.
 
 <p align="center">
   <img src="docs/terminal.png" alt="eld interactive terminal" width="840" />

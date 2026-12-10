@@ -79,6 +79,7 @@ export const Overview = Schema.Struct({
   person: Settings.Person,
   soul: LocalFile,
   models: LocalFile,
+  mcp: LocalFile,
   skill: Directory,
   listeners: Schema.Array(Listener),
   sensors: Schema.Array(Resource),
@@ -256,7 +257,8 @@ export const formatOverview = (report: Overview): string => {
   const localTop: ReadonlyArray<readonly [string, string]> = [
     row("config", fileStatus(report.config, personNote(report.person))),
     row("soul", fileStatus(report.soul, Option.none())),
-    ...(report.models.present ? [row("models", report.models.file)] : [])
+    ...(report.models.present ? [row("models", report.models.file)] : []),
+    ...(report.mcp.present ? [row("mcp", report.mcp.file)] : [])
   ]
 
   const local = [
@@ -331,6 +333,7 @@ export const formatSession = (report: Session): string => {
     row("config", fileStatus(report.config, configNote)),
     row("soul", fileStatus(report.soul, Option.none())),
     ...(report.settings.tools === undefined ? [] : [row("tools", report.settings.tools.join(", "))]),
+    ...(report.settings.mcp === true ? [row("mcp", "enabled")] : []),
     ...(report.settings.compactAfterIdle === undefined
       ? []
       : [row("idle compact", `${report.settings.compactAfterIdle} minutes`)])

@@ -10,6 +10,7 @@ import {
   SessionManager
 } from "@earendil-works/pi-coding-agent"
 import { Context, Effect, FileSystem, Layer, Option, Path, Record, Schema } from "effect"
+import * as Builtins from "./Builtins.ts"
 import { extension as decisions } from "./Decision/extension.ts"
 import * as Environment from "./Environment/Environment.ts"
 import { extension as environment } from "./Environment/extension.ts"
@@ -259,6 +260,20 @@ const configure = Effect.fn("Pi.configure")(function*(
 
 const runningKey = (name: Job.SessionName, thread: Thread.Name) => `${name}/${thread}`
 
+const shutdown = (agent: AgentSession) =>
+  agent.extensionRunner.hasHandlers("session_shutdown")
+    ? Effect.tryPromise(() => agent.extensionRunner.emit({ type: "session_shutdown", reason: "quit" })).pipe(
+      Effect.timeoutOption("5 seconds"),
+      Effect.ignore
+    )
+    : Effect.void
+
+const close = ({ agent, modelRuntime }: { readonly agent: AgentSession; readonly modelRuntime: ModelRuntime }) =>
+  shutdown(agent).pipe(
+    Effect.andThen(Effect.sync(() => agent.dispose())),
+    Effect.andThen(Effect.tryPromise(() => modelRuntime.settleCredentialWrites()).pipe(Effect.ignore))
+  )
+
 export class Pi extends Context.Service<Pi, {
   readonly run: (
     job: Job.Job,
@@ -311,12 +326,19 @@ export class Pi extends Context.Service<Pi, {
         return chat.group.workspace
       })
 
-      const extensionFactoriesFor = (run: Environment.Run, person: Settings.Person, index: Skill.Index) => {
+      const extensionFactoriesFor = (
+        run: Environment.Run,
+        person: Settings.Person,
+        index: Skill.Index,
+        session: Settings.Session
+      ) => {
         const base = environment(run, home.root, person, index, Environment.Fresh.make(false))
 
-        return Environment.Run.guards.Chat(run) && run.group !== undefined
+        const core = Environment.Run.guards.Chat(run) && run.group !== undefined
           ? [base, workspaceGuard(run.group.workspace)]
           : [base, decisions(run, home)]
+
+        return [...core, ...Builtins.extensions(session)]
       }
 
       const open = (
@@ -341,7 +363,7 @@ export class Pi extends Context.Service<Pi, {
                 noContextFiles: isGroup,
                 additionalExtensionPaths: [...loaded.extensions],
                 additionalSkillPaths: isGroup ? [...loaded.skills] : [Skill.directory, ...loaded.skills],
-                extensionFactories: extensionFactoriesFor(run, person, index)
+                extensionFactories: extensionFactoriesFor(run, person, index, session)
               })
 
               await resourceLoader.reload()
@@ -392,7 +414,7 @@ export class Pi extends Context.Service<Pi, {
           open(conversation, cwd, session, run, person),
           ({ agent, modelRuntime }) =>
             configure(agent, modelRuntime, session).pipe(Effect.andThen(prompt(text, [], agent))),
-          ({ agent }) => Effect.sync(() => agent.dispose())
+          close
         )
 
       const conversationOf = (job: Job.Job): Conversation =>
@@ -406,7 +428,11 @@ export class Pi extends Context.Service<Pi, {
         })
 
       return Pi.of({
-        run: Effect.fn("Pi.run")(function*(job: Job.Job, session: Settings.Session, person: Settings.Person) {
+        run: Effect.fn("Pi.run")(function*(
+          job: Job.Job,
+          session: Settings.Session,
+          person: Settings.Person
+        ) {
           yield* ask(
             conversationOf(job),
             job.cwd ?? home.cwd,
@@ -442,11 +468,10 @@ export class Pi extends Context.Service<Pi, {
                   )
                 )
               ),
-            ({ agent }) =>
+            (opened) =>
               Effect.sync(() => {
-                if (running.get(key) === agent) running.delete(key)
-                agent.dispose()
-              })
+                if (running.get(key) === opened.agent) running.delete(key)
+              }).pipe(Effect.andThen(close(opened)))
           )
         }, Effect.provide(files)),
         steer: Effect.fn("Pi.steer")(function*(
@@ -482,10 +507,10 @@ export class Pi extends Context.Service<Pi, {
           const conversation = Conversation.cases.Continued.make({ directory, sent: [] })
 
           return yield* Effect.acquireUseRelease(
-            open(conversation, cwd, session, chat, person),
+            open(conversation, cwd, { ...session, mcp: undefined }, chat, person),
             ({ agent, modelRuntime }) =>
               configure(agent, modelRuntime, session).pipe(Effect.map(() => statusOf(agent))),
-            ({ agent }) => Effect.sync(() => agent.dispose())
+            close
           )
         }, Effect.provide(files)),
         compact: Effect.fn("Pi.compact")(function*(
@@ -499,7 +524,7 @@ export class Pi extends Context.Service<Pi, {
           const conversation = Conversation.cases.Continued.make({ directory, sent: [] })
 
           return yield* Effect.acquireUseRelease(
-            open(conversation, cwd, session, chat, person),
+            open(conversation, cwd, { ...session, mcp: undefined }, chat, person),
             ({ agent, modelRuntime }) =>
               configure(agent, modelRuntime, session).pipe(
                 Effect.andThen(
@@ -525,7 +550,7 @@ export class Pi extends Context.Service<Pi, {
                   )
                 )
               ),
-            ({ agent }) => Effect.sync(() => agent.dispose())
+            close
           )
         }, Effect.provide(files))
       })

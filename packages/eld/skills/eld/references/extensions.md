@@ -1,11 +1,12 @@
 # Extensions and skills
 
-eld loads three kinds of things into sessions, and only what `eld.json` lists:
+eld loads only what `eld.json` lists:
 
 | Kind          | Listed in                | What it is                                                                                                                                                                      |
 | ------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | pi extension  | a session's `extensions` | A pi extension module: tools, hooks, prompt sections. Any pi extension works.                                                                                                   |
 | skill         | a session's `skills`     | A folder with a `SKILL.md`, read when relevant. eld's own `eld` skill always loads.                                                                                             |
+| MCP server    | a session's `mcp: true`  | pi's MCP servers from `~/.pi/agent/mcp.json`, enabled only on sessions that opt in. See [configuration](configuration.md).                                                      |
 | eld extension | `listeners[].module`     | A module whose default export is made with eld's `Extension.make`. It runs inside the service, so it can host a server, such as a webhook receiver, which a pi extension can't. |
 | sensor        | `sensors[].module`       | A module whose default export is made with `Extension.sensor`. It runs inside the service with no session, and emits signals named after itself (`google/mail`).                |
 

@@ -122,4 +122,12 @@ describe("Settings", () => {
     })
     expect(() => decode({ packages: { "Bad Name": {} } })).toThrow()
   })
+
+  it("decodes optional per-session mcp toggle", () => {
+    const decode = Schema.decodeUnknownSync(Settings.Settings, { onExcessProperty: "error" })
+    const parsed = decode({ sessions: { main: { mcp: true }, quiet: {} } })
+
+    expect(Settings.mainSession(parsed).mcp).toBe(true)
+    expect(Result.getOrThrow(Settings.sessionFor(parsed, job("quiet"))).mcp).toBeUndefined()
+  })
 })

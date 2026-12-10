@@ -20,9 +20,14 @@ export const ToolName = Schema.NonEmptyString.pipe(Schema.brand("ToolName"))
 
 export type ToolName = typeof ToolName.Type
 
+export const Mcp = Schema.Boolean.pipe(Schema.brand("SessionMcp"))
+
+export type Mcp = typeof Mcp.Type
+
 export const Session = Schema.Struct({
   extensions: Schema.Array(Source).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   skills: Schema.Array(Source).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  mcp: Schema.optional(Mcp),
   model: Schema.optional(ModelName),
   thinking: Schema.optional(Thinking),
   tools: Schema.optional(Schema.Array(ToolName)),

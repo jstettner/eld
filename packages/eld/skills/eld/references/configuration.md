@@ -60,9 +60,10 @@ being ignored.
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `extensions`       | pi extensions to load, as paths. Only these load.                                                                                                                                                                                   |
 | `skills`           | Skill folders to load. Only these load, plus eld's own `eld` skill.                                                                                                                                                                 |
+| `mcp`              | Set to `true` to connect pi's configured MCP servers from `~/.pi/agent/mcp.json` for this session. Off by default.                                                                                                                  |
 | `model`            | `provider/id`, as pi names it (`openai-codex/gpt-6.2-astra`, `ollama/inkling-2-mini:latest`). Defaults to pi's default for the account.                                                                                             |
 | `thinking`         | `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`.                                                                                                                                                                        |
-| `tools`            | The tools the session may use, by name. Leave it out for pi's defaults. A session without `bash` can't run commands.                                                                                                                |
+| `tools`            | The tools the session may use, by name. Leave it out for pi's defaults (including `codemode`). A session without `bash` can't run commands.                                                                                         |
 | `compactAfterIdle` | Minutes. For a session a listener uses: when a chat has been quiet this long, eld compacts its conversation once (pi summarizes the older part), so the next message starts from a short context and still knows what was going on. |
 
 Relative paths are relative to eld's home. `main` is the session `eld` opens in a terminal; jobs can't use it.
@@ -73,6 +74,9 @@ gives the session and job to add.
 
 The models a session can name are pi's, from the account's pi login and `~/.pi/agent/models.json`. A model eld can't
 find fails the run with "pi has no model … for this account".
+
+MCP servers live in pi's `~/.pi/agent/mcp.json`, the same way models live in `~/.pi/agent/models.json`. Sessions with
+`"mcp": true` load pi's MCP and `tool_search` extensions; sessions without it connect to no MCP servers.
 
 ## When a change takes effect
 

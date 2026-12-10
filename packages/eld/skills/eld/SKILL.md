@@ -1,6 +1,6 @@
 ---
 name: eld
-description: How eld works and how to configure it - eld.json, sessions, scheduled jobs, listeners such as iMessage, extensions, the time zone, and backup. Use when the person asks about eld itself, wants a job, session or listener added or changed, or asks why eld did something.
+description: How eld works and how to configure it - eld.json, sessions, MCP servers, scheduled jobs, listeners such as iMessage, extensions, the time zone, and backup. Use when the person asks about eld itself, wants a job, session, MCP server or listener added or changed, or asks why eld did something.
 ---
 
 # eld
@@ -12,8 +12,8 @@ and the extensions they choose. It runs as a launchd service in the account it's
 - hosts **listeners**: channels such as iMessage, where each person gets one ongoing conversation (a **thread**);
 - opens the **main** session when someone runs `eld` in a terminal.
 
-Each of these is a pi session made only of what `eld.json` lists for it: its extensions, skills, model, thinking
-level and tools. Nothing else from the account's pi setup loads.
+Each of these is a pi session made only of what `eld.json` lists for it: its extensions, skills, MCP servers, model,
+thinking level and tools. Nothing else from the account's pi setup loads.
 
 ## What you can't do
 
@@ -103,7 +103,7 @@ Change local config only when the person asks.
 ## References
 
 - [onboarding](references/onboarding.md): setting up a new eld by chatting, discovering packages, and first-run order.
-- [configuration](references/configuration.md): `eld.json`, sessions, the time zone, what takes effect when.
+- [configuration](references/configuration.md): `eld.json`, sessions, MCP servers, the time zone, what takes effect when.
 - [jobs](references/jobs.md): job files, schedules, where runs go, debugging a job.
 - [signals](references/signals.md): jobs that wake when something happens, timers, and calibration notes.
 - [proactive](references/proactive.md): deciding whether something deserves the person's attention, and learning from

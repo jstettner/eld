@@ -37,7 +37,8 @@ Before editing `eld.json` for a package:
 
 Some packages ship separate composable pi extensions so each session only gets the capabilities it needs. For example,
 `@eld/google` ships `packages/google/src/calendar.ts` and `packages/google/src/mail.ts` independently — load both in
-full private sessions, or only `calendar.ts` in restricted sessions such as shared group chats.
+full private sessions, or only `calendar.ts` in restricted sessions such as shared group chats. MCP servers configured
+in `~/.pi/agent/mcp.json` opt in per-session with `"mcp": true` (see [configuration](configuration.md)).
 
 ## 4. Set up the proactive loop (optional)
 

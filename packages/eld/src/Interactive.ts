@@ -1,5 +1,6 @@
 import { main } from "@earendil-works/pi-coding-agent"
 import { Effect, FileSystem, Path } from "effect"
+import * as Builtins from "./Builtins.ts"
 import { extension as decisions } from "./Decision/extension.ts"
 import * as Environment from "./Environment/Environment.ts"
 import { extension as environment } from "./Environment/extension.ts"
@@ -41,7 +42,8 @@ export const open = Effect.fn("Interactive.open")(function*() {
   const path = yield* Path.Path
   const settings = yield* SettingsFile.read()
   const exists = yield* fs.exists(home.settings).pipe(Effect.mapError(FileError.unreadable(home.settings)))
-  const session = Settings.under(Settings.mainSession(settings), home.root)
+  const mainSession = Settings.mainSession(settings)
+  const session = Settings.under(mainSession, home.root)
   const index = yield* Skill.index()
 
   yield* Effect.sync(() => process.chdir(home.cwd))
@@ -57,7 +59,8 @@ export const open = Effect.fn("Interactive.open")(function*() {
             index,
             Environment.Fresh.make(!exists)
           ),
-          decisions(Environment.Run.cases.Interactive.make({}), home)
+          decisions(Environment.Run.cases.Interactive.make({}), home),
+          ...Builtins.extensions(mainSession)
         ]
       }),
     catch: Pi.failed("interactive")
