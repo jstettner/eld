@@ -11,9 +11,16 @@ import type * as Signal from "./Signal.ts"
 
 const noteAt = Effect.fn("CalibrationFiles.noteAt")(function*(file: File) {
   const fs = yield* FileSystem.FileSystem
-  const written = yield* fs.exists(file).pipe(Effect.orElseSucceed(() => false))
+  const text = yield* fs.readFileString(file).pipe(Effect.option)
 
-  return { file, written: Calibration.Written.make(written) }
+  return Option.match(text, {
+    onNone: () => ({ file, written: Calibration.Written.make(false) }),
+    onSome: (content) => ({
+      file,
+      written: Calibration.Written.make(true),
+      chars: Calibration.Chars.make(content.length)
+    })
+  })
 })
 
 export const forKinds = Effect.fn("CalibrationFiles.forKinds")(function*(

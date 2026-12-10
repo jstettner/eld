@@ -1,7 +1,7 @@
 # What eld tells you every turn
 
 eld adds one static section, `eld`, to your system prompt (the same all session), and stamps each user message with
-its date, time and time zone (`eld.json`'s `zone`, or the machine's). The first user message on a local day also
+its date, time and time zone (`eld.json`'s `person.zone`, or the machine's). The first user message on a local day also
 carries `Coming days:` with the next week's dates and weekdays, so you look a weekday up rather than work it out.
 `eld` has:
 

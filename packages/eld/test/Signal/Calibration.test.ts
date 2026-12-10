@@ -67,7 +67,7 @@ describe("CalibrationFiles.find", () => {
           {
             kind: "tasks/due",
             guide: fixture("signals-package/signals/due.md"),
-            notes: { file: path.join(home.calibration, "tasks", "due.md"), written: true }
+            notes: { file: path.join(home.calibration, "tasks", "due.md"), written: true, chars: 15 }
           },
           {
             kind: "mail/arrived",
@@ -146,21 +146,26 @@ describe("Calibration.prompt", () => {
   it("doesn't mention decisions when no signal has a subject", () => {
     expect(Calibration.prompt(base, [signal("tasks/due")], calibration, [])).not.toContain("decide tool")
   })
+
+  it("notes when a written calibration file exceeds the character limit", () => {
+    const oversized: Calibration.Calibration = {
+      general: {
+        file: file("general.md"),
+        written: Calibration.Written.make(true),
+        chars: Calibration.Chars.make(Calibration.LIMIT + 250)
+      },
+      kinds: calibration.kinds
+    }
+
+    const prompt = Calibration.prompt(base, [signal("tasks/due")], oversized, [])
+
+    expect(prompt).toContain("4,250/4,000 chars")
+    expect(prompt).toContain("merge/trim")
+  })
 })
 
 describe("Calibration.audit", () => {
   const dir = Directory.make("/calibration")
-
-  it("matches only markdown files inside the calibration folder", () => {
-    expect(Calibration.within(dir, "/calibration/general.md")).toEqual(
-      Option.some(File.make("/calibration/general.md"))
-    )
-    expect(Calibration.within(dir, "/calibration/google/mail.md")).toEqual(
-      Option.some(File.make("/calibration/google/mail.md"))
-    )
-    expect(Calibration.within(dir, "/calibration/general.md.before-i1")).toEqual(Option.none())
-    expect(Calibration.within(dir, "/other/general.md")).toEqual(Option.none())
-  })
 
   it("stays quiet within budget and warns when a calibration file grows past its limit", () => {
     const concise = Calibration.NoteText.make("# Reminders\n\n## One\n\nShort example.\n")

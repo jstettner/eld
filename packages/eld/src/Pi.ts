@@ -427,6 +427,25 @@ export class Pi extends Context.Service<Pi, {
             })
         })
 
+      const withThread = <A, E>(
+        name: Job.SessionName,
+        session: Settings.Session,
+        chat: Environment.Chat,
+        person: Settings.Person,
+        use: (agent: AgentSession) => Effect.Effect<A, E>
+      ) =>
+        Effect.gen(function*() {
+          const directory = yield* ThreadFiles.directory(name, chat.thread)
+          const cwd = yield* chatCwd(chat)
+          const conversation = Conversation.cases.Continued.make({ directory, sent: [] })
+
+          return yield* Effect.acquireUseRelease(
+            open(conversation, cwd, { ...session, mcp: undefined }, chat, person),
+            ({ agent, modelRuntime }) => configure(agent, modelRuntime, session).pipe(Effect.andThen(use(agent))),
+            close
+          )
+        }).pipe(Effect.provide(files))
+
       return Pi.of({
         run: Effect.fn("Pi.run")(function*(
           job: Job.Job,
@@ -496,63 +515,32 @@ export class Pi extends Context.Service<Pi, {
         fresh: Effect.fn("Pi.fresh")(function*(name: Job.SessionName, thread: Thread.Name) {
           yield* ThreadFiles.retire(name, thread)
         }, Effect.provide(files)),
-        status: Effect.fn("Pi.status")(function*(
-          name: Job.SessionName,
-          session: Settings.Session,
-          chat: Environment.Chat,
-          person: Settings.Person
-        ) {
-          const directory = yield* ThreadFiles.directory(name, chat.thread)
-          const cwd = yield* chatCwd(chat)
-          const conversation = Conversation.cases.Continued.make({ directory, sent: [] })
-
-          return yield* Effect.acquireUseRelease(
-            open(conversation, cwd, { ...session, mcp: undefined }, chat, person),
-            ({ agent, modelRuntime }) =>
-              configure(agent, modelRuntime, session).pipe(Effect.map(() => statusOf(agent))),
-            close
-          )
-        }, Effect.provide(files)),
-        compact: Effect.fn("Pi.compact")(function*(
-          name: Job.SessionName,
-          session: Settings.Session,
-          chat: Environment.Chat,
-          person: Settings.Person
-        ) {
-          const directory = yield* ThreadFiles.directory(name, chat.thread)
-          const cwd = yield* chatCwd(chat)
-          const conversation = Conversation.cases.Continued.make({ directory, sent: [] })
-
-          return yield* Effect.acquireUseRelease(
-            open(conversation, cwd, { ...session, mcp: undefined }, chat, person),
-            ({ agent, modelRuntime }) =>
-              configure(agent, modelRuntime, session).pipe(
-                Effect.andThen(
-                  Effect.tryPromise({
-                    try: () => agent.compact(),
-                    catch: (cause) =>
-                      Command.skipped(
-                        Option.getOrElse(
-                          Option.map(decodeMessage(cause), ({ message }) => message),
-                          () => "pi couldn't compact it"
-                        )
-                      )
-                  }).pipe(
-                    Effect.map((result): Command.Compaction =>
-                      Command.Compaction.cases.Compacted.make({
-                        before: Command.Tokens.make(result.tokensBefore),
-                        after: result.estimatedTokensAfter === undefined
-                          ? undefined
-                          : Command.Tokens.make(result.estimatedTokensAfter)
-                      })
-                    ),
-                    Effect.catch(Effect.succeed)
+        status: Effect.fn("Pi.status")((name, session, chat, person) =>
+          withThread(name, session, chat, person, (agent) => Effect.succeed(statusOf(agent)))
+        ),
+        compact: Effect.fn("Pi.compact")((name, session, chat, person) =>
+          withThread(name, session, chat, person, (agent) =>
+            Effect.tryPromise({
+              try: () => agent.compact(),
+              catch: (cause) =>
+                Command.skipped(
+                  Option.getOrElse(
+                    Option.map(decodeMessage(cause), ({ message }) => message),
+                    () => "pi couldn't compact it"
                   )
                 )
+            }).pipe(
+              Effect.map((result): Command.Compaction =>
+                Command.Compaction.cases.Compacted.make({
+                  before: Command.Tokens.make(result.tokensBefore),
+                  after: result.estimatedTokensAfter === undefined
+                    ? undefined
+                    : Command.Tokens.make(result.estimatedTokensAfter)
+                })
               ),
-            close
-          )
-        }, Effect.provide(files))
+              Effect.catch(Effect.succeed)
+            ))
+        )
       })
     })
   )

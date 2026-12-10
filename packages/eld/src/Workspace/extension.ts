@@ -79,7 +79,7 @@ export const extension = (workspace: Directory): InlineExtension => ({
       const resolvedCwd = real(ctx.cwd)
 
       if (Option.isNone(resolvedWorkspace) || Option.isNone(resolvedCwd)) {
-        return { block: true, reason: `this group chat can only access files inside ${workspace}` }
+        return { block: true, reason: `this isolated session can only access files inside ${workspace}` }
       }
 
       const target = Option.match(decodePath(event.input), {
@@ -93,7 +93,7 @@ export const extension = (workspace: Directory): InlineExtension => ({
       })
 
       if (Option.isNone(target)) {
-        return { block: true, reason: `this group chat can only access files inside ${workspace}` }
+        return { block: true, reason: `this isolated session can only access files inside ${workspace}` }
       }
 
       const verdict = Guard.verdict(

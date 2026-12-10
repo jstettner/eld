@@ -1,5 +1,5 @@
 import { Array, Option, Schema } from "effect"
-import { isAbsolute, join, relative } from "node:path"
+import { join, relative } from "node:path"
 import * as Decision from "../Decision/Decision.ts"
 import * as Job from "../Job/Job.ts"
 import type * as Declaration from "../Package/Declaration.ts"
@@ -12,7 +12,7 @@ export const Written = Schema.Boolean.pipe(Schema.brand("CalibrationWritten"))
 
 export type Written = typeof Written.Type
 
-const Chars = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("CalibrationChars"))
+export const Chars = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("CalibrationChars"))
 
 export const NoteText = Schema.String.pipe(Schema.brand("CalibrationText"))
 
@@ -23,14 +23,6 @@ export const Notice = Schema.NonEmptyString.pipe(Schema.brand("CalibrationNotice
 export type Notice = typeof Notice.Type
 
 export const LIMIT = Chars.make(4000)
-
-export const within = (directory: Directory, target: string): Option.Option<File> => {
-  const step = relative(directory, target)
-
-  return step === "" || step.startsWith("..") || isAbsolute(step) || !step.endsWith(".md")
-    ? Option.none()
-    : Option.some(File.make(target))
-}
 
 export const audit = (file: File, text: NoteText, directory: Directory): Option.Option<Notice> => {
   const chars = text.length
@@ -47,7 +39,11 @@ export const audit = (file: File, text: NoteText, directory: Directory): Option.
   )
 }
 
-const Note = Schema.Struct({ file: File, written: Written }).annotate({ identifier: "CalibrationNote" })
+const Note = Schema.Struct({
+  file: File,
+  written: Written,
+  chars: Schema.optional(Chars)
+}).annotate({ identifier: "CalibrationNote" })
 
 type Note = typeof Note.Type
 
@@ -89,7 +85,15 @@ const woke = (decisions: ReadonlyArray<Decision.Entry>) => (signal: Signal.Signa
     ...(signal.subject === undefined ? [] : [standing(decisions, signal.subject)])
   ].join(", ")
 
-const note = ({ file, written }: Note): string => written ? file : `${file} (not written yet)`
+const note = ({ file, written, chars }: Note): string => {
+  if (!written) return `${file} (not written yet)`
+
+  if (chars !== undefined && chars > LIMIT) {
+    return `${file} (${chars.toLocaleString("en-US")}/${LIMIT.toLocaleString("en-US")} chars — merge/trim when editing)`
+  }
+
+  return file
+}
 
 const entry = ({ kind, guide, notes }: Entry): string =>
   [

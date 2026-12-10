@@ -67,7 +67,7 @@ export const verdict = (
   readable: ReadonlyArray<Directory>
 ): Verdict => {
   if (SHELL_TOOLS.has(tool)) {
-    return refused("group workspaces have no shell; use read, grep, find, ls, edit and write")
+    return refused("isolated workspaces have no shell; use read, grep, find, ls, edit and write")
   }
 
   if (!READ_TOOLS.has(tool) && !WRITE_TOOLS.has(tool)) return allowed
@@ -78,5 +78,5 @@ export const verdict = (
 
   if (READ_TOOLS.has(tool) && readable.some((each) => inside(each, target))) return allowed
 
-  return refused(`this group chat can only access files inside ${workspace}`)
+  return refused(`this isolated session can only access files inside ${workspace}`)
 }

@@ -6,7 +6,6 @@ import { Extension, Job, Settings, Thread, Trigger } from "eld"
 import * as Environment from "eld/Environment/Environment"
 import { Home } from "eld/Home"
 import { Pi } from "eld/Pi"
-import * as Calibration from "eld/Signal/Calibration"
 import * as Signal from "eld/Signal/Signal"
 import * as ThreadFiles from "eld/Thread/ThreadFiles"
 import { account } from "./account.ts"
@@ -75,35 +74,6 @@ describe("Pi.layer E2E", () => {
       expect(payload).toContain("America/New_York")
       expect(payload).toContain("Subjects: vault:tasks/Rotate password.md")
       expect(payload).toContain("reminder from proactive")
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
-
-  it.live("surfaces [Calibration] budget notice in tool_result when a session writes an over-budget calibration file", () =>
-    Effect.gen(function*() {
-      const path = yield* Path.Path
-      const home = yield* account()
-      const general = path.join(home.calibration, "general.md")
-
-      const llm = yield* FakeLlm.start([
-        FakeLlm.toolCall("write", {
-          path: general,
-          content: `# General\n\n## One\n\n${"x".repeat(Calibration.LIMIT + 100)}\n`
-        }),
-        FakeLlm.reply("updated")
-      ])
-
-      yield* Effect.flatMap(Pi, (pi) =>
-        pi.turn(
-          Job.SessionName.make("imessage"),
-          sessionConfig(llm.model),
-          dmChat("+15550004444"),
-          {},
-          { text: Thread.Text.make("update calibration"), images: [] },
-          Option.none()
-        )).pipe(Effect.provide(Pi.layer), Effect.provideService(Home, home))
-
-      expect(llm.requests).toHaveLength(2)
-      expect(llm.requests[1] ?? "").toContain("[Calibration]")
-      expect(llm.requests[1] ?? "").toContain("general.md")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
   it.live("emits session_shutdown to loaded extensions when a turn finishes", () =>

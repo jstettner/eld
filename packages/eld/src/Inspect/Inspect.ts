@@ -161,14 +161,15 @@ const subsection = (
   rows: ReadonlyArray<readonly [string, string]>
 ): ReadonlyArray<string> => rows.length === 0 ? [] : [`  ${title}`, ...aligned("    ", rows)]
 
-const resourceRow = (resource: Resource, suffix: Option.Option<string>): readonly [string, string] => {
-  const label = Layer.match(resource.layer, {
-    Local: () => "",
-    Runtime: ({ package: pkg }) => pkg?.name ?? ""
-  })
+const resourceRow = (resource: Resource): readonly [string, string] => [
+  Layer.match(resource.layer, { Local: () => "", Runtime: ({ package: pkg }) => pkg?.name ?? "" }),
+  resource.path
+]
 
-  return [label, Option.match(suffix, { onNone: () => resource.path, onSome: (text) => `${resource.path} ${text}` })]
-}
+const splitRows = (resources: ReadonlyArray<Resource>) => ({
+  runtime: resources.flatMap((each) => isRuntime(each) ? [resourceRow(each)] : []),
+  local: resources.flatMap((each) => isLocal(each) ? [resourceRow(each)] : [])
+})
 
 const triggerText = (trigger: Trigger.Trigger): string =>
   Trigger.Trigger.match(trigger, {
@@ -226,15 +227,11 @@ const personNote = (person: Settings.Person): Option.Option<string> => {
 }
 
 export const formatOverview = (report: Overview): string => {
-  const runtimeWorkers = report.workers.filter(({ resource }) => isRuntime(resource))
-  const localWorkers = report.workers.filter(({ resource }) => isLocal(resource))
+  const modules = splitRows(report.workers.map(({ resource }) => resource))
 
   const runtime = [
     ...coreLines(report.skill),
-    ...subsection(
-      "modules",
-      runtimeWorkers.map((worker) => resourceRow(worker.resource, Option.none()))
-    ),
+    ...subsection("modules", modules.runtime),
     ...subsection("packages", report.packages.map((pkg): readonly [string, string] => [pkg.name, pkg.directory])),
     ...subsection(
       "signal guides",
@@ -254,10 +251,7 @@ export const formatOverview = (report: Overview): string => {
 
   const local = [
     ...aligned("  ", localTop),
-    ...subsection(
-      "modules",
-      localWorkers.map((worker) => resourceRow(worker.resource, Option.none()))
-    ),
+    ...subsection("modules", modules.local),
     ...subsection(
       "sessions",
       report.sessions.map((each): readonly [string, string] => [each.name, describeSession(each)])
@@ -281,11 +275,8 @@ export const formatOverview = (report: Overview): string => {
 export const formatSession = (report: Session): string => {
   const details = sessionDetails(report.settings)
   const heading = details.length === 0 ? `Session: ${report.name}` : `Session: ${report.name} (${details.join(", ")})`
-
-  const runtimeExtensions = report.extensions.filter(isRuntime)
-  const localExtensions = report.extensions.filter(isLocal)
-  const runtimeSkills = report.skills.filter(isRuntime)
-  const localSkills = report.skills.filter(isLocal)
+  const extensions = splitRows(report.extensions)
+  const skills = splitRows(report.skills)
 
   const guides = report.calibration === undefined
     ? []
@@ -309,8 +300,8 @@ export const formatSession = (report: Session): string => {
 
   const runtime = [
     ...coreLines(report.skill),
-    ...subsection("extensions", runtimeExtensions.map((resource) => resourceRow(resource, Option.none()))),
-    ...subsection("skills", runtimeSkills.map((resource) => resourceRow(resource, Option.none()))),
+    ...subsection("extensions", extensions.runtime),
+    ...subsection("skills", skills.runtime),
     ...subsection("signal guides", guides)
   ]
 
@@ -329,8 +320,8 @@ export const formatSession = (report: Session): string => {
 
   const local = [
     ...aligned("  ", localTop),
-    ...subsection("extensions", localExtensions.map((resource) => resourceRow(resource, Option.none()))),
-    ...subsection("skills", localSkills.map((resource) => resourceRow(resource, Option.none()))),
+    ...subsection("extensions", extensions.local),
+    ...subsection("skills", skills.local),
     ...subsection("jobs", report.jobs.map((job) => jobRow(report.home, job, false))),
     ...subsection("calibration", calibrationRows)
   ]
