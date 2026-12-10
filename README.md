@@ -38,8 +38,9 @@ The core imports none of these. `eld.json` decides what loads. Drop any of them,
 
 | Package                                    | What it ships                                                                                                                                                                                                                    |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`eld`](packages/eld)                      | The CLI, `launchd` daemon, job/signal runner, `decide`/`held` tools, secrets, git backups, `eld` skill, and terminal style.                                                                                                      |
-| [`@eld/sdk`](packages/sdk)                 | Publishable extension SDK (`Extension.sensor`, `Extension.runtime`, `Home`, `SecretsFile`, `Redaction`, and signal schemas) for external repositories.                                                                           |
+| [`eld`](packages/eld)                      | The CLI, `launchd` daemon, job/signal runner, `decide`/`held` tools, secrets, `eld` skill, and terminal style.                                                                                                                   |
+| [`@eld/sdk`](packages/sdk)                 | Publishable extension SDK (`Extension.sensor`, `Extension.config`, `Extension.storage`, `Extension.runtime`, `Home`, `SecretsFile`, `Redaction`, and signal schemas) for external repositories.                                  |
+| [`@eld/backup`](packages/backup)           | Scheduled git backups (`packages.backup`), `eld-backup` CLI (`run`, `status`, `export`, `import`), secret redaction, and backup skill.                                                                                           |
 | [`@eld/bluebubbles`](packages/bluebubbles) | iMessage listener via BlueBubbles Server, allowlisted threads, `send_message` tool, and an Apple Shortcuts send fallback.                                                                                                        |
 | [`@eld/google`](packages/google)           | `eld-google` CLI, skill, and sensor for Gmail + Calendar (`google/mail`, `google/calendar`, `google/upcoming`, `google/ended`).                                                                                                  |
 | [`@eld/memory`](packages/memory)           | Compact, character-capped `user` and `memory` files in every prompt; if it fills up, the agent has to prune before adding.                                                                                                       |
@@ -133,8 +134,8 @@ export default Extension.make({
   name: "my-channel",
   channel: "Replies are sent as plain text.",
   config: MyConfig,
-  run: (config, eld) => /* listen, and call eld.turn(thread, text) */,
-  send: (config, notes, to, text) => /* deliver, then notes.note(thread, text) */
+  run: (config, eld) => /* listen, and call eld.turn({ session, thread, message }) */,
+  send: (config, notes, to, text) => /* deliver, then notes.note(session, thread, text) */
 })
 ```
 

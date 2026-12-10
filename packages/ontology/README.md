@@ -25,12 +25,14 @@ jobs it wakes.
 "extensions": ["/opt/eld/packages/ontology/src/reminders.ts"]
 ```
 
-You can configure optional settings under `packages.ontology` in `eld.json`:
+You can configure optional settings under `packages.ontology.config` in `eld.json`:
 
 ```json
 "packages": {
   "ontology": {
-    "maxBashNotes": 20
+    "config": {
+      "maxBashNotes": 20
+    }
   }
 }
 ```

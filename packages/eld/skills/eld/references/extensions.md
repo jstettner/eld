@@ -21,10 +21,11 @@ extension (`src/extension.ts`, the `send_message` tool) and a skill; ontology sh
 ## Bringing your own
 
 Any path works: a pi extension or skill from anywhere eld can read, or an eld extension module. External packages can
-import `@eld/sdk` for `Extension.sensor`, `Extension.runtime`, `Home`, `SecretsFile`, and signal schemas without
-depending on the eld daemon. When an external package's npm name differs from its sensor name, set `"eld": { "name":
-"<sensor-name>", "signals": { ... } }` in its `package.json`. Code you can write to is code you can change, so a
-person who wants extensions out of the agent's reach keeps them somewhere eld can only read.
+import `@eld/sdk` for `Extension.sensor`, `Extension.config`, `Extension.storage`, `Extension.runtime`, `Home`,
+`SecretsFile`, and signal schemas without depending on the eld daemon. When an external package's npm name differs from
+its sensor name, set `"eld": { "name": "<sensor-name>", "signals": { ... } }` in its `package.json`. Code you can write
+to is code you can change, so a person who wants extensions out of the agent's reach keeps them somewhere eld can only
+read.
 
 ## Writing an eld extension
 
@@ -35,8 +36,8 @@ export default Extension.make({
   name: "my-channel",
   channel: "Your reply is sent as …",
   config: MyConfig,
-  run: (config, eld) => /* listen, and call eld.turn(thread, { text, images }, Option.none()) for each message */,
-  send: (config, notes, to, text) => /* send text to someone, then notes.note(thread, text) */
+  run: (config, eld) => /* listen, and call eld.turn({ session, thread, message: { text, images } }) for each message */,
+  send: (config, notes, to, text) => /* send text to someone, then notes.note(session, thread, text) */
 })
 ```
 

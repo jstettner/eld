@@ -1,0 +1,44 @@
+# @eld/backup
+
+Scheduled git backups and redacted tar export/import for eld:
+
+- **A daemon sensor (`src/eld.ts`)**: runs inside eld on a schedule, staging `~/.eld`, pi config (`APPEND_SYSTEM.md`,
+  `models.json`, `settings.json`), and any folders declared by packages (like `~/ontology` with its git history) into a
+  private git remote.
+- **`eld-backup` CLI (`src/bin.ts`)**: `run`, `status`, `export`, and `import`.
+- **The `backup` skill (`skills/backup`)**: teaches sessions how to set up, inspect, and restore backups.
+
+## Setup
+
+Add `backup` under `packages` in `~/.eld/eld.json`:
+
+```json
+{
+  "packages": {
+    "backup": {
+      "module": "/opt/eld/packages/backup/src/eld.ts",
+      "config": {
+        "to": "https://github.com/<person>/eld-backup.git",
+        "token": { "secret": "backup-token" },
+        "every": 240
+      }
+    }
+  }
+}
+```
+
+| Key     |                                                                                                         |
+| ------- | ------------------------------------------------------------------------------------------------------- |
+| `to`    | Private git remote URL over HTTPS                                                                       |
+| `token` | Fine-grained token for that repo (`Contents: read and write`), saved with `eld secret set backup-token` |
+| `every` | Minutes between backups, default `240`                                                                  |
+
+Put a thin wrapper on your `PATH` (for example `~/.local/bin/eld-backup`):
+
+```sh
+#!/bin/sh
+exec node /opt/eld/packages/backup/src/bin.ts "$@"
+```
+
+Secrets (`secrets.json`) and pi logins (`auth.json`) are never backed up, and literal secrets in `eld.json` are redacted
+before staging. See [`skills/backup/SKILL.md`](skills/backup/SKILL.md) for remote ruleset setup and restore steps.

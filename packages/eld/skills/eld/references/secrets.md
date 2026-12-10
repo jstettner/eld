@@ -19,7 +19,7 @@ Anywhere in `eld.json`, an object that is exactly `{ "secret": "<name>" }` stand
 ```
 
 ```json
-"config": { "password": { "secret": "bluebubbles-password" }, "allow": ["+15551234567"], "home": "+15551234567" }
+"config": { "session": "imessage", "password": { "secret": "bluebubbles-password" }, "allow": ["+15551234567"], "owner": "+15551234567" }
 ```
 
 eld fills references in when it reads `eld.json`. A reference to a secret that isn't saved stops `eld.json` from

@@ -38,6 +38,7 @@ Calendar in a shared group chat session with no `bash` or Gmail:
     "skills": ["/opt/eld/packages/google/skills/google"]
   },
   "group": {
+    "isolated": true,
     "tools": [
       "calendar_list",
       "calendar_get",
@@ -74,13 +75,15 @@ Load the skill in the sessions that should use Google:
 
 ### Sensor
 
-Add the sensor in `eld.json`:
+Add the sensor under `packages` in `eld.json`:
 
 ```json
-"sensors": [{
-  "module": "/opt/eld/packages/google/src/eld.ts",
-  "config": { "calendars": ["primary", "someone@example.com"], "mailEvery": 2, "calendarEvery": 5 }
-}]
+"packages": {
+  "google": {
+    "module": "/opt/eld/packages/google/src/eld.ts",
+    "config": { "calendars": ["primary", "someone@example.com"], "mailEvery": 2, "calendarEvery": 5 }
+  }
+}
 ```
 
 It checks mail every 2 minutes and calendars every 5 (the defaults). On its first start it records where things
