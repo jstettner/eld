@@ -90,7 +90,7 @@ describe("SettingsFile.read with secrets", () => {
       const fs = yield* FileSystem.FileSystem
       const home = yield* homeIn()
 
-      yield* fs.writeFileString(home.settings, JSON.stringify({ zone: { secret: "backup-token" } }))
+      yield* fs.writeFileString(home.settings, JSON.stringify({ person: { zone: { secret: "backup-token" } } }))
       yield* SecretsFile.set(token, Redacted.make("Not/A_Zone_github_pat_123")).pipe(Effect.provideService(Home, home))
 
       const error = yield* SettingsFile.read().pipe(Effect.provideService(Home, home), Effect.flip)

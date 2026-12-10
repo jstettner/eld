@@ -12,9 +12,9 @@ or core internals:
   redaction for `Schema.RedactedFromValue` fields.
 - `Extension.runtime`: builds a per-session `ManagedRuntime` inside a pi extension factory and disposes it on
   `session_shutdown`.
-- `Extension.sensorStorage`, `Extension.sensorConfig`, and `Extension.packageConfig`: let a package's pi extension
-  locate its sensor's storage directory (`<ELD_HOME>/sensors/<name>`) and read its own config from `eld.json`
-  (`sensors[].config` or `packages.<name>`) without parsing `eld.json` by hand.
+- `Extension.storage` and `Extension.config`: let a package's pi extension locate its storage directory
+  (`<ELD_HOME>/packages/<name>`) and read its own config from `eld.json` (`packages.<name>.config`) without parsing
+  `eld.json` by hand.
 - `Home`: Effect `Context.Service` resolving `ELD_HOME` (default `~/.eld`) and its paths (`settings`, `secrets`,
   `signals`, `root`).
 - `Secrets` and `SecretsFile`: read and resolve named secrets from `~/.eld/secrets.json` without exposing secret values

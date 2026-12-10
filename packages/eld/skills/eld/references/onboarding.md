@@ -9,7 +9,7 @@ secrets.
 Ask for:
 
 - Their name (stored as `person.name`).
-- Their IANA time zone (stored as `zone`, such as `America/New_York` or `America/Los_Angeles`).
+- Their IANA time zone (stored as `person.zone`, such as `America/New_York` or `America/Los_Angeles`).
 - Which model they want for `main` (the interactive terminal), and whether they want a separate model for background
   work (`proactive`) or chats (`imessage`). Check what models pi has configured in this account rather than guessing.
 
@@ -125,8 +125,8 @@ Example `eld.json` snippet (replace `/path/to/eld`, phone numbers, and names wit
       ]
     }
   },
-  "listeners": [
-    {
+  "packages": {
+    "bluebubbles": {
       "module": "/path/to/eld/packages/bluebubbles/src/eld.ts",
       "session": "imessage",
       "groupSession": "imessage-group",
@@ -141,7 +141,7 @@ Example `eld.json` snippet (replace `/path/to/eld`, phone numbers, and names wit
         }
       }
     }
-  ]
+  }
 }
 ```
 

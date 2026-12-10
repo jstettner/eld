@@ -4,8 +4,8 @@ A listener is a channel eld answers on, such as iMessage through BlueBubbles. Ea
 `eld.json`:
 
 ```json
-"listeners": [
-  {
+"packages": {
+  "bluebubbles": {
     "module": "/opt/eld/packages/bluebubbles/src/eld.ts",
     "session": "imessage",
     "groupSession": "imessage-group",
@@ -16,7 +16,7 @@ A listener is a channel eld answers on, such as iMessage through BlueBubbles. Ea
       "trusted": ["+15557654321"]
     }
   }
-]
+}
 ```
 
 | Key            |                                                                                                                                    |
@@ -72,13 +72,13 @@ Anything else, even "/new please", goes to the model as an ordinary message.
 ## Texts that arrive while eld is down
 
 A listener that supports it catches up when it starts: BlueBubbles answers texts that arrived while eld was stopped,
-up to a day old, once each. On its first start it answers nothing from before. Each listener keeps what it needs for
-this in its own folder, `listeners/<name>/` in eld's home.
+up to a day old, once each. On its first start it answers nothing from before. Each package keeps what it needs for
+this in its own folder, `packages/<name>/` in eld's home.
 
 ## Sending without being asked
 
-- `eld send [--to <who>] <text>` sends through the first listener, without a model. Without `--to`, it goes to the
-  listener's owner (for BlueBubbles, `config.owner`).
+- `eld send [--to <who>] <text>` sends through eld's channel package, without a model. Without `--to`, it goes to the
+  channel's owner (for BlueBubbles, `config.owner`).
 - A session with the listener's pi extension can send with its tool. BlueBubbles ships
   `packages/bluebubbles/src/extension.ts`, which adds `send_message`.
 - Only people the listener allows can be texted. BlueBubbles only answers direct texts from and sends to its `allow`

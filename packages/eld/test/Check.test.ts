@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, FileSystem, Path, Result } from "effect"
-import { Job, Settings } from "eld"
+import { Extension, Job, Settings } from "eld"
 import * as Check from "eld/Check"
 import { Home } from "eld/Home"
 import * as JobFiles from "eld/Job/JobFiles"
@@ -25,7 +25,29 @@ describe("Check.sessions", () => {
   })
 })
 
-const listener = (session: string, groupSession?: string): Settings.Listener => ({
+describe("Check.sessionExtends", () => {
+  const file = File.make("/Users/eld/.eld/eld.json")
+
+  it("reports missing extends targets and cycles", () => {
+    const broken: Settings.Settings = {
+      ...Settings.empty,
+      sessions: {
+        [Job.SessionName.make("main")]: { extensions: [], skills: [] },
+        [Job.SessionName.make("ok")]: { extends: Job.SessionName.make("main"), extensions: [], skills: [] },
+        [Job.SessionName.make("orphan")]: { extends: Job.SessionName.make("ghost"), extensions: [], skills: [] },
+        [Job.SessionName.make("loop")]: { extends: Job.SessionName.make("loop"), extensions: [], skills: [] }
+      }
+    }
+
+    const problems = Check.sessionExtends(file, broken)
+
+    expect(problems).toHaveLength(2)
+    expect(problems[0]?.message).toContain("ghost")
+    expect(problems[1]?.message).toContain("cycle")
+  })
+})
+
+const channelPackage = (session: string, groupSession?: string): Settings.Package => ({
   module: Settings.ResourcePath.make("extensions/channel.ts"),
   session: Job.SessionName.make(session),
   groupSession: groupSession === undefined ? undefined : Job.SessionName.make(groupSession),
@@ -34,25 +56,32 @@ const listener = (session: string, groupSession?: string): Settings.Listener => 
 
 const settingsWith = (
   sessions: ReadonlyArray<string>,
-  listeners: ReadonlyArray<Settings.Listener>
+  packages: ReadonlyArray<readonly [string, Settings.Package]>
 ): Settings.Settings => ({
   ...Settings.empty,
   sessions: Object.fromEntries(sessions.map((name) => [Job.SessionName.make(name), { extensions: [], skills: [] }])),
-  listeners
+  packages: Object.fromEntries(packages.map(([name, pkg]) => [Extension.Name.make(name), pkg]))
 })
 
-describe("Check.listenerSessions", () => {
+describe("Check.packageSessions", () => {
   const file = File.make("/Users/eld/.eld/eld.json")
 
-  it("accepts listeners whose session and optional groupSession are defined", () => {
-    const ok = settingsWith(["direct", "groups"], [listener("direct", "groups"), listener("direct")])
+  it("accepts packages whose session and optional groupSession are defined", () => {
+    const ok = settingsWith(["direct", "groups"], [
+      ["alpha", channelPackage("direct", "groups")],
+      ["beta", channelPackage("direct")]
+    ])
 
-    expect(Check.listenerSessions(file, ok)).toEqual([])
+    expect(Check.packageSessions(file, ok)).toEqual([])
   })
 
-  it("reports missing listener session and missing groupSession", () => {
-    const broken = settingsWith(["direct"], [listener("missing-direct", "missing-group"), listener("direct", "ghost")])
-    const problems = Check.listenerSessions(file, broken)
+  it("reports missing package session and missing groupSession", () => {
+    const broken = settingsWith(["direct"], [
+      ["alpha", channelPackage("missing-direct", "missing-group")],
+      ["beta", channelPackage("direct", "ghost")]
+    ])
+
+    const problems = Check.packageSessions(file, broken)
 
     expect(problems).toHaveLength(3)
     expect(problems.map((problem) => problem.file)).toEqual([file, file, file])

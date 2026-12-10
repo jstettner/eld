@@ -25,7 +25,7 @@ pasting secrets. Tell them the exact steps instead of trying.
 
 | Path (under eld's home, `~/.eld` unless `ELD_HOME` says otherwise) | What                                                                                                                                   |
 | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `eld.json`                                                         | Sessions, listeners, time zone. See [configuration](references/configuration.md).                                                      |
+| `eld.json`                                                         | Person, sessions, packages. See [configuration](references/configuration.md).                                                          |
 | `jobs/<name>.md`                                                   | One job each. See [jobs](references/jobs.md).                                                                                          |
 | `skills/<name>/`                                                   | Local skills the person added, listed in `eld.json`.                                                                                   |
 | `secrets.json`                                                     | Passwords and tokens, which `eld.json` refers to by name. Never read it. See [secrets](references/secrets.md).                         |
@@ -46,7 +46,7 @@ pasting secrets. Tell them the exact steps instead of trying.
 | `eld check`                                 | Checks `eld.json`, every job file, and each session's skills and extensions the way a run loads them.    |
 | `eld inspect [session]`                     | Shows what comes from eld's runtime and packages vs. the person's local config (overall or per session). |
 | `eld run <job>`                             | Runs a job now, whatever its schedule.                                                                   |
-| `eld send [--to <who>] <text>`              | Sends a message through the first listener, with no model involved.                                      |
+| `eld send [--to <who>] <text>`              | Sends a message through eld's channel package, with no model involved.                                   |
 | `eld start`                                 | Runs the service in the foreground (launchd normally does this; never run it in the background).         |
 | `eld status`                                | Shows whether eld's daemon is running, with its PID and start time.                                      |
 | `eld restart`                               | Restarts the running daemon through `eld.sock` so launchd respawns it with new code or config.           |
@@ -87,7 +87,7 @@ asks why eld did something or asks to change how it behaves (run `eld inspect` o
   workaround—name the package and file as a change for the eld repo instead.
 - **Local config (this person's setup):** `eld.json`, `jobs/`, local `skills/` and extensions inside eld's home,
   `calibration/`, memory, and the soul (`~/.pi/agent/APPEND_SYSTEM.md`). State files (`state.json`, `signals/`,
-  `decisions.jsonl`, `listeners/`) belong to the runtime; don't edit them.
+  `decisions.jsonl`, `packages/`) belong to the runtime; don't edit them.
 
 ## Changing eld
 

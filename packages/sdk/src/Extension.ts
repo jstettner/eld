@@ -137,39 +137,26 @@ export const runtime = <R, E>(pi: ExtensionAPI, layer: Layer.Layer<R, E>) => {
   return managed
 }
 
-export const sensorStorage = Effect.fn("Extension.sensorStorage")(function*(name: Name) {
+export const storage = Effect.fn("Extension.storage")(function*(name: Name) {
   const home = yield* Home
   const path = yield* Path.Path
 
-  return Directory.make(path.join(home.root, "sensors", name))
+  return Directory.make(path.join(home.root, "packages", name))
 })
 
 export const ResourcePath = Schema.NonEmptyString.pipe(Schema.brand("ResourcePath"))
 
 export type ResourcePath = typeof ResourcePath.Type
 
-const SensorEntry = Schema.Struct({
-  module: ResourcePath,
+const PackageEntry = Schema.Struct({
   config: Schema.optional(Schema.Json)
-}).annotate({ identifier: "SensorSettingsEntry" })
-
-const SettingsSensors = Schema.fromJsonString(Schema.Struct({
-  sensors: Schema.optional(Schema.Array(SensorEntry))
-})).annotate({ identifier: "SettingsSensors" })
-
-const decodeSettingsSensors = Schema.decodeUnknownOption(SettingsSensors)
+}).annotate({ identifier: "PackageSettingsEntry" })
 
 const SettingsPackages = Schema.fromJsonString(Schema.Struct({
-  packages: Schema.optional(Schema.Record(Name, Schema.Json))
+  packages: Schema.optional(Schema.Record(Name, PackageEntry))
 })).annotate({ identifier: "SettingsPackages" })
 
 const decodeSettingsPackages = Schema.decodeUnknownOption(SettingsPackages)
-
-const isWithin = (path: Path.Path, candidate: string, root: Directory): boolean => {
-  const relative = path.relative(root, candidate)
-
-  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative)
-}
 
 const decodeWithSecrets = Effect.fn("Extension.decodeWithSecrets")(function*<C, I>(
   raw: Schema.Json,
@@ -182,33 +169,7 @@ const decodeWithSecrets = Effect.fn("Extension.decodeWithSecrets")(function*<C, 
   return Schema.decodeUnknownOption(schema)(input)
 })
 
-export const sensorConfig = Effect.fn("Extension.sensorConfig")(function*<C, I>(
-  packageRoot: Directory,
-  schema: Schema.Codec<C, I>
-) {
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const home = yield* Home
-
-  if (!(yield* fs.exists(home.settings).pipe(Effect.mapError(FileError.unreadable(home.settings))))) {
-    return Option.none<C>()
-  }
-
-  const text = yield* fs.readFileString(home.settings).pipe(Effect.mapError(FileError.unreadable(home.settings)))
-  const parsed = decodeSettingsSensors(text)
-
-  if (Option.isNone(parsed)) return Option.none<C>()
-
-  const matching = (parsed.value.sensors ?? []).find((entry) =>
-    isWithin(path, path.resolve(home.root, entry.module), packageRoot)
-  )
-
-  if (matching === undefined || matching.config === undefined) return Option.none<C>()
-
-  return yield* decodeWithSecrets(matching.config, schema)
-})
-
-export const packageConfig = Effect.fn("Extension.packageConfig")(function*<C, I>(
+export const config = Effect.fn("Extension.config")(function*<C, I>(
   name: Name,
   schema: Schema.Codec<C, I>
 ) {
@@ -224,9 +185,9 @@ export const packageConfig = Effect.fn("Extension.packageConfig")(function*<C, I
 
   if (Option.isNone(parsed)) return Option.none<C>()
 
-  const entry = parsed.value.packages?.[name]
+  const raw = parsed.value.packages?.[name]?.config
 
-  if (entry === undefined) return Option.none<C>()
+  if (raw === undefined) return Option.none<C>()
 
-  return yield* decodeWithSecrets(entry, schema)
+  return yield* decodeWithSecrets(raw, schema)
 })

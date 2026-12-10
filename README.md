@@ -66,8 +66,7 @@ Create `~/.eld/eld.json` (or point `ELD_HOME` wherever you want):
 
 ```json
 {
-  "person": { "name": "Rosa Alvarez" },
-  "zone": "America/New_York",
+  "person": { "name": "Rosa Alvarez", "zone": "America/New_York" },
   "sessions": {
     "main": {
       "model": "anthropic/claude-opus-4-6",
@@ -75,8 +74,8 @@ Create `~/.eld/eld.json` (or point `ELD_HOME` wherever you want):
       "extensions": ["/path/to/eld/packages/memory/src/extension.ts"]
     },
     "proactive": {
-      "model": "anthropic/claude-sonnet-4-6",
-      "extensions": ["/path/to/eld/packages/memory/src/extension.ts"]
+      "extends": "main",
+      "model": "google/gemini-neon"
     }
   }
 }
@@ -111,7 +110,7 @@ eld check                       validate eld.json, jobs, skills, and extensions
 eld inspect [session]           show runtime vs. local config (overall or one session)
 eld jobs                        list jobs and when each runs next
 eld run <job>                   run a job right now, ignoring its schedule
-eld send [--to <who>] <text>    send through the first listener, no model involved
+eld send [--to <who>] <text>    send through eld's channel package, no model involved
 eld start | status | restart    run in foreground, check daemon, or restart via eld.sock
 eld install | uninstall         install or remove the macOS launchd service
 eld secret set|list|remove      store tokens outside eld.json (mode 600)

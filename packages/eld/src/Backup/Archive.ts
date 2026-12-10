@@ -1,11 +1,10 @@
-import { Effect, FileSystem, Path, Schema } from "effect"
+import { Effect, FileSystem, Path, Record, Schema } from "effect"
 import { userInfo } from "node:os"
 import * as FileError from "../FileError.ts"
 import { Home } from "../Home.ts"
-import * as Listeners from "../Listeners.ts"
 import * as Declaration from "../Package/Declaration.ts"
+import * as Packages from "../Packages.ts"
 import { Directory } from "../Paths.ts"
-import * as Sensors from "../Sensors.ts"
 import * as Settings from "../Settings/Settings.ts"
 import * as SettingsFile from "../Settings/SettingsFile.ts"
 import * as BackupError from "./BackupError.ts"
@@ -65,19 +64,15 @@ const withoutSecrets = Effect.fn("Archive.withoutSecrets")(function*(written: st
 export const bundleOf = (extra: Extra) => `${extra.package}/${extra.name}.bundle`
 
 const redacted = Effect.fn("Archive.redacted")(function*(settings: Settings.Settings) {
-  const listeners = yield* Effect.forEach(settings.listeners, (listener) =>
-    Listeners.load(listener).pipe(
-      Effect.flatMap((extension) => extension.redact(listener.config)),
-      Effect.map((config) => ({ ...listener, config }))
-    ))
+  const packages = yield* Effect.forEach(
+    Record.toEntries(settings.packages),
+    ([name, pkg]) =>
+      Packages.redact(name, pkg).pipe(
+        Effect.map((config): readonly [typeof name, Settings.Package] => [name, { ...pkg, config }])
+      )
+  )
 
-  const sensors = yield* Effect.forEach(settings.sensors, (sensor) =>
-    Sensors.load(sensor).pipe(
-      Effect.flatMap((each) => each.redact(sensor.config)),
-      Effect.map((config) => ({ ...sensor, config }))
-    ))
-
-  return { ...settings, listeners, sensors }
+  return { ...settings, packages: Record.fromEntries(packages) }
 })
 
 export const stage = Effect.fn("Archive.stage")(function*(staging: Directory, agentDir: Directory) {

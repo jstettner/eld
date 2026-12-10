@@ -18,7 +18,9 @@ const fixture = fileURLToPath(new URL("./fixtures/RecordingExtension.ts", import
 
 const withListener = {
   sessions: { imessage: {} },
-  listeners: [{ module: fixture, session: "imessage", config: { failFirst: false, threads: [] } }]
+  packages: {
+    recording: { module: fixture, session: "imessage", config: { failFirst: false, threads: [] } }
+  }
 }
 
 const homeIn = Effect.fn(function*(settings: typeof Settings.Settings.Encoded) {
@@ -103,7 +105,7 @@ describe("Relay", () => {
         Effect.flip
       )
 
-      expect(error._tag).toBe("NoListener")
+      expect(error._tag).toBe("NoChannel")
     }).pipe(Effect.scoped, Effect.provide(services)))
 
   it.live("takes over a socket left behind, and lets only its own account connect", () =>

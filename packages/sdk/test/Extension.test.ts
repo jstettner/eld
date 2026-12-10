@@ -3,7 +3,6 @@ import { describe, expect, it } from "@effect/vitest"
 import { ConfigProvider, Effect, FileSystem, Layer, Option, Path, Redacted, Result, Schema } from "effect"
 import * as Extension from "../src/Extension.ts"
 import { Home } from "../src/Home.ts"
-import { Directory } from "../src/Paths.ts"
 
 const SampleConfig = Schema.Struct({
   endpoint: Schema.NonEmptyString,
@@ -49,65 +48,20 @@ describe("Extension.sensor", () => {
     }))
 })
 
-describe("Extension.sensorStorage", () => {
-  it.effect("resolves the sensor directory under ELD_HOME", () =>
+describe("Extension.storage", () => {
+  it.effect("resolves the package storage directory under ELD_HOME", () =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const root = yield* fs.makeTempDirectoryScoped()
-      const storage = yield* Extension.sensorStorage(Extension.Name.make("sample")).pipe(Effect.provide(withHome(root)))
+      const storage = yield* Extension.storage(Extension.Name.make("sample")).pipe(Effect.provide(withHome(root)))
 
-      expect(storage).toBe(path.join(root, "sensors", "sample"))
+      expect(storage).toBe(path.join(root, "packages", "sample"))
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })
 
-describe("Extension.sensorConfig", () => {
-  it.effect("reads and decodes the matching package's sensor config from eld.json, resolving secrets", () =>
-    Effect.gen(function*() {
-      const fs = yield* FileSystem.FileSystem
-      const path = yield* Path.Path
-      const root = yield* fs.makeTempDirectoryScoped()
-      const pkg = Directory.make(path.join(root, "my-pkg"))
-
-      yield* fs.writeFileString(path.join(root, "secrets.json"), JSON.stringify({ "sample-token": "secret-value" }))
-      yield* fs.writeFileString(
-        path.join(root, "eld.json"),
-        JSON.stringify({
-          sensors: [
-            { module: "/other/sensor.ts", config: { endpoint: "https://wrong.test", token: "wrong" } },
-            {
-              module: path.join(pkg, "src", "sensor.ts"),
-              config: { endpoint: "https://right.test", token: { secret: "sample-token" } }
-            }
-          ]
-        })
-      )
-
-      const found = yield* Extension.sensorConfig(pkg, SampleConfig).pipe(Effect.provide(withHome(root)))
-
-      expect(Option.isSome(found)).toBe(true)
-
-      if (Option.isSome(found)) {
-        expect(found.value.endpoint).toBe("https://right.test")
-        expect(Redacted.value(found.value.token)).toBe("secret-value")
-      }
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
-
-  it.effect("returns none when eld.json is missing or has no matching sensor", () =>
-    Effect.gen(function*() {
-      const fs = yield* FileSystem.FileSystem
-      const path = yield* Path.Path
-      const root = yield* fs.makeTempDirectoryScoped()
-      const pkg = Directory.make(path.join(root, "my-pkg"))
-
-      expect(Option.isNone(yield* Extension.sensorConfig(pkg, SampleConfig).pipe(Effect.provide(withHome(root))))).toBe(
-        true
-      )
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
-})
-
-describe("Extension.packageConfig", () => {
-  it.effect("reads and decodes packages.<name> from eld.json, resolving secrets", () =>
+describe("Extension.config", () => {
+  it.effect("reads and decodes packages.<name>.config from eld.json, resolving secrets", () =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
@@ -118,13 +72,16 @@ describe("Extension.packageConfig", () => {
         path.join(root, "eld.json"),
         JSON.stringify({
           packages: {
-            other: { endpoint: "https://other.test", token: "other" },
-            sample: { endpoint: "https://right.test", token: { secret: "pkg-token" } }
+            other: { module: "/other/sensor.ts", config: { endpoint: "https://other.test", token: "other" } },
+            sample: {
+              module: "/my-pkg/src/sensor.ts",
+              config: { endpoint: "https://right.test", token: { secret: "pkg-token" } }
+            }
           }
         })
       )
 
-      const found = yield* Extension.packageConfig(Extension.Name.make("sample"), SampleConfig).pipe(
+      const found = yield* Extension.config(Extension.Name.make("sample"), SampleConfig).pipe(
         Effect.provide(withHome(root))
       )
 
@@ -136,7 +93,7 @@ describe("Extension.packageConfig", () => {
       }
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
-  it.effect("returns none when eld.json is missing, the package entry is absent, or decoding fails", () =>
+  it.effect("returns none when eld.json is missing, the package entry has no config, or decoding fails", () =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
@@ -144,7 +101,7 @@ describe("Extension.packageConfig", () => {
 
       expect(
         Option.isNone(
-          yield* Extension.packageConfig(Extension.Name.make("sample"), SampleConfig).pipe(
+          yield* Extension.config(Extension.Name.make("sample"), SampleConfig).pipe(
             Effect.provide(withHome(root))
           )
         )
@@ -152,12 +109,25 @@ describe("Extension.packageConfig", () => {
 
       yield* fs.writeFileString(
         path.join(root, "eld.json"),
-        JSON.stringify({ packages: { sample: { endpoint: "" } } })
+        JSON.stringify({ packages: { sample: { module: "/my-pkg/src/sensor.ts" } } })
       )
 
       expect(
         Option.isNone(
-          yield* Extension.packageConfig(Extension.Name.make("sample"), SampleConfig).pipe(
+          yield* Extension.config(Extension.Name.make("sample"), SampleConfig).pipe(
+            Effect.provide(withHome(root))
+          )
+        )
+      ).toBe(true)
+
+      yield* fs.writeFileString(
+        path.join(root, "eld.json"),
+        JSON.stringify({ packages: { sample: { config: { endpoint: "" } } } })
+      )
+
+      expect(
+        Option.isNone(
+          yield* Extension.config(Extension.Name.make("sample"), SampleConfig).pipe(
             Effect.provide(withHome(root))
           )
         )

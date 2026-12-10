@@ -47,11 +47,13 @@ export const settled = Effect.fn(
 
     const settings: typeof Settings.Settings.Encoded = {
       sessions: { notes: { skills: [fixture("backup-package/skills/notes")] } },
-      listeners: [{
-        module: fixture("SecretExtension.ts"),
-        session: "notes",
-        config: { password: "hunter2", people: [], home: "+15551234567" }
-      }]
+      packages: {
+        secret: {
+          module: fixture("SecretExtension.ts"),
+          session: "notes",
+          config: { password: "hunter2", people: [], home: "+15551234567" }
+        }
+      }
     }
 
     yield* fs.writeFileString(

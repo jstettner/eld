@@ -14,7 +14,7 @@ export const attach = (pi: ExtensionAPI, homeLayer: Layer.Layer<Home>) => {
   const runtime = Extension.runtime(pi, services)
   let started = Option.none<NoteStamps.Before>()
 
-  const options = Extension.packageConfig(Extension.Name.make("ontology"), Upkeep.Options).pipe(
+  const options = Extension.config(Extension.Name.make("ontology"), Upkeep.Options).pipe(
     Effect.map(Option.getOrElse((): Upkeep.Options => ({}))),
     Effect.orElseSucceed((): Upkeep.Options => ({})),
     Effect.provide(services)

@@ -254,7 +254,7 @@ describe("Upkeep.watch", () => {
 
         const runCat = (config: { readonly maxBashNotes: number }) =>
           Effect.gen(function*() {
-            yield* fs.writeFileString(home.settings, JSON.stringify({ packages: { ontology: config } }))
+            yield* fs.writeFileString(home.settings, JSON.stringify({ packages: { ontology: { config } } }))
 
             const homeLayer = Layer.succeed(Home, home)
 

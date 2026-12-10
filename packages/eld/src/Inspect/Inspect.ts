@@ -1,5 +1,6 @@
 import { Array, Option, Schema, Struct } from "effect"
 import { isAbsolute, join, relative, sep } from "node:path"
+import * as Extension from "../Extension.ts"
 import * as Job from "../Job/Job.ts"
 import * as Trigger from "../Job/Trigger.ts"
 import * as Declaration from "../Package/Declaration.ts"
@@ -34,13 +35,14 @@ export const Resource = Schema.Struct({
 
 export type Resource = typeof Resource.Type
 
-export const Listener = Schema.Struct({
+export const Worker = Schema.Struct({
+  name: Extension.Name,
   resource: Resource,
-  session: Job.SessionName,
+  session: Schema.optional(Job.SessionName),
   groupSession: Schema.optional(Job.SessionName)
-}).annotate({ identifier: "InspectListener" })
+}).annotate({ identifier: "InspectWorker" })
 
-export type Listener = typeof Listener.Type
+export type Worker = typeof Worker.Type
 
 const LocalFile = Schema.Struct({
   file: File,
@@ -59,7 +61,7 @@ export const Session = Schema.Struct({
   settings: Settings.Session,
   extensions: Schema.Array(Resource),
   skills: Schema.Array(Resource),
-  listeners: Schema.Array(Resource),
+  workers: Schema.Array(Resource),
   jobs: Schema.Array(Job.Job),
   calibration: Schema.optional(Calibration.Calibration)
 }).annotate({ identifier: "InspectSession" })
@@ -81,8 +83,7 @@ export const Overview = Schema.Struct({
   models: LocalFile,
   mcp: LocalFile,
   skill: Directory,
-  listeners: Schema.Array(Listener),
-  sensors: Schema.Array(Resource),
+  workers: Schema.Array(Worker),
   packages: Schema.Array(Declaration.Package),
   guides: Schema.Array(Declaration.Guide),
   sessions: Schema.Array(SessionSummary),
@@ -180,6 +181,7 @@ const triggerText = (trigger: Trigger.Trigger): string =>
   })
 
 const sessionDetails = (session: Settings.Session): ReadonlyArray<string> => [
+  ...(session.extends === undefined ? [] : [`extends: ${session.extends}`]),
   ...(session.model === undefined ? [] : [session.model]),
   ...(session.thinking === undefined ? [] : [`thinking: ${session.thinking}`])
 ]
@@ -226,24 +228,25 @@ const personNote = (person: Settings.Person): Option.Option<string> => {
   return parts.length === 0 ? Option.none() : Option.some(parts.join(", "))
 }
 
-const listenerNote = (listener: Listener): string =>
-  listener.groupSession === undefined
-    ? `-> session: ${listener.session}`
-    : `-> session: ${listener.session}, groups: ${listener.groupSession}`
+const workerNote = (worker: Worker): Option.Option<string> =>
+  worker.session === undefined
+    ? Option.none()
+    : Option.some(
+      worker.groupSession === undefined
+        ? `-> session: ${worker.session}`
+        : `-> session: ${worker.session}, groups: ${worker.groupSession}`
+    )
 
 export const formatOverview = (report: Overview): string => {
-  const runtimeListeners = report.listeners.filter(({ resource }) => isRuntime(resource))
-  const localListeners = report.listeners.filter(({ resource }) => isLocal(resource))
-  const runtimeSensors = report.sensors.filter(isRuntime)
-  const localSensors = report.sensors.filter(isLocal)
+  const runtimeWorkers = report.workers.filter(({ resource }) => isRuntime(resource))
+  const localWorkers = report.workers.filter(({ resource }) => isLocal(resource))
 
   const runtime = [
     ...coreLines(report.skill),
     ...subsection(
-      "listeners",
-      runtimeListeners.map((listener) => resourceRow(listener.resource, Option.some(listenerNote(listener))))
+      "modules",
+      runtimeWorkers.map((worker) => resourceRow(worker.resource, workerNote(worker)))
     ),
-    ...subsection("sensors", runtimeSensors.map((resource) => resourceRow(resource, Option.none()))),
     ...subsection("packages", report.packages.map((pkg): readonly [string, string] => [pkg.name, pkg.directory])),
     ...subsection(
       "signal guides",
@@ -264,10 +267,9 @@ export const formatOverview = (report: Overview): string => {
   const local = [
     ...aligned("  ", localTop),
     ...subsection(
-      "listeners",
-      localListeners.map((listener) => resourceRow(listener.resource, Option.some(listenerNote(listener))))
+      "modules",
+      localWorkers.map((worker) => resourceRow(worker.resource, workerNote(worker)))
     ),
-    ...subsection("sensors", localSensors.map((resource) => resourceRow(resource, Option.none()))),
     ...subsection(
       "sessions",
       report.sessions.map((each): readonly [string, string] => [each.name, describeSession(each)])
@@ -296,8 +298,8 @@ export const formatSession = (report: Session): string => {
   const localExtensions = report.extensions.filter(isLocal)
   const runtimeSkills = report.skills.filter(isRuntime)
   const localSkills = report.skills.filter(isLocal)
-  const runtimeListeners = report.listeners.filter(isRuntime)
-  const localListeners = report.listeners.filter(isLocal)
+  const runtimeWorkers = report.workers.filter(isRuntime)
+  const localWorkers = report.workers.filter(isLocal)
 
   const guides = report.calibration === undefined
     ? []
@@ -323,7 +325,7 @@ export const formatSession = (report: Session): string => {
     ...coreLines(report.skill),
     ...subsection("extensions", runtimeExtensions.map((resource) => resourceRow(resource, Option.none()))),
     ...subsection("skills", runtimeSkills.map((resource) => resourceRow(resource, Option.none()))),
-    ...subsection("listeners", runtimeListeners.map((resource) => resourceRow(resource, Option.none()))),
+    ...subsection("modules", runtimeWorkers.map((resource) => resourceRow(resource, Option.none()))),
     ...subsection("signal guides", guides)
   ]
 
@@ -343,7 +345,7 @@ export const formatSession = (report: Session): string => {
     ...aligned("  ", localTop),
     ...subsection("extensions", localExtensions.map((resource) => resourceRow(resource, Option.none()))),
     ...subsection("skills", localSkills.map((resource) => resourceRow(resource, Option.none()))),
-    ...subsection("listeners", localListeners.map((resource) => resourceRow(resource, Option.none()))),
+    ...subsection("modules", localWorkers.map((resource) => resourceRow(resource, Option.none()))),
     ...subsection("jobs", report.jobs.map((job) => jobRow(report.home, job, false))),
     ...subsection("calibration", calibrationRows)
   ]

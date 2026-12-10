@@ -1,5 +1,5 @@
 import { ExtensionConfig, Name as ExtensionName, ResourcePath } from "@eld/sdk/Extension"
-import { Effect, Option, Record, Result, Schema, Struct } from "effect"
+import { Array, Effect, Option, Record, Result, Schema, Struct } from "effect"
 import { resolve } from "node:path"
 import * as Job from "../Job/Job.ts"
 import * as Trigger from "../Job/Trigger.ts"
@@ -25,6 +25,7 @@ export const Mcp = Schema.Boolean.pipe(Schema.brand("SessionMcp"))
 export type Mcp = typeof Mcp.Type
 
 export const Session = Schema.Struct({
+  extends: Schema.optional(Job.SessionName),
   extensions: Schema.Array(Source).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   skills: Schema.Array(Source).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   mcp: Schema.optional(Mcp),
@@ -36,21 +37,14 @@ export const Session = Schema.Struct({
 
 export type Session = typeof Session.Type
 
-export const Listener = Schema.Struct({
-  module: Source,
-  session: Job.SessionName,
+export const Package = Schema.Struct({
+  module: Schema.optional(Source),
+  session: Schema.optional(Job.SessionName),
   groupSession: Schema.optional(Job.SessionName),
-  config: ExtensionConfig
-}).annotate({ identifier: "Listener" })
+  config: ExtensionConfig.pipe(Schema.withDecodingDefaultKey(Effect.succeed(ExtensionConfig.make({}))))
+}).annotate({ identifier: "Package" })
 
-export type Listener = typeof Listener.Type
-
-export const Sensor = Schema.Struct({
-  module: Source,
-  config: ExtensionConfig
-}).annotate({ identifier: "Sensor" })
-
-export type Sensor = typeof Sensor.Type
+export type Package = typeof Package.Type
 
 const Remote = Schema.String.check(Schema.isPattern(/^(https:\/\/\S+|\/\S+)$/)).pipe(
   Schema.brand("BackupRemote")
@@ -77,48 +71,74 @@ export const Person = Schema.Struct({
 
 export type Person = typeof Person.Type
 
-const PersonSettings = Person.mapFields(Struct.pick(["name"])).annotate({
-  identifier: "PersonSettings"
-})
-
 export const Settings = Schema.Struct({
   sessions: Schema.Record(Job.SessionName, Session).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
-  listeners: Schema.Array(Listener).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
-  sensors: Schema.Array(Sensor).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
-  packages: Schema.Record(ExtensionName, ExtensionConfig).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
-  zone: Schema.optional(Trigger.Zone),
-  person: Schema.optional(PersonSettings),
+  packages: Schema.Record(ExtensionName, Package).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
+  person: Schema.optional(Person),
   backup: Schema.optional(Backup)
 }).annotate({ identifier: "Settings" })
 
 export type Settings = typeof Settings.Type
 
-export const empty: Settings = { sessions: {}, listeners: [], sensors: [], packages: {} }
+export const empty: Settings = { sessions: {}, packages: {} }
 
-export const zoneOf = (settings: Settings): Option.Option<Trigger.Zone> => Option.fromNullishOr(settings.zone)
+export const zoneOf = (settings: Settings): Option.Option<Trigger.Zone> => Option.fromNullishOr(settings.person?.zone)
 
-export const personOf = (settings: Settings): Person => ({ name: settings.person?.name, zone: settings.zone })
+export const personOf = (settings: Settings): Person => settings.person ?? {}
 
 const bare: Session = { extensions: [], skills: [] }
 
-export const sessionFor = (settings: Settings, job: Job.Job): Result.Result<Session, string> => {
-  if (job.session === undefined) return Result.succeed(bare)
+const mergeSessions = (parent: Session, child: Session): Session => ({
+  extends: child.extends,
+  extensions: Array.dedupe([...parent.extensions, ...child.extensions]),
+  skills: Array.dedupe([...parent.skills, ...child.skills]),
+  mcp: child.mcp ?? parent.mcp,
+  model: child.model ?? parent.model,
+  thinking: child.thinking ?? parent.thinking,
+  tools: child.tools ?? parent.tools,
+  compactAfterIdle: child.compactAfterIdle ?? parent.compactAfterIdle
+})
 
-  const name = job.session
+const resolveChain = (
+  settings: Settings,
+  name: Job.SessionName,
+  seen: ReadonlyArray<Job.SessionName>
+): Result.Result<Session, string> => {
+  const found = Record.get(settings.sessions, name)
 
-  return Record.get(settings.sessions, name).pipe(
-    Option.match({
-      onNone: () => Result.fail(`eld.json has no session named ${name}`),
-      onSome: Result.succeed
-    })
-  )
+  if (Option.isNone(found)) {
+    return Result.fail(
+      seen.length === 0
+        ? `eld.json has no session named ${name}`
+        : `session ${seen[seen.length - 1]} extends ${name}, which eld.json doesn't define`
+    )
+  }
+
+  const current = found.value
+
+  if (current.extends === undefined) return Result.succeed(current)
+
+  const parentName = current.extends
+  const nextSeen = [...seen, name]
+
+  if (nextSeen.includes(parentName)) {
+    return Result.fail(`session ${name} has an extends cycle through ${parentName}`)
+  }
+
+  return Result.map(resolveChain(settings, parentName, nextSeen), (base) => mergeSessions(base, current))
 }
+
+export const resolveSession = (settings: Settings, name: Job.SessionName): Result.Result<Session, string> =>
+  resolveChain(settings, name, [])
+
+export const sessionFor = (settings: Settings, job: Job.Job): Result.Result<Session, string> =>
+  job.session === undefined ? Result.succeed(bare) : resolveSession(settings, job.session)
 
 export const named = (settings: Settings, name: Job.SessionName): Option.Option<Session> =>
   Record.get(settings.sessions, name)
 
-export const mainSession = (settings: Settings): Session =>
-  Record.get(settings.sessions, Job.main).pipe(Option.getOrElse(() => bare))
+export const mainSession = (settings: Settings): Result.Result<Session, string> =>
+  Record.has(settings.sessions, Job.main) ? resolveSession(settings, Job.main) : Result.succeed(bare)
 
 export const Resolved = Session.mapFields(Struct.assign({
   extensions: Schema.Array(Schema.String),
@@ -139,8 +159,7 @@ export const paths = (settings: Settings, root: Directory): ReadonlyArray<string
 
     return [...resolved.extensions, ...resolved.skills]
   }),
-  ...settings.listeners.map((listener) => resolve(root, listener.module)),
-  ...settings.sensors.map((sensor) => resolve(root, sensor.module))
+  ...Object.values(settings.packages).flatMap((pkg) => pkg.module === undefined ? [] : [resolve(root, pkg.module)])
 ]
 
 export const modelParts = (name: ModelName) => {

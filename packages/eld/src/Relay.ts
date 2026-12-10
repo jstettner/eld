@@ -5,7 +5,7 @@ import * as Decision from "./Decision/Decision.ts"
 import * as Extension from "./Extension.ts"
 import * as FileError from "./FileError.ts"
 import { Home } from "./Home.ts"
-import * as Listeners from "./Listeners.ts"
+import * as Packages from "./Packages.ts"
 import { File } from "./Paths.ts"
 import * as Signal from "./Signal/Signal.ts"
 import * as Thread from "./Thread/Thread.ts"
@@ -67,8 +67,8 @@ const Rpcs = RpcGroup.make(
     },
     error: Schema.Union([
       FileError.FileError,
-      Listeners.LoadError,
-      Listeners.NoListener,
+      Packages.LoadError,
+      Packages.NoChannel,
       Extension.ExtensionError,
       Decision.Repeated
     ])
@@ -89,7 +89,7 @@ const clientLayer = (socket: File) =>
 
 const handlers = (current: Status, onRestart: Effect.Effect<void>) =>
   Rpcs.toLayer({
-    Send: ({ to, text, about }) => Listeners.send(Option.fromNullishOr(to), text, about ?? []),
+    Send: ({ to, text, about }) => Packages.send(Option.fromNullishOr(to), text, about ?? []),
     Status: () => Effect.succeed(current),
     Restart: () => Effect.forkDetach(Effect.sleep("50 millis").pipe(Effect.andThen(onRestart))).pipe(Effect.as(current))
   })

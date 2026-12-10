@@ -5,8 +5,10 @@ being ignored.
 
 ```json
 {
-  "person": { "name": "Rosa Alvarez" },
-  "zone": "America/New_York",
+  "person": {
+    "name": "Rosa Alvarez",
+    "zone": "America/New_York"
+  },
   "sessions": {
     "main": {
       "extensions": ["/opt/eld/packages/memory/src/extension.ts"],
@@ -20,13 +22,12 @@ being ignored.
       "tools": ["read", "grep", "find", "ls", "send_message"]
     },
     "imessage": {
-      "compactAfterIdle": 120,
-      "extensions": ["/opt/eld/packages/memory/src/extension.ts"],
-      "skills": ["/opt/eld/packages/ontology/skills/ontology"]
+      "extends": "main",
+      "compactAfterIdle": 120
     }
   },
-  "listeners": [
-    {
+  "packages": {
+    "bluebubbles": {
       "module": "/opt/eld/packages/bluebubbles/src/eld.ts",
       "session": "imessage",
       "config": {
@@ -34,30 +35,32 @@ being ignored.
         "allow": ["+15551234567"],
         "owner": "+15551234567"
       }
+    },
+    "google": {
+      "module": "/opt/eld/packages/google/src/eld.ts",
+      "config": { "calendars": ["primary"] }
+    },
+    "ontology": {
+      "config": { "maxBashNotes": 20 }
     }
-  ],
-  "sensors": [
-    { "module": "/opt/eld/packages/google/src/eld.ts", "config": { "calendars": ["primary"] } }
-  ]
+  }
 }
 ```
 
 ## Top level
 
-| Key         |                                                                                                                                                                                                                                                                                                        |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `person`    | Who eld works for: `{ "name": "..." }`. Every run is told the name; without it, the terminal and chats ask for it.                                                                                                                                                                                     |
-| `zone`      | The person's IANA time zone. You're told the time in it, and cron jobs without their own `zone` run in it. Defaults to the machine's zone.                                                                                                                                                             |
-| `sessions`  | Named sessions, below.                                                                                                                                                                                                                                                                                 |
-| `listeners` | Channels eld answers on. Each entry names `module`, `session`, an optional `groupSession` for shared group chats, and `config`. Group threads get isolated per-group workspaces under `~/.eld/workspaces/<thread>/`, which are backed up automatically with eld's home. See [listeners](listeners.md). |
-| `sensors`   | eld extensions that watch something outside eld and emit signals, such as Google's. Each has a `module` and its `config`, from its README.                                                                                                                                                             |
-| `packages`  | Per-package configuration keyed by package name (such as `ontology`), for standalone pi-extension packages that aren't listeners or sensors.                                                                                                                                                           |
-| `backup`    | Where and how often eld backs itself up. See [backup](backup.md).                                                                                                                                                                                                                                      |
+| Key        |                                                                                                                                                                                                                                                                                                                                                               |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `person`   | Who eld works for: `{ "name": "...", "zone": "America/New_York" }`. Every run is told the name (without it, the terminal and chats ask for it) and the time in `zone`; cron jobs without their own `zone` run in it (defaults to the machine's zone).                                                                                                         |
+| `sessions` | Named sessions, below.                                                                                                                                                                                                                                                                                                                                        |
+| `packages` | Package config and daemon modules keyed by package name. Each entry holds `config` (default `{}`), an optional `module` (a channel extension or sensor that runs in the daemon), and for channels `session` plus optional `groupSession`. Group threads get isolated per-group workspaces under `~/.eld/workspaces/<thread>/`. See [listeners](listeners.md). |
+| `backup`   | Where and how often eld backs itself up. See [backup](backup.md).                                                                                                                                                                                                                                                                                             |
 
 ## A session
 
 | Key                |                                                                                                                                                                                                                                     |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `extends`          | Optional parent session name from `eld.json`. Inherits its `extensions` and `skills` (deduped, parent first) and its scalar settings unless overridden here.                                                                        |
 | `extensions`       | pi extensions to load, as paths. Only these load.                                                                                                                                                                                   |
 | `skills`           | Skill folders to load. Only these load, plus eld's own `eld` skill.                                                                                                                                                                 |
 | `mcp`              | Set to `true` to connect pi's configured MCP servers from `~/.pi/agent/mcp.json` for this session. Off by default.                                                                                                                  |
@@ -83,6 +86,6 @@ MCP servers live in pi's `~/.pi/agent/mcp.json`, the same way models live in `~/
 | Change                                                               | Takes effect                                                 |
 | -------------------------------------------------------------------- | ------------------------------------------------------------ |
 | A job file, or a session a job uses                                  | The job's next run. Jobs reread both every 30 seconds.       |
-| A session a listener uses, `listeners` or `sensors`                  | After the service restarts.                                  |
+| A session a channel uses, or `packages` daemon modules               | After the service restarts.                                  |
 | The soul (`~/.pi/agent/APPEND_SYSTEM.md`), skills, extensions' files | The next turn: eld starts a fresh pi session for every turn. |
 | Anything the terminal session uses                                   | When `eld` is opened again.                                  |

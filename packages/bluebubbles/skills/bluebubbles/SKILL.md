@@ -37,8 +37,8 @@ Then add the listener and session to `eld.json` (adding `compactAfterIdle` keeps
       "compactAfterIdle": 120
     }
   },
-  "listeners": [
-    {
+  "packages": {
+    "bluebubbles": {
       "module": "/path/to/eld/packages/bluebubbles/src/eld.ts",
       "session": "imessage",
       "groupSession": "imessage-group",
@@ -53,7 +53,7 @@ Then add the listener and session to `eld.json` (adding `compactAfterIdle` keeps
         }
       }
     }
-  ]
+  }
 }
 ```
 

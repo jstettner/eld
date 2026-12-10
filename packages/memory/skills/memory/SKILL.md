@@ -52,14 +52,14 @@ workspace `cwd` automatically under `~/.eld/workspaces/<thread>`:
       "extensions": ["/path/to/eld/packages/memory/src/group.ts"]
     }
   },
-  "listeners": [
-    {
+  "packages": {
+    "bluebubbles": {
       "module": "/path/to/eld/packages/bluebubbles/src/eld.ts",
       "session": "imessage",
       "groupSession": "imessage-group",
       "config": {}
     }
-  ]
+  }
 }
 ```
 

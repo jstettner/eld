@@ -358,7 +358,7 @@ describe("Daemon.tick", () => {
           "brief.md": "---\ncron: \"0 7 * * *\"\n---\nGo.\n",
           "tokyo.md": "---\ncron: \"0 7 * * *\"\nzone: Asia/Tokyo\n---\nGo.\n"
         },
-        JSON.stringify({ zone: "America/New_York" })
+        JSON.stringify({ person: { zone: "America/New_York" } })
       )
 
       const all = yield* Daemon.runnable().pipe(Effect.provideService(Home, home))

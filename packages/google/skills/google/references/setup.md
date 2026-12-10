@@ -73,8 +73,8 @@ the sensor to watch the inbox and calendars:
       "skills": ["/path/to/eld/packages/google/skills/google"]
     }
   },
-  "sensors": [
-    {
+  "packages": {
+    "google": {
       "module": "/path/to/eld/packages/google/src/eld.ts",
       "config": {
         "calendars": ["primary"],
@@ -82,7 +82,7 @@ the sensor to watch the inbox and calendars:
         "calendarEvery": 5
       }
     }
-  ]
+  }
 }
 ```
 

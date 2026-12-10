@@ -1,5 +1,5 @@
 import { main } from "@earendil-works/pi-coding-agent"
-import { Effect, FileSystem, Path } from "effect"
+import { Effect, FileSystem, Path, Result } from "effect"
 import * as Builtins from "./Builtins.ts"
 import { extension as decisions } from "./Decision/extension.ts"
 import * as Environment from "./Environment/Environment.ts"
@@ -42,7 +42,12 @@ export const open = Effect.fn("Interactive.open")(function*() {
   const path = yield* Path.Path
   const settings = yield* SettingsFile.read()
   const exists = yield* fs.exists(home.settings).pipe(Effect.mapError(FileError.unreadable(home.settings)))
-  const mainSession = Settings.mainSession(settings)
+
+  const mainSession = yield* Result.match(Settings.mainSession(settings), {
+    onSuccess: Effect.succeed,
+    onFailure: (issue) => Effect.fail(FileError.invalid(home.settings, issue))
+  })
+
   const session = Settings.under(mainSession, home.root)
   const index = yield* Skill.index()
 

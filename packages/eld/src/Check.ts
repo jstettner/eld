@@ -1,8 +1,20 @@
-import { Option, Result } from "effect"
+import { Option, Record, Result } from "effect"
+import type * as Extension from "./Extension.ts"
 import * as FileError from "./FileError.ts"
 import type * as Job from "./Job/Job.ts"
 import type { File } from "./Paths.ts"
 import * as Settings from "./Settings/Settings.ts"
+
+export const sessionExtends = (
+  file: File,
+  settings: Settings.Settings
+): ReadonlyArray<FileError.FileError> =>
+  Record.keys(settings.sessions).flatMap((name) =>
+    Result.match(Settings.resolveSession(settings, name), {
+      onSuccess: () => [],
+      onFailure: (reason) => [FileError.invalid(file, reason)]
+    })
+  )
 
 export const sessions = (
   settings: Settings.Settings,
@@ -18,23 +30,21 @@ export const sessions = (
 const missingSession = (
   file: File,
   settings: Settings.Settings,
-  module: Settings.ResourcePath,
+  pkg: Extension.Name,
   field: "session" | "groupSession",
   name: Job.SessionName
 ): ReadonlyArray<FileError.FileError> =>
   Option.isSome(Settings.named(settings, name))
     ? []
-    : [FileError.invalid(file, `listener ${module} ${field} refers to session ${name}, which eld.json doesn't define`)]
+    : [FileError.invalid(file, `package ${pkg} ${field} refers to session ${name}, which eld.json doesn't define`)]
 
-export const listenerSessions = (
+export const packageSessions = (
   file: File,
   settings: Settings.Settings
 ): ReadonlyArray<FileError.FileError> =>
-  settings.listeners.flatMap((listener) => [
-    ...missingSession(file, settings, listener.module, "session", listener.session),
-    ...(listener.groupSession === undefined
-      ? []
-      : missingSession(file, settings, listener.module, "groupSession", listener.groupSession))
+  Record.toEntries(settings.packages).flatMap(([name, pkg]) => [
+    ...(pkg.session === undefined ? [] : missingSession(file, settings, name, "session", pkg.session)),
+    ...(pkg.groupSession === undefined ? [] : missingSession(file, settings, name, "groupSession", pkg.groupSession))
   ])
 
 export const missing = (file: string, paths: ReadonlyArray<string>): ReadonlyArray<FileError.FileError> =>

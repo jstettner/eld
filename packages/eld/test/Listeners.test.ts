@@ -4,7 +4,7 @@ import { Effect, FileSystem, Layer, Option, Path, Ref, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { Extension, Job, Settings, Thread } from "eld"
 import { Home } from "eld/Home"
-import * as Listeners from "eld/Listeners"
+import * as Packages from "eld/Packages"
 import { Directory, File } from "eld/Paths"
 import { Pi } from "eld/Pi"
 import * as Signal from "eld/Signal/Signal"
@@ -20,7 +20,9 @@ const fixture = fileURLToPath(new URL("./fixtures/RecordingExtension.ts", import
 
 const settingsWith = (config: { readonly failFirst: boolean; readonly threads: ReadonlyArray<string> }) => ({
   sessions: { imessage: { model: "openai-codex/gpt-6.2-astra" } },
-  listeners: [{ module: fixture, session: "imessage", config }]
+  packages: {
+    recording: { module: fixture, session: "imessage", config }
+  }
 })
 
 const homeIn = Effect.fn(function*(settings: typeof Settings.Settings.Encoded) {
@@ -137,7 +139,7 @@ const waitFor = (done: () => boolean) =>
     while (!done()) await new Promise((resolve) => setTimeout(resolve, 10))
   })
 
-describe("Listeners", () => {
+describe("Packages", () => {
   it.live("runs one turn at a time per thread, and different threads side by side", () =>
     Effect.gen(function*() {
       seen.length = 0
@@ -148,7 +150,7 @@ describe("Listeners", () => {
       const home = yield* homeIn(settings)
       const { pi, peaks, sessions, chats } = yield* countingPi
 
-      yield* Listeners.start(decodeSettings(settings)).pipe(
+      yield* Packages.start(decodeSettings(settings)).pipe(
         Effect.provideService(Home, home),
         Effect.provideService(Pi, pi)
       )
@@ -180,17 +182,19 @@ describe("Listeners", () => {
 
       const settings = {
         sessions: { imessage: {} },
-        listeners: [{
-          module: fileURLToPath(new URL("./fixtures/CommandExtension.ts", import.meta.url)),
-          session: "imessage",
-          config: { texts: ["/new", "  /STATUS ", "/compact", "/new please"] }
-        }]
+        packages: {
+          commands: {
+            module: fileURLToPath(new URL("./fixtures/CommandExtension.ts", import.meta.url)),
+            session: "imessage",
+            config: { texts: ["/new", "  /STATUS ", "/compact", "/new please"] }
+          }
+        }
       }
 
       const home = yield* homeIn(settings)
       const { pi, turned, fresh, compacted } = yield* countingPi
 
-      yield* Listeners.start(decodeSettings(settings)).pipe(
+      yield* Packages.start(decodeSettings(settings)).pipe(
         Effect.provideService(Home, home),
         Effect.provideService(Pi, pi)
       )
@@ -213,17 +217,19 @@ describe("Listeners", () => {
 
       const settings = {
         sessions: { imessage: {} },
-        listeners: [{
-          module: fileURLToPath(new URL("./fixtures/CommandExtension.ts", import.meta.url)),
-          session: "imessage",
-          config: { texts: ["/new"], images: [photo] }
-        }]
+        packages: {
+          commands: {
+            module: fileURLToPath(new URL("./fixtures/CommandExtension.ts", import.meta.url)),
+            session: "imessage",
+            config: { texts: ["/new"], images: [photo] }
+          }
+        }
       }
 
       const home = yield* homeIn(settings)
       const { pi, turned, fresh } = yield* countingPi
 
-      yield* Listeners.start(decodeSettings(settings)).pipe(
+      yield* Packages.start(decodeSettings(settings)).pipe(
         Effect.provideService(Home, home),
         Effect.provideService(Pi, pi)
       )
@@ -239,17 +245,19 @@ describe("Listeners", () => {
 
       const settings = {
         sessions: { imessage: {} },
-        listeners: [{
-          module: fileURLToPath(new URL("./fixtures/SteerExtension.ts", import.meta.url)),
-          session: "imessage",
-          config: { texts: ["also bring the charger", "/status", "never mind"] }
-        }]
+        packages: {
+          steering: {
+            module: fileURLToPath(new URL("./fixtures/SteerExtension.ts", import.meta.url)),
+            session: "imessage",
+            config: { texts: ["also bring the charger", "/status", "never mind"] }
+          }
+        }
       }
 
       const home = yield* homeIn(settings)
       const { pi, steered } = yield* countingPi
 
-      yield* Listeners.start(decodeSettings(settings)).pipe(
+      yield* Packages.start(decodeSettings(settings)).pipe(
         Effect.provideService(Home, home),
         Effect.provideService(Pi, pi)
       )
@@ -265,17 +273,19 @@ describe("Listeners", () => {
 
       const settings = {
         sessions: { imessage: {} },
-        listeners: [{
-          module: fileURLToPath(new URL("./fixtures/SteerExtension.ts", import.meta.url)),
-          session: "imessage",
-          config: { texts: ["also check the pr", "note:the gift card offer expires sunday", "also skip that one"] }
-        }]
+        packages: {
+          steering: {
+            module: fileURLToPath(new URL("./fixtures/SteerExtension.ts", import.meta.url)),
+            session: "imessage",
+            config: { texts: ["also check the pr", "note:the gift card offer expires sunday", "also skip that one"] }
+          }
+        }
       }
 
       const home = yield* homeIn(settings)
       const { pi, steered } = yield* countingPi
 
-      yield* Listeners.start(decodeSettings(settings)).pipe(
+      yield* Packages.start(decodeSettings(settings)).pipe(
         Effect.provideService(Home, home),
         Effect.provideService(Pi, pi)
       )
@@ -292,11 +302,13 @@ describe("Listeners", () => {
 
       const settings = {
         sessions: { imessage: { compactAfterIdle: 60 } },
-        listeners: [{
-          module: fileURLToPath(new URL("./fixtures/CommandExtension.ts", import.meta.url)),
-          session: "imessage",
-          config: { texts: [] }
-        }]
+        packages: {
+          commands: {
+            module: fileURLToPath(new URL("./fixtures/CommandExtension.ts", import.meta.url)),
+            session: "imessage",
+            config: { texts: [] }
+          }
+        }
       }
 
       const home = yield* homeIn(settings)
@@ -318,7 +330,7 @@ describe("Listeners", () => {
         const { pi, compacted } = yield* countingPi
 
         yield* Effect.scoped(
-          Listeners.start(decodeSettings(settings)).pipe(
+          Packages.start(decodeSettings(settings)).pipe(
             Effect.provideService(Home, home),
             Effect.provideService(Pi, pi),
             Effect.andThen(Effect.sleep("300 millis"))
@@ -341,7 +353,7 @@ describe("Listeners", () => {
       const home = yield* homeIn(settings)
       const { pi } = yield* countingPi
 
-      yield* Listeners.start(decodeSettings(settings)).pipe(
+      yield* Packages.start(decodeSettings(settings)).pipe(
         Effect.provideService(Home, home),
         Effect.provideService(Pi, pi)
       )
@@ -358,7 +370,7 @@ describe("Listeners", () => {
       const text = Thread.Text.make("Your 3pm moved to 4.")
       const subject = Signal.Subject.make("gcal:ev-1")
 
-      yield* Listeners.send(Option.some(Extension.Recipient.make("+15551234567")), text, [subject]).pipe(
+      yield* Packages.send(Option.some(Extension.Recipient.make("+15551234567")), text, [subject]).pipe(
         Effect.provideService(Home, home)
       )
 
@@ -372,20 +384,42 @@ describe("Listeners", () => {
       expect(notes.flatMap((note) => Thread.Note.guards.Sent(note) ? [note.about] : [])).toEqual([[subject]])
     }).pipe(Effect.scoped, Effect.provide(services)))
 
-  it.live("refuses a module that isn't an eld extension", () =>
+  it.live("refuses a package whose key doesn't match the exported extension name", () =>
     Effect.gen(function*() {
       const settings = {
         sessions: { imessage: {} },
-        listeners: [{
-          module: fileURLToPath(new URL("./fixtures/../Listeners.test.ts", import.meta.url)),
-          session: "imessage",
-          config: {}
-        }]
+        packages: {
+          wrong: { module: fixture, session: "imessage", config: { failFirst: false, threads: [] } }
+        }
       }
 
       const home = yield* homeIn(settings)
 
-      const error = yield* Listeners.send(Option.none(), Thread.Text.make("hi"), []).pipe(
+      const error = yield* Packages.send(Option.none(), Thread.Text.make("hi"), []).pipe(
+        Effect.provideService(Home, home),
+        Effect.flip
+      )
+
+      expect(error._tag).toBe("LoadError")
+      expect(error.message).toContain("exports recording, not wrong")
+    }).pipe(Effect.scoped, Effect.provide(services)))
+
+  it.live("refuses a module that isn't an eld extension", () =>
+    Effect.gen(function*() {
+      const settings = {
+        sessions: { imessage: {} },
+        packages: {
+          broken: {
+            module: fileURLToPath(new URL("./Listeners.test.ts", import.meta.url)),
+            session: "imessage",
+            config: {}
+          }
+        }
+      }
+
+      const home = yield* homeIn(settings)
+
+      const error = yield* Packages.send(Option.none(), Thread.Text.make("hi"), []).pipe(
         Effect.provideService(Home, home),
         Effect.flip
       )
@@ -399,34 +433,36 @@ describe("Listeners", () => {
 
       const settings = {
         sessions: { imessage: {} },
-        listeners: [{
-          module: fileURLToPath(new URL("./fixtures/GroupExtension.ts", import.meta.url)),
-          session: "imessage",
-          config: {
-            steps: [
-              GroupStep.cases.Turn.make({
-                thread: Thread.Name.make("chat-1"),
-                members: [Settings.PersonName.make("Rosa"), Settings.PersonName.make("Ben")],
-                text: Thread.Text.make("hello"),
-                commands: "denied"
-              }),
-              GroupStep.cases.Steer.make({
-                thread: Thread.Name.make("chat-1"),
-                text: Thread.Text.make("also this")
-              }),
-              GroupStep.cases.Hear.make({
-                thread: Thread.Name.make("chat-1"),
-                text: Thread.Text.make("[Ben] hi")
-              })
-            ]
+        packages: {
+          "group-test": {
+            module: fileURLToPath(new URL("./fixtures/GroupExtension.ts", import.meta.url)),
+            session: "imessage",
+            config: {
+              steps: [
+                GroupStep.cases.Turn.make({
+                  thread: Thread.Name.make("chat-1"),
+                  members: [Settings.PersonName.make("Rosa"), Settings.PersonName.make("Ben")],
+                  text: Thread.Text.make("hello"),
+                  commands: "denied"
+                }),
+                GroupStep.cases.Steer.make({
+                  thread: Thread.Name.make("chat-1"),
+                  text: Thread.Text.make("also this")
+                }),
+                GroupStep.cases.Hear.make({
+                  thread: Thread.Name.make("chat-1"),
+                  text: Thread.Text.make("[Ben] hi")
+                })
+              ]
+            }
           }
-        }]
+        }
       }
 
       const home = yield* homeIn(settings)
       const { pi, steered, turned } = yield* countingPi
 
-      yield* Listeners.start(decodeSettings(settings)).pipe(
+      yield* Packages.start(decodeSettings(settings)).pipe(
         Effect.provideService(Home, home),
         Effect.provideService(Pi, pi)
       )
@@ -446,52 +482,54 @@ describe("Listeners", () => {
 
       const settings = {
         sessions: { imessage: {}, "imessage-group": { model: "openai/gpt-6" } },
-        listeners: [{
-          module: fileURLToPath(new URL("./fixtures/GroupExtension.ts", import.meta.url)),
-          session: "imessage",
-          groupSession: "imessage-group",
-          config: {
-            steps: [
-              GroupStep.cases.Turn.make({
-                thread: Thread.Name.make("chat-1"),
-                members: [Settings.PersonName.make("Rosa"), Settings.PersonName.make("Ben")],
-                text: Thread.Text.make("/new"),
-                commands: "denied"
-              }),
-              GroupStep.cases.Turn.make({
-                thread: Thread.Name.make("chat-1"),
-                members: [Settings.PersonName.make("Rosa"), Settings.PersonName.make("Ben")],
-                text: Thread.Text.make("/new"),
-                commands: "allowed"
-              }),
-              GroupStep.cases.Turn.make({
-                thread: Thread.Name.make("chat-1"),
-                members: [Settings.PersonName.make("Rosa"), Settings.PersonName.make("Ben")],
-                text: Thread.Text.make("/status"),
-                commands: "allowed"
-              }),
-              GroupStep.cases.Steer.make({
-                thread: Thread.Name.make("chat-1"),
-                text: Thread.Text.make("also bring snacks")
-              }),
-              GroupStep.cases.Steer.make({
-                thread: Thread.Name.make("chat-1"),
-                text: Thread.Text.make("/compact")
-              }),
-              GroupStep.cases.Hear.make({
-                thread: Thread.Name.make("chat-1"),
-                text: Thread.Text.make("[Ben] sounds good")
-              })
-            ]
+        packages: {
+          "group-test": {
+            module: fileURLToPath(new URL("./fixtures/GroupExtension.ts", import.meta.url)),
+            session: "imessage",
+            groupSession: "imessage-group",
+            config: {
+              steps: [
+                GroupStep.cases.Turn.make({
+                  thread: Thread.Name.make("chat-1"),
+                  members: [Settings.PersonName.make("Rosa"), Settings.PersonName.make("Ben")],
+                  text: Thread.Text.make("/new"),
+                  commands: "denied"
+                }),
+                GroupStep.cases.Turn.make({
+                  thread: Thread.Name.make("chat-1"),
+                  members: [Settings.PersonName.make("Rosa"), Settings.PersonName.make("Ben")],
+                  text: Thread.Text.make("/new"),
+                  commands: "allowed"
+                }),
+                GroupStep.cases.Turn.make({
+                  thread: Thread.Name.make("chat-1"),
+                  members: [Settings.PersonName.make("Rosa"), Settings.PersonName.make("Ben")],
+                  text: Thread.Text.make("/status"),
+                  commands: "allowed"
+                }),
+                GroupStep.cases.Steer.make({
+                  thread: Thread.Name.make("chat-1"),
+                  text: Thread.Text.make("also bring snacks")
+                }),
+                GroupStep.cases.Steer.make({
+                  thread: Thread.Name.make("chat-1"),
+                  text: Thread.Text.make("/compact")
+                }),
+                GroupStep.cases.Hear.make({
+                  thread: Thread.Name.make("chat-1"),
+                  text: Thread.Text.make("[Ben] sounds good")
+                })
+              ]
+            }
           }
-        }]
+        }
       }
 
       const home = yield* homeIn(settings)
       const path = yield* Path.Path
       const { pi, groups, turned, fresh, steered, steeredSessions } = yield* countingPi
 
-      yield* Listeners.start(decodeSettings(settings)).pipe(
+      yield* Packages.start(decodeSettings(settings)).pipe(
         Effect.provideService(Home, home),
         Effect.provideService(Pi, pi)
       )
@@ -525,12 +563,14 @@ describe("Listeners", () => {
 
       const settings = {
         sessions: { imessage: {}, "imessage-group": { compactAfterIdle: 60 } },
-        listeners: [{
-          module: fileURLToPath(new URL("./fixtures/CommandExtension.ts", import.meta.url)),
-          session: "imessage",
-          groupSession: "imessage-group",
-          config: { texts: [] }
-        }]
+        packages: {
+          commands: {
+            module: fileURLToPath(new URL("./fixtures/CommandExtension.ts", import.meta.url)),
+            session: "imessage",
+            groupSession: "imessage-group",
+            config: { texts: [] }
+          }
+        }
       }
 
       const home = yield* homeIn(settings)
@@ -545,7 +585,7 @@ describe("Listeners", () => {
       const { pi, compacted, groups } = yield* countingPi
 
       yield* Effect.scoped(
-        Listeners.start(decodeSettings(settings)).pipe(
+        Packages.start(decodeSettings(settings)).pipe(
           Effect.provideService(Home, home),
           Effect.provideService(Pi, pi),
           Effect.andThen(Effect.sleep("300 millis"))

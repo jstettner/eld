@@ -8,7 +8,7 @@ import type * as Kind from "./Signal/Kind.ts"
 import * as SignalFiles from "./Signal/SignalFiles.ts"
 import type * as Thread from "./Thread/Thread.ts"
 
-export { ExtensionError, isSensor, Name, packageConfig, runtime, sensor, sensorStorage } from "@eld/sdk/Extension"
+export { config, ExtensionError, isSensor, Name, runtime, sensor, storage } from "@eld/sdk/Extension"
 
 export type { Sensing } from "@eld/sdk/Extension"
 

@@ -35,11 +35,14 @@ const loadedJobs = Effect.fn("InspectFiles.loadedJobs")(function*() {
   return results.flatMap((result) => Result.isSuccess(result) ? [result.success] : [])
 })
 
+const effective = (settings: Settings.Settings, name: Job.SessionName, fallback: Settings.Session): Settings.Session =>
+  Result.getOrElse(Settings.resolveSession(settings, name), () => fallback)
+
 const sessionSummaries = (settings: Settings.Settings): ReadonlyArray<Inspect.SessionSummary> => {
   const configured = Record.toEntries(settings.sessions).map(([name, each]): Inspect.SessionSummary => ({
     name,
     configured: Inspect.Configured.make(true),
-    settings: each
+    settings: effective(settings, name, each)
   }))
 
   const hasMain = Record.has(settings.sessions, Job.main)
@@ -50,7 +53,7 @@ const sessionSummaries = (settings: Settings.Settings): ReadonlyArray<Inspect.Se
       : [{
         name: Job.main,
         configured: Inspect.Configured.make(false),
-        settings: Settings.mainSession(settings)
+        settings: Result.getOrElse(Settings.mainSession(settings), () => ({ extensions: [], skills: [] }))
       }]),
     ...configured
   ]
@@ -62,17 +65,18 @@ export const overview = Effect.fn("InspectFiles.overview")(function*(agentDir: D
   const settings = yield* SettingsFile.read()
   const jobs = yield* loadedJobs()
 
-  const listeners = yield* Effect.forEach(
-    settings.listeners,
-    (listener) =>
-      Effect.map(classifyPath(listener.module), (resource): Inspect.Listener => ({
+  const workers = yield* Effect.forEach(
+    Record.toEntries(settings.packages).flatMap(([name, pkg]) =>
+      pkg.module === undefined ? [] : [{ name, pkg, source: pkg.module }]
+    ),
+    ({ name, pkg, source }) =>
+      Effect.map(classifyPath(source), (resource): Inspect.Worker => ({
+        name,
         resource,
-        session: listener.session,
-        groupSession: listener.groupSession
+        session: pkg.session,
+        groupSession: pkg.groupSession
       }))
   )
-
-  const sensors = yield* Effect.forEach(settings.sensors, (sensor) => classifyPath(sensor.module))
 
   const sessionResources = yield* Effect.forEach(
     Object.values(settings.sessions).flatMap((each) => [...each.extensions, ...each.skills]),
@@ -80,8 +84,7 @@ export const overview = Effect.fn("InspectFiles.overview")(function*(agentDir: D
   )
 
   const allResources = [
-    ...listeners.map(({ resource }) => resource),
-    ...sensors,
+    ...workers.map(({ resource }) => resource),
     ...sessionResources
   ]
 
@@ -101,8 +104,7 @@ export const overview = Effect.fn("InspectFiles.overview")(function*(agentDir: D
     models,
     mcp,
     skill: Skill.directory,
-    listeners,
-    sensors,
+    workers,
     packages: Inspect.packagesOf(allResources),
     guides,
     sessions: sessionSummaries(settings),
@@ -124,13 +126,16 @@ export const session = Effect.fn("InspectFiles.session")(function*(name: Job.Ses
   }
 
   const configured = Inspect.Configured.make(Option.isSome(found))
-  const chosen = Option.getOrElse(found, () => Settings.mainSession(settings))
+  const fallback = Option.getOrElse(found, () => ({ extensions: [], skills: [] }))
+  const chosen = effective(settings, name, fallback)
   const extensions = yield* Effect.forEach(chosen.extensions, classifyPath)
   const skills = yield* Effect.forEach(chosen.skills, classifyPath)
 
-  const listeners = yield* Effect.forEach(
-    settings.listeners.filter((listener) => listener.session === name || listener.groupSession === name),
-    (listener) => classifyPath(listener.module)
+  const workers = yield* Effect.forEach(
+    Object.values(settings.packages).flatMap((pkg) =>
+      pkg.module !== undefined && (pkg.session === name || pkg.groupSession === name) ? [pkg.module] : []
+    ),
+    classifyPath
   )
 
   const jobs = (yield* loadedJobs()).filter((job) => job.session === name)
@@ -149,7 +154,7 @@ export const session = Effect.fn("InspectFiles.session")(function*(name: Job.Ses
     settings: chosen,
     extensions,
     skills,
-    listeners,
+    workers,
     jobs,
     calibration
   }

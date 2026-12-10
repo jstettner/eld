@@ -146,17 +146,22 @@ const problems = Effect.gen(function*() {
   )
 
   const sessions = absent.length > 0 ? [] : yield* Effect.forEach(
-    Record.toEntries(settings.success.sessions),
-    ([name, session]) =>
-      Effect.map(
-        Resources.problems(home.cwd, Settings.under(session, home.root)),
-        (found) => found.map((each) => FileError.invalid(each.path, `${each.message} (in the session ${name})`))
-      )
+    Record.keys(settings.success.sessions),
+    (name) =>
+      Result.match(Settings.resolveSession(settings.success, name), {
+        onFailure: () => Effect.succeed([]),
+        onSuccess: (session) =>
+          Effect.map(
+            Resources.problems(home.cwd, Settings.under(session, home.root)),
+            (found) => found.map((each) => FileError.invalid(each.path, `${each.message} (in the session ${name})`))
+          )
+      })
   )
 
   return [
     ...Check.missing(home.settings, absent),
-    ...Check.listenerSessions(home.settings, settings.success),
+    ...Check.sessionExtends(home.settings, settings.success),
+    ...Check.packageSessions(home.settings, settings.success),
     ...unreadable,
     ...Check.sessions(settings.success, loaded),
     ...sessions.flat()
@@ -229,7 +234,7 @@ const send = Command.make(
   {
     to: Flag.String("to").pipe(
       Flag.withSchema(Extension.Recipient),
-      Flag.withDescription("Who to send to; defaults to the listener's home"),
+      Flag.withDescription("Who to send to; defaults to the channel's home"),
       Flag.optional
     ),
     text: Argument.String("text").pipe(Argument.withSchema(Thread.Text), Argument.withDescription("What to send"))
@@ -237,7 +242,7 @@ const send = Command.make(
   Effect.fn(function*({ to, text }) {
     yield* Relay.send(to, text, [])
   })
-).pipe(Command.withDescription("Send a message through eld's listener, with no model involved"))
+).pipe(Command.withDescription("Send a message through eld's channel package, with no model involved"))
 
 const agentDir = () => Directory.make(getAgentDir())
 
