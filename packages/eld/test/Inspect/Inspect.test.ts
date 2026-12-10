@@ -115,7 +115,6 @@ describe("Inspect", () => {
         Inspect.classify(home, Inspect.Location.make("/opt/eld/packages/tasks/skills/tasks"), Option.some(pkg)),
         Inspect.classify(home, Inspect.Location.make("/Users/rosa/.eld/skills/triage"), Option.none())
       ],
-      workers: [],
       jobs: [jobFrom("wake", { on: ["tasks/due"], session: "proactive", fresh: true })],
       calibration: {
         general: {
@@ -153,7 +152,7 @@ describe("Inspect", () => {
     expect(localPart).toContain("/Users/rosa/.eld/calibration/tasks/due.md (not written yet)")
   })
 
-  it("formats overview package modules with session and groupSession when configured", () => {
+  it("formats overview package modules", () => {
     const overview: Inspect.Overview = {
       home,
       agentDir: Directory.make("/Users/rosa/.pi/agent"),
@@ -170,9 +169,7 @@ describe("Inspect", () => {
             home,
             Inspect.Location.make("/opt/eld/packages/tasks/src/listener.ts"),
             Option.some(pkg)
-          ),
-          session: Job.SessionName.make("imessage"),
-          groupSession: Job.SessionName.make("imessage-group")
+          )
         },
         {
           name: Extension.Name.make("local"),
@@ -180,8 +177,7 @@ describe("Inspect", () => {
             home,
             Inspect.Location.make("/Users/rosa/.eld/extensions/local.ts"),
             Option.none()
-          ),
-          session: Job.SessionName.make("direct")
+          )
         }
       ],
       packages: [pkg],
@@ -193,9 +189,8 @@ describe("Inspect", () => {
 
     const rendered = Inspect.formatOverview(overview)
 
-    expect(rendered).toContain("-> session: imessage, groups: imessage-group")
-    expect(rendered).toContain("-> session: direct")
-    expect(rendered).not.toContain("-> session: direct, groups:")
+    expect(rendered).toContain("/opt/eld/packages/tasks/src/listener.ts")
+    expect(rendered).toContain("/Users/rosa/.eld/extensions/local.ts")
     expect(rendered).toContain("/Users/rosa/.pi/agent/mcp.json")
   })
 
@@ -313,7 +308,7 @@ describe("InspectFiles", () => {
       expect(missing._tag).toBe("UnknownSession")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
-  it.effect("includes a package module in both its session and its groupSession views and resolves extends", () =>
+  it.effect("lists package modules in overview and resolves extends and isolated in session view", () =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
       const home = yield* account()
@@ -328,20 +323,17 @@ describe("InspectFiles", () => {
           sessions: {
             main: { skills: [pkgSkill] },
             imessage: { extends: "main" },
-            "imessage-group": {},
-            other: {}
+            "imessage-group": { isolated: true }
           },
           packages: {
-            recording: { module: listenerPath, session: "imessage", groupSession: "imessage-group", config: {} }
+            recording: { module: listenerPath, config: {} }
           }
         })
       )
 
       const overview = yield* InspectFiles.overview(agentDir).pipe(Effect.provideService(Home, home))
 
-      expect(overview.workers[0]?.session).toBe("imessage")
-      expect(overview.workers[0]?.groupSession).toBe("imessage-group")
-      expect(Inspect.formatOverview(overview)).toContain("-> session: imessage, groups: imessage-group")
+      expect(overview.workers.map((each) => each.resource.path)).toEqual([listenerPath])
 
       const direct = yield* InspectFiles.session(Job.SessionName.make("imessage"), agentDir).pipe(
         Effect.provideService(Home, home)
@@ -351,13 +343,7 @@ describe("InspectFiles", () => {
         Effect.provideService(Home, home)
       )
 
-      const other = yield* InspectFiles.session(Job.SessionName.make("other"), agentDir).pipe(
-        Effect.provideService(Home, home)
-      )
-
-      expect(direct.workers.map((each) => each.path)).toEqual([listenerPath])
       expect(direct.skills.map((each) => each.path)).toEqual([pkgSkill])
-      expect(group.workers.map((each) => each.path)).toEqual([listenerPath])
-      expect(other.workers).toEqual([])
+      expect(Inspect.formatSession(group)).toContain("isolated")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })

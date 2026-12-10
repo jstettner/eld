@@ -245,6 +245,7 @@ const fakeBlueBubbles = Effect.acquireRelease(
 
 const configFor = (fake: FakeBlueBubbles, port: number, extra: Partial<typeof Config.Config.Encoded>) =>
   Schema.decodeSync(Config.Config)({
+    session: "imessage",
     server: fake.url,
     password: "s3cret",
     allow: ["+15551234567"],
@@ -263,7 +264,11 @@ const deliverHook = (hook: string, data: Sent) =>
 const text = (hook: string, from: string, body: string) => deliverHook(hook, message(from, body, 0))
 
 interface RecordedGroupTurn {
-  readonly request: Thread.GroupTurn
+  readonly session: string
+  readonly thread: string
+  readonly context: string | undefined
+  readonly message: Thread.Message
+  readonly commands: Thread.Commands
   readonly hasObserver: boolean
 }
 
@@ -292,32 +297,39 @@ const scriptedEld = (
       storage,
       note: () => Effect.void,
       emit: () => Effect.die("no signals in these tests"),
-      steer: Effect.fn("steer")(function*(_, said) {
+      steer: Effect.fn("steer")(function*(session, _thread, said) {
         const ok = steers(said)
 
-        if (ok) yield* Ref.update(steered, (all) => [...all, said])
+        if (ok) {
+          yield* Ref.update(session === "imessage-group" ? groupSteered : steered, (all) => [...all, said])
+        }
 
         return Thread.Steered.make(ok)
       }),
       cancel: () => Effect.die("no signals in these tests"),
-      turn: Effect.fn("turn")(function*(thread, said, onEvent) {
-        yield* Ref.update(turns, (all) => [...all, { thread, text: said.text, images: said.images }])
+      turn: Effect.fn("turn")(function*(request) {
+        if (request.session === "imessage-group") {
+          yield* Ref.update(groupTurns, (all) => [
+            ...all,
+            {
+              session: request.session,
+              thread: request.thread,
+              context: Option.getOrUndefined(request.context),
+              message: request.message,
+              commands: request.commands,
+              hasObserver: Option.isSome(request.onEvent)
+            }
+          ])
+        } else {
+          yield* Ref.update(turns, (all) => [
+            ...all,
+            { thread: request.thread, text: request.message.text, images: request.message.images }
+          ])
+        }
 
-        return yield* reply(thread, said, onEvent)
+        return yield* reply(request.thread, request.message, request.onEvent)
       }),
-      groupTurn: Effect.fn("groupTurn")(function*(request, onEvent) {
-        yield* Ref.update(groupTurns, (all) => [...all, { request, hasObserver: Option.isSome(onEvent) }])
-
-        return yield* reply(request.thread, request.message, onEvent)
-      }),
-      groupSteer: Effect.fn("groupSteer")(function*(_, said) {
-        const ok = steers(said)
-
-        if (ok) yield* Ref.update(groupSteered, (all) => [...all, said])
-
-        return Thread.Steered.make(ok)
-      }),
-      hear: Effect.fn("hear")(function*(thread, heardText) {
+      hear: Effect.fn("hear")(function*(_session, thread, heardText) {
         yield* Ref.update(heard, (all) => [...all, { thread, text: heardText }])
       })
     }
@@ -372,6 +384,7 @@ const remember = Effect.fn(function*(eld: Extension.Eld, minutesAgo: number) {
 const settle = Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 100)))
 
 const groupExtra: Partial<typeof Config.Config.Encoded> = {
+  groupSession: "imessage-group",
   trusted: ["+15557654321"],
   people: {
     "+15551234567": "Alex",
@@ -842,12 +855,12 @@ describe("Listener", () => {
 
       expect(yield* Ref.get(groupTurns)).toEqual([
         {
-          request: {
-            thread: "sam",
-            members: ["Alex", "Sam"],
-            message: { text: "[Sam] hey eld, Thai or sushi?", images: [] },
-            commands: "denied"
-          },
+          session: "imessage-group",
+          thread: "sam",
+          context:
+            "This is a group chat with Alex, Sam through bluebubbles. Each message is prefixed with its speaker as [Name].",
+          message: { text: "[Sam] hey eld, Thai or sushi?", images: [] },
+          commands: "denied",
           hasObserver: false
         }
       ])
@@ -872,12 +885,12 @@ describe("Listener", () => {
 
       expect(yield* Ref.get(groupTurns)).toEqual([
         {
-          request: {
-            thread: "sam",
-            members: ["Alex", "Sam"],
-            message: { text: "[Sam replying to your message “Thai at 7?”]\n\nyes please", images: [] },
-            commands: "denied"
-          },
+          session: "imessage-group",
+          thread: "sam",
+          context:
+            "This is a group chat with Alex, Sam through bluebubbles. Each message is prefixed with its speaker as [Name].",
+          message: { text: "[Sam replying to your message “Thai at 7?”]\n\nyes please", images: [] },
+          commands: "denied",
           hasObserver: false
         }
       ])
@@ -904,12 +917,12 @@ describe("Listener", () => {
       expect(yield* Ref.get(groupSteered)).toEqual([])
       expect(yield* Ref.get(groupTurns)).toEqual([
         {
-          request: {
-            thread: "sam",
-            members: ["Alex", "Sam"],
-            message: { text: "/new", images: [] },
-            commands: "allowed"
-          },
+          session: "imessage-group",
+          thread: "sam",
+          context:
+            "This is a group chat with Alex, Sam through bluebubbles. Each message is prefixed with its speaker as [Name].",
+          message: { text: "/new", images: [] },
+          commands: "allowed",
           hasObserver: false
         }
       ])

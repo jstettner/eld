@@ -19,7 +19,7 @@ const fixture = fileURLToPath(new URL("./fixtures/RecordingExtension.ts", import
 const withListener = {
   sessions: { imessage: {} },
   packages: {
-    recording: { module: fixture, session: "imessage", config: { failFirst: false, threads: [] } }
+    recording: { module: fixture, config: { failFirst: false, threads: [] } }
   }
 }
 

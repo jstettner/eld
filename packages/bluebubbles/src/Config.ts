@@ -1,5 +1,5 @@
 import { Effect, Schema, SchemaTransformation } from "effect"
-import { Settings } from "eld"
+import { Job, Settings } from "eld"
 
 export const Handle = Schema.String.check(Schema.isPattern(/^(\+\d{6,15}|[^\s@]+@[^\s@]+)$/)).pipe(
   Schema.decode(SchemaTransformation.toLowerCase()),
@@ -19,6 +19,8 @@ const Port = Schema.Int.check(Schema.isBetween({ minimum: 1024, maximum: 65535 }
 const ShowTrace = Schema.Boolean.pipe(Schema.brand("ShowTrace"))
 
 export const Config = Schema.Struct({
+  session: Job.SessionName,
+  groupSession: Schema.optional(Job.SessionName),
   server: ServerUrl.pipe(Schema.withDecodingDefaultKey(Effect.succeed("http://127.0.0.1:1234"))),
   password: Schema.RedactedFromValue(Schema.NonEmptyString),
   allow: Schema.NonEmptyArray(Handle),

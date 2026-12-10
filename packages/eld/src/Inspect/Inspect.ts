@@ -37,9 +37,7 @@ export type Resource = typeof Resource.Type
 
 export const Worker = Schema.Struct({
   name: Extension.Name,
-  resource: Resource,
-  session: Schema.optional(Job.SessionName),
-  groupSession: Schema.optional(Job.SessionName)
+  resource: Resource
 }).annotate({ identifier: "InspectWorker" })
 
 export type Worker = typeof Worker.Type
@@ -61,7 +59,6 @@ export const Session = Schema.Struct({
   settings: Settings.Session,
   extensions: Schema.Array(Resource),
   skills: Schema.Array(Resource),
-  workers: Schema.Array(Resource),
   jobs: Schema.Array(Job.Job),
   calibration: Schema.optional(Calibration.Calibration)
 }).annotate({ identifier: "InspectSession" })
@@ -228,15 +225,6 @@ const personNote = (person: Settings.Person): Option.Option<string> => {
   return parts.length === 0 ? Option.none() : Option.some(parts.join(", "))
 }
 
-const workerNote = (worker: Worker): Option.Option<string> =>
-  worker.session === undefined
-    ? Option.none()
-    : Option.some(
-      worker.groupSession === undefined
-        ? `-> session: ${worker.session}`
-        : `-> session: ${worker.session}, groups: ${worker.groupSession}`
-    )
-
 export const formatOverview = (report: Overview): string => {
   const runtimeWorkers = report.workers.filter(({ resource }) => isRuntime(resource))
   const localWorkers = report.workers.filter(({ resource }) => isLocal(resource))
@@ -245,7 +233,7 @@ export const formatOverview = (report: Overview): string => {
     ...coreLines(report.skill),
     ...subsection(
       "modules",
-      runtimeWorkers.map((worker) => resourceRow(worker.resource, workerNote(worker)))
+      runtimeWorkers.map((worker) => resourceRow(worker.resource, Option.none()))
     ),
     ...subsection("packages", report.packages.map((pkg): readonly [string, string] => [pkg.name, pkg.directory])),
     ...subsection(
@@ -268,7 +256,7 @@ export const formatOverview = (report: Overview): string => {
     ...aligned("  ", localTop),
     ...subsection(
       "modules",
-      localWorkers.map((worker) => resourceRow(worker.resource, workerNote(worker)))
+      localWorkers.map((worker) => resourceRow(worker.resource, Option.none()))
     ),
     ...subsection(
       "sessions",
@@ -298,8 +286,6 @@ export const formatSession = (report: Session): string => {
   const localExtensions = report.extensions.filter(isLocal)
   const runtimeSkills = report.skills.filter(isRuntime)
   const localSkills = report.skills.filter(isLocal)
-  const runtimeWorkers = report.workers.filter(isRuntime)
-  const localWorkers = report.workers.filter(isLocal)
 
   const guides = report.calibration === undefined
     ? []
@@ -325,7 +311,6 @@ export const formatSession = (report: Session): string => {
     ...coreLines(report.skill),
     ...subsection("extensions", runtimeExtensions.map((resource) => resourceRow(resource, Option.none()))),
     ...subsection("skills", runtimeSkills.map((resource) => resourceRow(resource, Option.none()))),
-    ...subsection("modules", runtimeWorkers.map((resource) => resourceRow(resource, Option.none()))),
     ...subsection("signal guides", guides)
   ]
 
@@ -336,6 +321,7 @@ export const formatSession = (report: Session): string => {
     row("soul", fileStatus(report.soul, Option.none())),
     ...(report.settings.tools === undefined ? [] : [row("tools", report.settings.tools.join(", "))]),
     ...(report.settings.mcp === true ? [row("mcp", "enabled")] : []),
+    ...(report.settings.isolated === true ? [row("isolated", "true")] : []),
     ...(report.settings.compactAfterIdle === undefined
       ? []
       : [row("idle compact", `${report.settings.compactAfterIdle} minutes`)])
@@ -345,7 +331,6 @@ export const formatSession = (report: Session): string => {
     ...aligned("  ", localTop),
     ...subsection("extensions", localExtensions.map((resource) => resourceRow(resource, Option.none()))),
     ...subsection("skills", localSkills.map((resource) => resourceRow(resource, Option.none()))),
-    ...subsection("modules", localWorkers.map((resource) => resourceRow(resource, Option.none()))),
     ...subsection("jobs", report.jobs.map((job) => jobRow(report.home, job, false))),
     ...subsection("calibration", calibrationRows)
   ]

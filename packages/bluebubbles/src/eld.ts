@@ -38,6 +38,6 @@ export default Extension.make({
     const send = yield* Sender.make(config, client.send)
 
     yield* send(Outbound.direct(handle), text)
-    yield* notes.note(Thread.nameOf(handle), text)
+    yield* notes.note(config.session, Thread.nameOf(handle), text)
   })
 })

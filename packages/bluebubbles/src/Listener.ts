@@ -1,7 +1,7 @@
 import { NodeHttpServer } from "@effect/platform-node"
 import { Clock, Effect, FiberMap, Layer, Option, Queue, Ref, Result, Schema, Semaphore } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { type Extension, Thread, Time } from "eld"
+import { Extension, type Job, type Settings, Thread, Time } from "eld"
 import { Home } from "eld/Home"
 import { randomBytes } from "node:crypto"
 import { createServer } from "node:http"
@@ -27,8 +27,12 @@ interface DirectArrived {
 }
 
 interface GroupArrived {
+  readonly session: Job.SessionName
   readonly target: Outbound.Target
-  readonly turn: Thread.GroupTurn
+  readonly thread: Thread.Name
+  readonly members: ReadonlyArray<Settings.PersonName>
+  readonly message: Thread.Message
+  readonly commands: Thread.Commands
 }
 
 const decodeMessage = Schema.decodeUnknownOption(Wire.Message)
@@ -61,14 +65,33 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
       ? Effect.scoped(
         Effect.gen(function*() {
           const trace = yield* Trace.watch(home.cwd, sendTrace(thread, target))
-          const reply = yield* Effect.result(eld.turn(thread, message, Option.some(trace.observe)))
+
+          const reply = yield* Effect.result(
+            eld.turn({
+              session: config.session,
+              thread,
+              message,
+              commands: "allowed",
+              context: Option.none(),
+              onEvent: Option.some(trace.observe)
+            })
+          )
 
           yield* Result.isSuccess(reply) ? trace.finish : trace.discard
 
           return reply
         })
       )
-      : Effect.result(eld.turn(thread, message, Option.none()))
+      : Effect.result(
+        eld.turn({
+          session: config.session,
+          thread,
+          message,
+          commands: "allowed",
+          context: Option.none(),
+          onEvent: Option.none()
+        })
+      )
 
   const deliverReply = (thread: Thread.Name, target: Outbound.Target, reply: Result.Result<Thread.Reply, Error>) =>
     Result.match(reply, {
@@ -108,15 +131,30 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
     if (last === undefined) return
 
     const message: Thread.Message = {
-      text: Thread.Text.make(batch.map((each) => each.turn.message.text).join("\n")),
-      images: batch.flatMap((each) => each.turn.message.images)
+      text: Thread.Text.make(batch.map((each) => each.message.text).join("\n")),
+      images: batch.flatMap((each) => each.message.images)
     }
 
-    const commands: Thread.Commands = batch.every((each) => each.turn.commands === "allowed") ? "allowed" : "denied"
+    const commands: Thread.Commands = batch.every((each) => each.commands === "allowed") ? "allowed" : "denied"
 
-    const reply = yield* Effect.result(eld.groupTurn({ ...last.turn, message, commands }, Option.none()))
+    const context = Extension.Channel.make(
+      `This is a group chat with ${
+        last.members.join(", ")
+      } through bluebubbles. Each message is prefixed with its speaker as [Name].`
+    )
 
-    yield* deliverReply(last.turn.thread, last.target, reply)
+    const reply = yield* Effect.result(
+      eld.turn({
+        session: last.session,
+        thread: last.thread,
+        message,
+        commands,
+        context: Option.some(context),
+        onEvent: Option.none()
+      })
+    )
+
+    yield* deliverReply(last.thread, last.target, reply)
   })
 
   const workDirect = (thread: Thread.Name, mailbox: Queue.Queue<DirectArrived>) =>
@@ -183,7 +221,7 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
   const deliverDirect = Effect.fn("Listener.deliverDirect")(function*(decided: Direct) {
     const next = yield* arrivedDirect(decided)
 
-    if (yield* eld.steer(next.thread, next.message)) return
+    if (yield* eld.steer(config.session, next.thread, next.message)) return
 
     const mailbox = directMailboxes.get(next.thread) ?? (yield* Queue.unbounded<DirectArrived>())
 
@@ -193,30 +231,34 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
   })
 
   const deliverGroup = Effect.fn("Listener.deliverGroup")(function*(
+    session: Job.SessionName,
     decided: GroupAnswer,
     to: Option.Option<Wire.Message>
   ) {
     const downloaded = yield* downloadImages(decided.said)
     const message = Inbound.groupMessage(decided.said, decided.sender, to, downloaded, config.people, decided.commands)
 
-    if (!decided.command && (yield* eld.groupSteer(decided.thread, message))) return
+    if (!decided.command && (yield* eld.steer(session, decided.thread, message))) return
 
     const mailbox = groupMailboxes.get(decided.thread) ?? (yield* Queue.unbounded<GroupArrived>())
 
     groupMailboxes.set(decided.thread, mailbox)
     yield* Queue.offer(mailbox, {
+      session,
       target: Outbound.Target.cases.Group.make({ chat: decided.chat, recipients: decided.recipients }),
-      turn: {
-        thread: decided.thread,
-        members: decided.members,
-        message,
-        commands: decided.commands
-      }
+      thread: decided.thread,
+      members: decided.members,
+      message,
+      commands: decided.commands
     })
     yield* FiberMap.run(groupWorkers, decided.thread, workGroup(mailbox), { onlyIfMissing: true })
   })
 
   const handleGroup = Effect.fn("Listener.handleGroup")(function*(candidate: GroupCandidate) {
+    if (config.groupSession === undefined) return
+
+    const groupSession = config.groupSession
+
     const fetched = yield* client.chat(candidate.chat).pipe(
       Effect.asSome,
       Effect.catch((error) =>
@@ -248,7 +290,7 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
         Effect.logDebug("group text heard").pipe(
           Effect.annotateLogs({ thread }),
           Effect.andThen(
-            eld.hear(thread, text).pipe(
+            eld.hear(groupSession, thread, text).pipe(
               Effect.catch((error) =>
                 Effect.logWarning("couldn't record a group text").pipe(
                   Effect.annotateLogs({ thread, reason: error.message })
@@ -260,7 +302,7 @@ export const listen = Effect.fn("Listener.listen")(function*(config: Config.Conf
       Answer: (next) =>
         Effect.logInfo("group text received").pipe(
           Effect.annotateLogs({ thread: next.thread }),
-          Effect.andThen(deliverGroup(next, to))
+          Effect.andThen(deliverGroup(groupSession, next, to))
         )
     })
   })

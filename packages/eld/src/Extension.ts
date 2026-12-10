@@ -2,6 +2,7 @@ import * as Sdk from "@eld/sdk/Extension"
 import { Effect, type FileSystem, Option, type Path, Predicate, Schema, type Scope } from "effect"
 import type * as FileError from "./FileError.ts"
 import type { Home } from "./Home.ts"
+import type * as Job from "./Job/Job.ts"
 import type * as Pi from "./Pi.ts"
 import type * as Settings from "./Settings/Settings.ts"
 import type * as Kind from "./Signal/Kind.ts"
@@ -22,31 +23,48 @@ export const Recipient = Schema.NonEmptyString.pipe(Schema.brand("Recipient"))
 
 export type Recipient = typeof Recipient.Type
 
-export interface Notes {
-  readonly note: (thread: Thread.Name, text: Thread.Text) => Effect.Effect<void, FileError.FileError>
-}
+export const SessionIssue = Schema.NonEmptyString.pipe(Schema.brand("ExtensionSessionIssue"))
 
-export class NoGroupSession extends Schema.TaggedError<NoGroupSession>()("NoGroupSession", {
-  extension: Sdk.Name
+export type SessionIssue = typeof SessionIssue.Type
+
+export class BadSession extends Schema.TaggedError<BadSession>()("BadSession", {
+  extension: Sdk.Name,
+  issue: SessionIssue
 }) {
   override get message(): string {
-    return `${this.extension} received a group message, but its listener in eld.json has no groupSession`
+    return `${this.extension}: ${this.issue}`
   }
 }
 
-export interface Eld extends Notes, Sdk.Sensing {
-  readonly turn: (
+interface Turn {
+  readonly session: Job.SessionName
+  readonly thread: Thread.Name
+  readonly message: Thread.Message
+  readonly commands: Thread.Commands
+  readonly context: Option.Option<Channel>
+  readonly onEvent: Option.Option<Thread.TurnObserver>
+}
+
+export interface Notes {
+  readonly note: (
+    session: Job.SessionName,
     thread: Thread.Name,
-    message: Thread.Message,
-    onEvent: Option.Option<Thread.TurnObserver>
-  ) => Effect.Effect<Thread.Reply, Pi.RunError | FileError.FileError>
-  readonly steer: (thread: Thread.Name, message: Thread.Message) => Effect.Effect<Thread.Steered>
-  readonly groupTurn: (
-    request: Thread.GroupTurn,
-    onEvent: Option.Option<Thread.TurnObserver>
-  ) => Effect.Effect<Thread.Reply, Pi.RunError | FileError.FileError | NoGroupSession>
-  readonly groupSteer: (thread: Thread.Name, message: Thread.Message) => Effect.Effect<Thread.Steered>
-  readonly hear: (thread: Thread.Name, text: Thread.Text) => Effect.Effect<void, FileError.FileError>
+    text: Thread.Text
+  ) => Effect.Effect<void, FileError.FileError>
+}
+
+export interface Eld extends Notes, Sdk.Sensing {
+  readonly turn: (request: Turn) => Effect.Effect<Thread.Reply, Pi.RunError | FileError.FileError | BadSession>
+  readonly steer: (
+    session: Job.SessionName,
+    thread: Thread.Name,
+    message: Thread.Message
+  ) => Effect.Effect<Thread.Steered>
+  readonly hear: (
+    session: Job.SessionName,
+    thread: Thread.Name,
+    text: Thread.Text
+  ) => Effect.Effect<void, FileError.FileError>
 }
 
 export interface Extension {

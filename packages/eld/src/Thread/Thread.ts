@@ -72,15 +72,6 @@ export const Commands = Schema.Literals(["allowed", "denied"])
 
 export type Commands = typeof Commands.Type
 
-export const GroupTurn = Schema.Struct({
-  thread: Name,
-  members: Schema.Array(Settings.PersonName),
-  message: Message,
-  commands: Commands
-}).annotate({ identifier: "ThreadGroupTurn" })
-
-export type GroupTurn = typeof GroupTurn.Type
-
 export const Steered = Schema.Boolean.pipe(Schema.brand("Steered"))
 
 export type Steered = typeof Steered.Type

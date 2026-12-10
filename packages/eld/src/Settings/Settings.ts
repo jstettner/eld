@@ -24,11 +24,14 @@ export const Mcp = Schema.Boolean.pipe(Schema.brand("SessionMcp"))
 
 export type Mcp = typeof Mcp.Type
 
+const Isolated = Schema.Boolean.pipe(Schema.brand("SessionIsolated"))
+
 export const Session = Schema.Struct({
   extends: Schema.optional(Job.SessionName),
   extensions: Schema.Array(Source).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   skills: Schema.Array(Source).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   mcp: Schema.optional(Mcp),
+  isolated: Schema.optional(Isolated),
   model: Schema.optional(ModelName),
   thinking: Schema.optional(Thinking),
   tools: Schema.optional(Schema.Array(ToolName)),
@@ -39,8 +42,6 @@ export type Session = typeof Session.Type
 
 export const Package = Schema.Struct({
   module: Schema.optional(Source),
-  session: Schema.optional(Job.SessionName),
-  groupSession: Schema.optional(Job.SessionName),
   config: ExtensionConfig.pipe(Schema.withDecodingDefaultKey(Effect.succeed(ExtensionConfig.make({}))))
 }).annotate({ identifier: "Package" })
 
@@ -93,6 +94,7 @@ const mergeSessions = (parent: Session, child: Session): Session => ({
   extensions: Array.dedupe([...parent.extensions, ...child.extensions]),
   skills: Array.dedupe([...parent.skills, ...child.skills]),
   mcp: child.mcp ?? parent.mcp,
+  isolated: child.isolated ?? parent.isolated,
   model: child.model ?? parent.model,
   thinking: child.thinking ?? parent.thinking,
   tools: child.tools ?? parent.tools,

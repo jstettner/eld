@@ -29,8 +29,8 @@ being ignored.
   "packages": {
     "bluebubbles": {
       "module": "/opt/eld/packages/bluebubbles/src/eld.ts",
-      "session": "imessage",
       "config": {
+        "session": "imessage",
         "password": { "secret": "bluebubbles-password" },
         "allow": ["+15551234567"],
         "owner": "+15551234567"
@@ -49,12 +49,12 @@ being ignored.
 
 ## Top level
 
-| Key        |                                                                                                                                                                                                                                                                                                                                                               |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `person`   | Who eld works for: `{ "name": "...", "zone": "America/New_York" }`. Every run is told the name (without it, the terminal and chats ask for it) and the time in `zone`; cron jobs without their own `zone` run in it (defaults to the machine's zone).                                                                                                         |
-| `sessions` | Named sessions, below.                                                                                                                                                                                                                                                                                                                                        |
-| `packages` | Package config and daemon modules keyed by package name. Each entry holds `config` (default `{}`), an optional `module` (a channel extension or sensor that runs in the daemon), and for channels `session` plus optional `groupSession`. Group threads get isolated per-group workspaces under `~/.eld/workspaces/<thread>/`. See [listeners](listeners.md). |
-| `backup`   | Where and how often eld backs itself up. See [backup](backup.md).                                                                                                                                                                                                                                                                                             |
+| Key        |                                                                                                                                                                                                                                                       |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `person`   | Who eld works for: `{ "name": "...", "zone": "America/New_York" }`. Every run is told the name (without it, the terminal and chats ask for it) and the time in `zone`; cron jobs without their own `zone` run in it (defaults to the machine's zone). |
+| `sessions` | Named sessions, below.                                                                                                                                                                                                                                |
+| `packages` | Package config and daemon modules keyed by package name. Each entry holds `config` (default `{}`) and an optional `module` (a channel extension or sensor that runs in the daemon). See [listeners](listeners.md).                                    |
+| `backup`   | Where and how often eld backs itself up. See [backup](backup.md).                                                                                                                                                                                     |
 
 ## A session
 
@@ -64,6 +64,7 @@ being ignored.
 | `extensions`       | pi extensions to load, as paths. Only these load.                                                                                                                                                                                   |
 | `skills`           | Skill folders to load. Only these load, plus eld's own `eld` skill.                                                                                                                                                                 |
 | `mcp`              | Set to `true` to connect pi's configured MCP servers from `~/.pi/agent/mcp.json` for this session. Off by default.                                                                                                                  |
+| `isolated`         | Set to `true` for shared or untrusted sessions (such as group chats): gives each thread its own workspace under `~/.eld/workspaces/<thread>/`, blocks shell and out-of-workspace file access, and omits owner internals.            |
 | `model`            | `provider/id`, as pi names it (`openai-codex/gpt-6.2-astra`, `ollama/inkling-2-mini:latest`). Defaults to pi's default for the account.                                                                                             |
 | `thinking`         | `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`.                                                                                                                                                                        |
 | `tools`            | The tools the session may use, by name. Leave it out for pi's defaults (including `codemode`). A session without `bash` can't run commands.                                                                                         |

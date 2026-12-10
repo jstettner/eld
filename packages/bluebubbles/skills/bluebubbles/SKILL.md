@@ -34,15 +34,16 @@ Then add the listener and session to `eld.json` (adding `compactAfterIdle` keeps
       "extensions": ["/path/to/eld/packages/bluebubbles/src/extension.ts"]
     },
     "imessage-group": {
+      "isolated": true,
       "compactAfterIdle": 120
     }
   },
   "packages": {
     "bluebubbles": {
       "module": "/path/to/eld/packages/bluebubbles/src/eld.ts",
-      "session": "imessage",
-      "groupSession": "imessage-group",
       "config": {
+        "session": "imessage",
+        "groupSession": "imessage-group",
         "password": { "secret": "bluebubbles-password" },
         "allow": ["+15551234567"],
         "owner": "+15551234567",
@@ -64,17 +65,19 @@ To verify sending once the daemon is running, run `eld send "hi from eld"` — i
 
 ## Config keys
 
-| Key        |                                                                                       |
-| ---------- | ------------------------------------------------------------------------------------- |
-| `password` | BlueBubbles Server's password, referenced as `{ "secret": "bluebubbles-password" }`   |
-| `allow`    | Phone numbers (`+1…`) or emails eld answers in direct chats and may text              |
-| `owner`    | Default recipient for `send_message` and `eld send`; must be on `allow`               |
-| `trusted`  | Handles trusted in group chats alongside `owner`, default `[]`                        |
-| `people`   | Map of handle to display name for group thread names and speaker labels, default `{}` |
-| `server`   | BlueBubbles Server URL, default `http://127.0.0.1:1234`                               |
-| `port`     | Local port for BlueBubbles webhooks on `127.0.0.1`, default `8645`                    |
-| `shortcut` | Send through a macOS Shortcut instead of BlueBubbles AppleScript                      |
-| `trace`    | Send `>` bubbles summarizing tool calls in direct chats, default `false`              |
+| Key            |                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------- |
+| `session`      | Session from `eld.json` used for 1:1 chats and outbound `send` notes                  |
+| `groupSession` | Optional session from `eld.json` for trusted group chats (mark it `"isolated": true`) |
+| `password`     | BlueBubbles Server's password, referenced as `{ "secret": "bluebubbles-password" }`   |
+| `allow`        | Phone numbers (`+1…`) or emails eld answers in direct chats and may text              |
+| `owner`        | Default recipient for `send_message` and `eld send`; must be on `allow`               |
+| `trusted`      | Handles trusted in group chats alongside `owner`, default `[]`                        |
+| `people`       | Map of handle to display name for group thread names and speaker labels, default `{}` |
+| `server`       | BlueBubbles Server URL, default `http://127.0.0.1:1234`                               |
+| `port`         | Local port for BlueBubbles webhooks on `127.0.0.1`, default `8645`                    |
+| `shortcut`     | Send through a macOS Shortcut instead of BlueBubbles AppleScript                      |
+| `trace`        | Send `>` bubbles summarizing tool calls in direct chats, default `false`              |
 
 ## Trusted group chats
 
@@ -96,8 +99,8 @@ text:
 ```json
 {
   "module": "/path/to/eld/packages/bluebubbles/src/eld.ts",
-  "session": "imessage",
   "config": {
+    "session": "imessage",
     "password": { "secret": "bluebubbles-password" },
     "allow": ["+15551234567"],
     "owner": "+15551234567",

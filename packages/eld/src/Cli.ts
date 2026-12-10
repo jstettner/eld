@@ -161,7 +161,6 @@ const problems = Effect.gen(function*() {
   return [
     ...Check.missing(home.settings, absent),
     ...Check.sessionExtends(home.settings, settings.success),
-    ...Check.packageSessions(home.settings, settings.success),
     ...unreadable,
     ...Check.sessions(settings.success, loaded),
     ...sessions.flat()

@@ -6,7 +6,7 @@ import * as Environment from "./Environment/Environment.ts"
 import * as Extension from "./Extension.ts"
 import * as FileError from "./FileError.ts"
 import { Home } from "./Home.ts"
-import * as Job from "./Job/Job.ts"
+import type * as Job from "./Job/Job.ts"
 import { Directory, File } from "./Paths.ts"
 import { Pi } from "./Pi.ts"
 import * as Settings from "./Settings/Settings.ts"
@@ -48,40 +48,17 @@ export class LoadError extends Schema.TaggedError<LoadError>()("LoadError", {
   }
 }
 
-const SessionIssue = Schema.NonEmptyString.pipe(Schema.brand("PackageSessionIssue"))
-
-class BadSession extends Schema.TaggedError<BadSession>()("BadSession", {
-  package: Extension.Name,
-  issue: SessionIssue
-}) {
-  override get message(): string {
-    return `${this.package}: ${this.issue}`
-  }
-}
-
 export class NoChannel extends Schema.TaggedError<NoChannel>()("NoChannel", {}) {
   override get message(): string {
     return "eld.json has no channel package to send through"
   }
 }
 
-const ChannelModule = Schema.Struct({ default: Schema.declare(Extension.isExtension) })
-
-const SensorModule = Schema.Struct({ default: Schema.declare(Extension.isSensor) })
-
-const decodeChannel = Schema.decodeUnknownOption(ChannelModule)
-
-const decodeSensor = Schema.decodeUnknownOption(SensorModule)
-
-const Loaded = Schema.TaggedUnion({
-  Channel: { extension: Schema.declare(Extension.isExtension) },
-  Sensor: { sensor: Schema.declare(Extension.isSensor) }
+const Module = Schema.Struct({
+  default: Schema.Union([Schema.declare(Extension.isExtension), Schema.declare(Extension.isSensor)])
 })
 
-const checkName = (module: File, expected: Extension.Name, actual: Extension.Name) =>
-  actual === expected
-    ? Effect.void
-    : Effect.fail(new LoadError({ module, reason: new NameMismatch({ expected, actual }) }))
+const decodeModule = Schema.decodeUnknownOption(Module)
 
 const load = Effect.fn("Packages.load")(function*(name: Extension.Name, source: Settings.ResourcePath) {
   const path = yield* Path.Path
@@ -93,23 +70,17 @@ const load = Effect.fn("Packages.load")(function*(name: Extension.Name, source: 
     catch: (cause) => new LoadError({ module, reason: new NotLoadable({ cause }) })
   })
 
-  const channel = decodeChannel(imported)
+  const decoded = decodeModule(imported)
 
-  if (Option.isSome(channel)) {
-    yield* checkName(module, name, channel.value.default.name)
+  if (Option.isNone(decoded)) return yield* new LoadError({ module, reason: new NotAnExtension({}) })
 
-    return Loaded.cases.Channel.make({ extension: channel.value.default })
+  const loaded = decoded.value.default
+
+  if (loaded.name !== name) {
+    return yield* new LoadError({ module, reason: new NameMismatch({ expected: name, actual: loaded.name }) })
   }
 
-  const sensor = decodeSensor(imported)
-
-  if (Option.isSome(sensor)) {
-    yield* checkName(module, name, sensor.value.default.name)
-
-    return Loaded.cases.Sensor.make({ sensor: sensor.value.default })
-  }
-
-  return yield* new LoadError({ module, reason: new NotAnExtension({}) })
+  return loaded
 })
 
 export const redact = Effect.fn("Packages.redact")(function*(name: Extension.Name, pkg: Settings.Package) {
@@ -117,20 +88,14 @@ export const redact = Effect.fn("Packages.redact")(function*(name: Extension.Nam
 
   const loaded = yield* load(name, pkg.module)
 
-  return yield* Loaded.match(loaded, {
-    Channel: ({ extension }) => extension.redact(pkg.config),
-    Sensor: ({ sensor }) => sensor.redact(pkg.config)
-  })
+  return yield* loaded.redact(pkg.config)
 })
 
-const notesFor = Effect.fn("Packages.notesFor")(function*(
-  session: Job.SessionName,
-  about: ReadonlyArray<Signal.Subject> = []
-) {
+const notesFor = Effect.fn("Packages.notesFor")(function*(about: ReadonlyArray<Signal.Subject> = []) {
   const files = yield* Effect.context<FileSystem.FileSystem | Path.Path | Home>()
 
   const notes: Extension.Notes = {
-    note: (thread, text) => ThreadFiles.note(session, thread, text, about).pipe(Effect.provide(files))
+    note: (session, thread, text) => ThreadFiles.note(session, thread, text, about).pipe(Effect.provide(files))
   }
 
   return notes
@@ -138,69 +103,36 @@ const notesFor = Effect.fn("Packages.notesFor")(function*(
 
 const commandOf = (message: Thread.Message) => message.images.length > 0 ? Option.none() : Command.parse(message.text)
 
-const resolveTarget = (settings: Settings.Settings, pkg: Extension.Name, name: Job.SessionName) =>
-  Result.match(Settings.resolveSession(settings, name), {
-    onSuccess: Effect.succeed,
-    onFailure: (issue) => Effect.fail(new BadSession({ package: pkg, issue: SessionIssue.make(issue) }))
-  })
+const lockIn = (locks: Map<string, Semaphore.Semaphore>, session: Job.SessionName, thread: Thread.Name) => {
+  const key = `${session}/${thread}`
+  const existing = locks.get(key)
+
+  if (existing !== undefined) return existing
+
+  const made = Semaphore.makeUnsafe(1)
+
+  locks.set(key, made)
+
+  return made
+}
 
 const runChannel = Effect.fn("Packages.runChannel")(function*(
-  name: Extension.Name,
   pkg: Settings.Package,
   extension: Extension.Extension,
   storage: Directory,
-  settings: Settings.Settings
+  settings: Settings.Settings,
+  locks: Map<string, Semaphore.Semaphore>
 ) {
   const pi = yield* Pi
   const path = yield* Path.Path
   const home = yield* Home
-
-  if (pkg.session === undefined) {
-    return yield* new BadSession({
-      package: name,
-      issue: SessionIssue.make("channel package requires a session in eld.json")
-    })
-  }
-
-  const sessionName = pkg.session
-  const session = yield* resolveTarget(settings, name, sessionName)
-
-  const group = yield* Option.match(Option.fromNullishOr(pkg.groupSession), {
-    onNone: () => Effect.succeed(Option.none<{ readonly name: Job.SessionName; readonly session: Settings.Session }>()),
-    onSome: (groupName) =>
-      Effect.map(resolveTarget(settings, name, groupName), (found) => Option.some({ name: groupName, session: found }))
-  })
-
   const files = yield* Effect.context<FileSystem.FileSystem | Path.Path | Home>()
-  const locks = new Map<string, Semaphore.Semaphore>()
-
-  const lockFor = (targetSession: Job.SessionName, thread: Thread.Name): Semaphore.Semaphore => {
-    const key = `${targetSession}/${thread}`
-    const existing = locks.get(key)
-
-    if (existing !== undefined) return existing
-
-    const made = Semaphore.makeUnsafe(1)
-
-    locks.set(key, made)
-
-    return made
-  }
-
   const person = Settings.personOf(settings)
 
   const workspaceFor = (thread: Thread.Name) => Directory.make(path.join(home.root, "workspaces", thread))
 
-  const chatWith = (thread: Thread.Name, groupInfo: Option.Option<Environment.Group>) =>
-    Environment.Run.cases.Chat.make({
-      listener: extension.name,
-      thread,
-      channel: Option.getOrUndefined(extension.channel),
-      group: Option.getOrUndefined(groupInfo)
-    })
-
   const answer = (
-    targetSession: Job.SessionName,
+    sessionName: Job.SessionName,
     target: Settings.Session,
     chat: Environment.Chat,
     message: Thread.Message,
@@ -208,23 +140,23 @@ const runChannel = Effect.fn("Packages.runChannel")(function*(
     onEvent: Option.Option<Thread.TurnObserver>
   ) =>
     Option.match(commands === "allowed" ? commandOf(message) : Option.none(), {
-      onNone: () => pi.turn(targetSession, target, chat, person, message, onEvent),
+      onNone: () => pi.turn(sessionName, target, chat, person, message, onEvent),
       onSome: Command.Command.match({
-        New: () => pi.fresh(targetSession, chat.thread).pipe(Effect.as(Command.started)),
-        Status: () => pi.status(targetSession, target, chat, person).pipe(Effect.map(Command.describe)),
+        New: () => pi.fresh(sessionName, chat.thread).pipe(Effect.as(Command.started)),
+        Status: () => pi.status(sessionName, target, chat, person).pipe(Effect.map(Command.describe)),
         Compact: () =>
-          pi.compact(targetSession, target, chat, person).pipe(
-            Effect.tap(() => ThreadFiles.markCompacted(targetSession, chat.thread).pipe(Effect.provide(files))),
+          pi.compact(sessionName, target, chat, person).pipe(
+            Effect.tap(() => ThreadFiles.markCompacted(sessionName, chat.thread).pipe(Effect.provide(files))),
             Effect.map(Command.compacted)
           )
       })
     })
 
   const eld: Extension.Eld = {
-    ...(yield* notesFor(sessionName)),
+    ...(yield* notesFor()),
     storage,
     ...(yield* Extension.signals(extension.name)),
-    steer: (thread, message) =>
+    steer: (sessionName, thread, message) =>
       Option.isSome(commandOf(message))
         ? Effect.succeed(Thread.Steered.make(false))
         : ThreadFiles.waiting(sessionName, thread).pipe(
@@ -234,108 +166,81 @@ const runChannel = Effect.fn("Packages.runChannel")(function*(
             sentSince ? Effect.succeed(Thread.Steered.make(false)) : pi.steer(sessionName, thread, message)
           )
         ),
-    turn: (thread, message, onEvent) =>
-      lockFor(sessionName, thread).withPermits(1)(
-        answer(sessionName, session, chatWith(thread, Option.none()), message, "allowed", onEvent)
-      ),
-    groupTurn: (request, onEvent) =>
-      Option.match(group, {
-        onNone: () => Effect.fail(new Extension.NoGroupSession({ extension: extension.name })),
-        onSome: ({ name: groupName, session: target }) =>
-          lockFor(groupName, request.thread).withPermits(1)(
-            answer(
-              groupName,
-              target,
-              chatWith(
-                request.thread,
-                Option.some({ members: request.members, workspace: workspaceFor(request.thread) })
-              ),
-              request.message,
-              request.commands,
-              onEvent
-            )
+    turn: ({ session: sessionName, thread, message, commands, context, onEvent }) =>
+      Result.match(Settings.resolveSession(settings, sessionName), {
+        onFailure: (issue) =>
+          Effect.fail(
+            new Extension.BadSession({ extension: extension.name, issue: Extension.SessionIssue.make(issue) })
+          ),
+        onSuccess: (target) => {
+          const chat = Environment.Run.cases.Chat.make({
+            listener: extension.name,
+            thread,
+            channel: Option.getOrUndefined(extension.channel),
+            context: Option.getOrUndefined(context),
+            workspace: target.isolated === true ? workspaceFor(thread) : undefined
+          })
+
+          return lockIn(locks, sessionName, thread).withPermits(1)(
+            answer(sessionName, target, chat, message, commands, onEvent)
           )
+        }
       }),
-    groupSteer: (thread, message) =>
-      Option.match(group, {
-        onNone: () => Effect.succeed(Thread.Steered.make(false)),
-        onSome: ({ name: groupName }) =>
-          Option.isSome(commandOf(message))
-            ? Effect.succeed(Thread.Steered.make(false))
-            : pi.steer(groupName, thread, message)
-      }),
-    hear: (thread, text) =>
-      Option.match(group, {
-        onNone: () => Effect.void,
-        onSome: ({ name: groupName }) => ThreadFiles.hear(groupName, thread, text).pipe(Effect.provide(files))
-      })
-  }
-
-  const compactIdle = (
-    targetSession: Job.SessionName,
-    target: Settings.Session,
-    chatFor: (thread: Thread.Name) => Environment.Chat,
-    idle: Time.Minutes
-  ) =>
-    Effect.gen(function*() {
-      const now = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
-
-      yield* Effect.forEach(yield* ThreadFiles.threads(targetSession), (thread) =>
-        Effect.gen(function*() {
-          const last = yield* ThreadFiles.activity(targetSession, thread)
-          const compacted = yield* ThreadFiles.compactedAt(targetSession, thread)
-
-          if (Option.isNone(last) || !Idle.due(last.value, compacted, idle, now)) return
-
-          const lock = lockFor(targetSession, thread)
-
-          const outcome = yield* lock.withPermits(1)(
-            pi.compact(targetSession, target, chatFor(thread), person).pipe(
-              Effect.tap(() => ThreadFiles.markCompacted(targetSession, thread))
-            )
-          )
-
-          yield* Effect.logInfo(
-            Command.Compaction.guards.Compacted(outcome) ? "conversation compacted" : "nothing to compact"
-          ).pipe(Effect.annotateLogs({ thread }))
-        }))
-    }).pipe(
-      Effect.catch((error) =>
-        Effect.logWarning("idle compaction failed").pipe(Effect.annotateLogs({ reason: error.message }))
-      )
-    )
-
-  if (session.compactAfterIdle !== undefined) {
-    yield* compactIdle(sessionName, session, (thread) => chatWith(thread, Option.none()), session.compactAfterIdle)
-      .pipe(
-        Effect.repeat(Schedule.spaced("10 minutes")),
-        Effect.forkScoped
-      )
-  }
-
-  if (
-    Option.isSome(group) && group.value.session.compactAfterIdle !== undefined && group.value.name !== sessionName
-  ) {
-    yield* compactIdle(
-      group.value.name,
-      group.value.session,
-      (thread) => chatWith(thread, Option.some({ members: [], workspace: workspaceFor(thread) })),
-      group.value.session.compactAfterIdle
-    ).pipe(
-      Effect.repeat(Schedule.spaced("10 minutes")),
-      Effect.forkScoped
-    )
+    hear: (sessionName, thread, text) => ThreadFiles.hear(sessionName, thread, text).pipe(Effect.provide(files))
   }
 
   yield* Effect.logInfo("listener started").pipe(Effect.annotateLogs({ listener: extension.name }))
   yield* extension.run(pkg.config, eld)
 })
 
+const compactIdle = (
+  sessionName: Job.SessionName,
+  target: Settings.Session,
+  person: Settings.Person,
+  idle: Time.Minutes,
+  locks: Map<string, Semaphore.Semaphore>
+) =>
+  Effect.gen(function*() {
+    const pi = yield* Pi
+    const path = yield* Path.Path
+    const home = yield* Home
+    const now = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
+
+    yield* Effect.forEach(yield* ThreadFiles.threads(sessionName), (thread) =>
+      Effect.gen(function*() {
+        const last = yield* ThreadFiles.activity(sessionName, thread)
+        const compacted = yield* ThreadFiles.compactedAt(sessionName, thread)
+
+        if (Option.isNone(last) || !Idle.due(last.value, compacted, idle, now)) return
+
+        const chat = Environment.Run.cases.Chat.make({
+          listener: Extension.Name.make("eld"),
+          thread,
+          workspace: target.isolated === true ? Directory.make(path.join(home.root, "workspaces", thread)) : undefined
+        })
+
+        const outcome = yield* lockIn(locks, sessionName, thread).withPermits(1)(
+          pi.compact(sessionName, target, chat, person).pipe(
+            Effect.tap(() => ThreadFiles.markCompacted(sessionName, thread))
+          )
+        )
+
+        yield* Effect.logInfo(
+          Command.Compaction.guards.Compacted(outcome) ? "conversation compacted" : "nothing to compact"
+        ).pipe(Effect.annotateLogs({ thread }))
+      }))
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.logWarning("idle compaction failed").pipe(Effect.annotateLogs({ reason: error.message }))
+    )
+  )
+
 const run = Effect.fn("Packages.run")(function*(
   name: Extension.Name,
   pkg: Settings.Package,
   source: Settings.ResourcePath,
-  settings: Settings.Settings
+  settings: Settings.Settings,
+  locks: Map<string, Semaphore.Semaphore>
 ) {
   const fs = yield* FileSystem.FileSystem
   const loaded = yield* load(name, source)
@@ -343,24 +248,41 @@ const run = Effect.fn("Packages.run")(function*(
 
   yield* fs.makeDirectory(storage, { recursive: true }).pipe(Effect.mapError(FileError.unwritable(storage)))
 
-  yield* Loaded.match(loaded, {
-    Channel: ({ extension }) => runChannel(name, pkg, extension, storage, settings),
-    Sensor: ({ sensor }) =>
-      Effect.logInfo("sensor started").pipe(
-        Effect.annotateLogs({ sensor: sensor.name }),
-        Effect.andThen(Extension.signals(sensor.name)),
-        Effect.flatMap((signals) => sensor.run(pkg.config, { storage, ...signals }))
-      )
-  })
+  if (Extension.isExtension(loaded)) {
+    yield* runChannel(pkg, loaded, storage, settings, locks)
+
+    return
+  }
+
+  yield* Effect.logInfo("sensor started").pipe(Effect.annotateLogs({ sensor: loaded.name }))
+  yield* loaded.run(pkg.config, { storage, ...(yield* Extension.signals(loaded.name)) })
 })
 
 export const start = Effect.fn("Packages.start")(function*(settings: Settings.Settings) {
+  const locks = new Map<string, Semaphore.Semaphore>()
+  const person = Settings.personOf(settings)
+
+  yield* Effect.forEach(
+    Record.keys(settings.sessions),
+    (sessionName) =>
+      Result.match(Settings.resolveSession(settings, sessionName), {
+        onFailure: () => Effect.void,
+        onSuccess: (target) =>
+          target.compactAfterIdle === undefined
+            ? Effect.void
+            : compactIdle(sessionName, target, person, target.compactAfterIdle, locks).pipe(
+              Effect.repeat(Schedule.spaced("10 minutes")),
+              Effect.forkScoped
+            )
+      })
+  )
+
   const entries = Record.toEntries(settings.packages).flatMap(([name, pkg]) =>
     pkg.module === undefined ? [] : [{ name, pkg, source: pkg.module }]
   )
 
   yield* Effect.forEach(entries, ({ name, pkg, source }) =>
-    run(name, pkg, source, settings).pipe(
+    run(name, pkg, source, settings, locks).pipe(
       Effect.tapError((error) =>
         Effect.logError("package failed").pipe(
           Effect.annotateLogs({ package: name, module: source, reason: error.message })
@@ -372,21 +294,15 @@ export const start = Effect.fn("Packages.start")(function*(settings: Settings.Se
 })
 
 const channelOf = Effect.fn("Packages.channelOf")(function*(settings: Settings.Settings) {
-  const found = Record.toEntries(settings.packages).find(([, pkg]) =>
-    pkg.module !== undefined && pkg.session !== undefined
-  )
+  for (const [name, pkg] of Record.toEntries(settings.packages)) {
+    if (pkg.module === undefined) continue
 
-  if (found === undefined) return yield* new NoChannel({})
+    const loaded = yield* load(name, pkg.module)
 
-  const [name, pkg] = found
+    if (Extension.isExtension(loaded)) return { extension: loaded, pkg }
+  }
 
-  if (pkg.module === undefined || pkg.session === undefined) return yield* new NoChannel({})
-
-  const loaded = yield* load(name, pkg.module)
-
-  if (!Loaded.guards.Channel(loaded)) return yield* new NoChannel({})
-
-  return { extension: loaded.extension, pkg, session: pkg.session }
+  return yield* new NoChannel({})
 })
 
 export const send = Effect.fn("Packages.send")(function*(
@@ -395,7 +311,7 @@ export const send = Effect.fn("Packages.send")(function*(
   about: ReadonlyArray<Signal.Subject>
 ) {
   const settings = yield* SettingsFile.read()
-  const { extension, pkg, session } = yield* channelOf(settings)
+  const { extension, pkg } = yield* channelOf(settings)
   const decisions = yield* DecisionFiles.all()
 
   yield* Effect.forEach(about, (subject) =>
@@ -404,7 +320,7 @@ export const send = Effect.fn("Packages.send")(function*(
       onSome: (told) => Effect.fail(new Decision.Repeated({ subject, told: told.at }))
     }))
 
-  yield* extension.send(pkg.config, yield* notesFor(session, about), to, text)
+  yield* extension.send(pkg.config, yield* notesFor(about), to, text)
 
   const at = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
 

@@ -317,25 +317,26 @@ export class Pi extends Context.Service<Pi, {
       const running = new Map<string, AgentSession>()
 
       const chatCwd = Effect.fn("Pi.chatCwd")(function*(chat: Environment.Chat) {
-        if (chat.group === undefined) return home.cwd
+        if (chat.workspace === undefined) return home.cwd
 
-        yield* fs.makeDirectory(chat.group.workspace, { recursive: true }).pipe(
-          Effect.mapError(FileError.unwritable(chat.group.workspace))
+        yield* fs.makeDirectory(chat.workspace, { recursive: true }).pipe(
+          Effect.mapError(FileError.unwritable(chat.workspace))
         )
 
-        return chat.group.workspace
+        return chat.workspace
       })
 
       const extensionFactoriesFor = (
         run: Environment.Run,
         person: Settings.Person,
         index: Skill.Index,
-        session: Settings.Session
+        session: Settings.Session,
+        cwd: Directory
       ) => {
         const base = environment(run, home.root, person, index, Environment.Fresh.make(false))
 
-        const core = Environment.Run.guards.Chat(run) && run.group !== undefined
-          ? [base, workspaceGuard(run.group.workspace)]
+        const core = session.isolated === true
+          ? [base, workspaceGuard(cwd)]
           : [base, decisions(run, home)]
 
         return [...core, ...Builtins.extensions(session)]
@@ -352,18 +353,17 @@ export class Pi extends Context.Service<Pi, {
           Effect.tryPromise({
             try: async () => {
               const loaded = Settings.under(session, home.root)
-
-              const isGroup = Environment.Run.guards.Chat(run) && run.group !== undefined
+              const isolated = session.isolated === true
 
               const resourceLoader = new DefaultResourceLoader({
                 cwd,
                 agentDir: getAgentDir(),
                 noExtensions: true,
                 noSkills: true,
-                noContextFiles: isGroup,
+                noContextFiles: isolated,
                 additionalExtensionPaths: [...loaded.extensions],
-                additionalSkillPaths: isGroup ? [...loaded.skills] : [Skill.directory, ...loaded.skills],
-                extensionFactories: extensionFactoriesFor(run, person, index, session)
+                additionalSkillPaths: isolated ? [...loaded.skills] : [Skill.directory, ...loaded.skills],
+                extensionFactories: extensionFactoriesFor(run, person, index, session, cwd)
               })
 
               await resourceLoader.reload()

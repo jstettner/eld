@@ -49,15 +49,17 @@ workspace `cwd` automatically under `~/.eld/workspaces/<thread>`:
 {
   "sessions": {
     "imessage-group": {
+      "isolated": true,
       "extensions": ["/path/to/eld/packages/memory/src/group.ts"]
     }
   },
   "packages": {
     "bluebubbles": {
       "module": "/path/to/eld/packages/bluebubbles/src/eld.ts",
-      "session": "imessage",
-      "groupSession": "imessage-group",
-      "config": {}
+      "config": {
+        "session": "imessage",
+        "groupSession": "imessage-group"
+      }
     }
   }
 }

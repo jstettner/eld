@@ -99,6 +99,7 @@ Example `eld.json` snippet (replace `/path/to/eld`, phone numbers, and names wit
       ]
     },
     "imessage-group": {
+      "isolated": true,
       "compactAfterIdle": 120,
       "tools": [
         "read",
@@ -128,9 +129,9 @@ Example `eld.json` snippet (replace `/path/to/eld`, phone numbers, and names wit
   "packages": {
     "bluebubbles": {
       "module": "/path/to/eld/packages/bluebubbles/src/eld.ts",
-      "session": "imessage",
-      "groupSession": "imessage-group",
       "config": {
+        "session": "imessage",
+        "groupSession": "imessage-group",
         "password": { "secret": "bluebubbles-password" },
         "allow": ["+15551234567"],
         "owner": "+15551234567",

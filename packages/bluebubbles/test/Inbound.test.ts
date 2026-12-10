@@ -18,12 +18,15 @@ const DAD = "+15553333333"
 const STRANGER = "+15559999999"
 
 const baseConfig = decodeConfig({
+  session: "imessage",
   password: "s3cret",
   allow: [OWNER, "me@example.com"],
   owner: OWNER
 })
 
 const groupConfig = decodeConfig({
+  session: "imessage",
+  groupSession: "imessage-group",
   password: "s3cret",
   allow: [OWNER, "me@example.com"],
   owner: OWNER,
@@ -486,6 +489,7 @@ describe("Inbound.groupDecide", () => {
     }
 
     const unnamedConfig = decodeConfig({
+      session: "imessage",
       password: "s3cret",
       allow: [OWNER],
       owner: OWNER,

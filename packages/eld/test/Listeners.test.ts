@@ -21,7 +21,7 @@ const fixture = fileURLToPath(new URL("./fixtures/RecordingExtension.ts", import
 const settingsWith = (config: { readonly failFirst: boolean; readonly threads: ReadonlyArray<string> }) => ({
   sessions: { imessage: { model: "openai-codex/gpt-6.2-astra" } },
   packages: {
-    recording: { module: fixture, session: "imessage", config }
+    recording: { module: fixture, config }
   }
 })
 
@@ -66,11 +66,11 @@ const countingPi = Effect.gen(function*() {
 
       return Thread.Steered.make(message.text.startsWith("also"))
     }),
-    compact: Effect.fn("Pi.compact")(function*(name, _session, { thread, group }) {
+    compact: Effect.fn("Pi.compact")(function*(name, _session, { thread, workspace }) {
       yield* Ref.update(compacted, (all) => [...all, thread])
 
-      if (group !== undefined) {
-        yield* Ref.update(groups, (all) => [...all, `compact:${name}:${group.workspace}`])
+      if (workspace !== undefined) {
+        yield* Ref.update(groups, (all) => [...all, `compact:${name}:${workspace}`])
       }
 
       return Command.Compaction.cases.Compacted.make({
@@ -95,36 +95,38 @@ const countingPi = Effect.gen(function*() {
         messages: Command.Messages.make(34)
       })
     ),
-    turn: Effect.fn("Pi.turn")(function*(name, session, { listener, thread, channel, group }, _zone, message, onEvent) {
-      yield* Ref.update(turned, (all) => [...all, message])
-      yield* Ref.update(sessions, (all) => [...all, `${name}:${session.model}`])
-      yield* Ref.update(chats, (all) => [...all, `${listener}|${thread}|${channel}`])
+    turn: Effect.fn("Pi.turn")(
+      function*(name, session, { listener, thread, channel, context, workspace }, _zone, message, onEvent) {
+        yield* Ref.update(turned, (all) => [...all, message])
+        yield* Ref.update(sessions, (all) => [...all, `${name}:${session.model}`])
+        yield* Ref.update(chats, (all) => [...all, `${listener}|${thread}|${channel}`])
 
-      if (group !== undefined) {
-        yield* Ref.update(groups, (all) => [...all, `${name}|${group.members.join(",")}|${group.workspace}`])
+        if (workspace !== undefined) {
+          yield* Ref.update(groups, (all) => [...all, `${name}|${context ?? ""}|${workspace}`])
+        }
+
+        const now = (yield* Ref.get(running)).get(thread) ?? 0
+
+        yield* Ref.update(running, (map) => new Map(map).set(thread, now + 1))
+        yield* Ref.update(peaks, (map) => new Map(map).set(thread, Math.max(map.get(thread) ?? 0, now + 1)))
+        Option.map(onEvent, (notify) => {
+          notify(Thread.TurnEvent.cases.ToolStarted.make({
+            id: Thread.CallId.make("c1"),
+            tool: Settings.ToolName.make("read"),
+            input: Thread.ToolInput.make({ path: "notes.md" })
+          }))
+          notify(Thread.TurnEvent.cases.ToolEnded.make({
+            id: Thread.CallId.make("c1"),
+            tool: Settings.ToolName.make("read"),
+            ok: Thread.ToolOk.make(true)
+          }))
+        })
+        yield* Effect.sleep("30 millis")
+        yield* Ref.update(running, (map) => new Map(map).set(thread, (map.get(thread) ?? 1) - 1))
+
+        return Thread.Reply.make("ok")
       }
-
-      const now = (yield* Ref.get(running)).get(thread) ?? 0
-
-      yield* Ref.update(running, (map) => new Map(map).set(thread, now + 1))
-      yield* Ref.update(peaks, (map) => new Map(map).set(thread, Math.max(map.get(thread) ?? 0, now + 1)))
-      Option.map(onEvent, (notify) => {
-        notify(Thread.TurnEvent.cases.ToolStarted.make({
-          id: Thread.CallId.make("c1"),
-          tool: Settings.ToolName.make("read"),
-          input: Thread.ToolInput.make({ path: "notes.md" })
-        }))
-        notify(Thread.TurnEvent.cases.ToolEnded.make({
-          id: Thread.CallId.make("c1"),
-          tool: Settings.ToolName.make("read"),
-          ok: Thread.ToolOk.make(true)
-        }))
-      })
-      yield* Effect.sleep("30 millis")
-      yield* Ref.update(running, (map) => new Map(map).set(thread, (map.get(thread) ?? 1) - 1))
-
-      return Thread.Reply.make("ok")
-    })
+    )
   })
 
   return { pi, peaks, sessions, chats, groups, turned, fresh, compacted, steered, steeredSessions }
@@ -185,7 +187,6 @@ describe("Packages", () => {
         packages: {
           commands: {
             module: fileURLToPath(new URL("./fixtures/CommandExtension.ts", import.meta.url)),
-            session: "imessage",
             config: { texts: ["/new", "  /STATUS ", "/compact", "/new please"] }
           }
         }
@@ -220,7 +221,6 @@ describe("Packages", () => {
         packages: {
           commands: {
             module: fileURLToPath(new URL("./fixtures/CommandExtension.ts", import.meta.url)),
-            session: "imessage",
             config: { texts: ["/new"], images: [photo] }
           }
         }
@@ -248,7 +248,6 @@ describe("Packages", () => {
         packages: {
           steering: {
             module: fileURLToPath(new URL("./fixtures/SteerExtension.ts", import.meta.url)),
-            session: "imessage",
             config: { texts: ["also bring the charger", "/status", "never mind"] }
           }
         }
@@ -276,7 +275,6 @@ describe("Packages", () => {
         packages: {
           steering: {
             module: fileURLToPath(new URL("./fixtures/SteerExtension.ts", import.meta.url)),
-            session: "imessage",
             config: { texts: ["also check the pr", "note:the gift card offer expires sunday", "also skip that one"] }
           }
         }
@@ -305,7 +303,6 @@ describe("Packages", () => {
         packages: {
           commands: {
             module: fileURLToPath(new URL("./fixtures/CommandExtension.ts", import.meta.url)),
-            session: "imessage",
             config: { texts: [] }
           }
         }
@@ -389,7 +386,7 @@ describe("Packages", () => {
       const settings = {
         sessions: { imessage: {} },
         packages: {
-          wrong: { module: fixture, session: "imessage", config: { failFirst: false, threads: [] } }
+          wrong: { module: fixture, config: { failFirst: false, threads: [] } }
         }
       }
 
@@ -411,7 +408,6 @@ describe("Packages", () => {
         packages: {
           broken: {
             module: fileURLToPath(new URL("./Listeners.test.ts", import.meta.url)),
-            session: "imessage",
             config: {}
           }
         }
@@ -427,7 +423,7 @@ describe("Packages", () => {
       expect(error.message).toContain("doesn't export an eld extension")
     }).pipe(Effect.scoped, Effect.provide(services)))
 
-  it.live("fails groupTurn with NoGroupSession and makes hear/groupSteer no-ops when groupSession is absent", () =>
+  it.live("fails turn with BadSession when targeting a session not in eld.json", () =>
     Effect.gen(function*() {
       groupOutcomes.length = 0
 
@@ -436,22 +432,14 @@ describe("Packages", () => {
         packages: {
           "group-test": {
             module: fileURLToPath(new URL("./fixtures/GroupExtension.ts", import.meta.url)),
-            session: "imessage",
             config: {
               steps: [
                 GroupStep.cases.Turn.make({
+                  session: Job.SessionName.make("imessage-group"),
                   thread: Thread.Name.make("chat-1"),
-                  members: [Settings.PersonName.make("Rosa"), Settings.PersonName.make("Ben")],
+                  context: Extension.Channel.make("Group with Rosa, Ben"),
                   text: Thread.Text.make("hello"),
                   commands: "denied"
-                }),
-                GroupStep.cases.Steer.make({
-                  thread: Thread.Name.make("chat-1"),
-                  text: Thread.Text.make("also this")
-                }),
-                GroupStep.cases.Hear.make({
-                  thread: Thread.Name.make("chat-1"),
-                  text: Thread.Text.make("[Ben] hi")
                 })
               ]
             }
@@ -460,7 +448,7 @@ describe("Packages", () => {
       }
 
       const home = yield* homeIn(settings)
-      const { pi, steered, turned } = yield* countingPi
+      const { pi, turned } = yield* countingPi
 
       yield* Packages.start(decodeSettings(settings)).pipe(
         Effect.provideService(Home, home),
@@ -468,54 +456,55 @@ describe("Packages", () => {
       )
       yield* waitFor(() => groupOutcomes.includes("done"))
 
-      expect(groupOutcomes[0]).toContain("error:NoGroupSession:")
-      expect(groupOutcomes[0]).toContain("groupSession")
-      expect(groupOutcomes[1]).toBe("steer:also this:false")
-      expect(groupOutcomes[2]).toBe("hear:[Ben] hi")
+      expect(groupOutcomes[0]).toContain("error:BadSession:")
+      expect(groupOutcomes[0]).toContain("imessage-group")
       expect(yield* Ref.get(turned)).toEqual([])
-      expect(yield* Ref.get(steered)).toEqual([])
     }).pipe(Effect.scoped, Effect.provide(services)))
 
-  it.live("routes groupTurn, groupSteer and hear to groupSession and restricts slash commands by commands flag", () =>
+  it.live("routes turns, steer and hear to any session, giving isolated sessions a workspace", () =>
     Effect.gen(function*() {
       groupOutcomes.length = 0
 
       const settings = {
-        sessions: { imessage: {}, "imessage-group": { model: "openai/gpt-6" } },
+        sessions: { imessage: {}, "imessage-group": { model: "openai/gpt-6", isolated: true } },
         packages: {
           "group-test": {
             module: fileURLToPath(new URL("./fixtures/GroupExtension.ts", import.meta.url)),
-            session: "imessage",
-            groupSession: "imessage-group",
             config: {
               steps: [
                 GroupStep.cases.Turn.make({
+                  session: Job.SessionName.make("imessage-group"),
                   thread: Thread.Name.make("chat-1"),
-                  members: [Settings.PersonName.make("Rosa"), Settings.PersonName.make("Ben")],
+                  context: Extension.Channel.make("Rosa, Ben"),
                   text: Thread.Text.make("/new"),
                   commands: "denied"
                 }),
                 GroupStep.cases.Turn.make({
+                  session: Job.SessionName.make("imessage-group"),
                   thread: Thread.Name.make("chat-1"),
-                  members: [Settings.PersonName.make("Rosa"), Settings.PersonName.make("Ben")],
+                  context: Extension.Channel.make("Rosa, Ben"),
                   text: Thread.Text.make("/new"),
                   commands: "allowed"
                 }),
                 GroupStep.cases.Turn.make({
+                  session: Job.SessionName.make("imessage-group"),
                   thread: Thread.Name.make("chat-1"),
-                  members: [Settings.PersonName.make("Rosa"), Settings.PersonName.make("Ben")],
+                  context: Extension.Channel.make("Rosa, Ben"),
                   text: Thread.Text.make("/status"),
                   commands: "allowed"
                 }),
                 GroupStep.cases.Steer.make({
+                  session: Job.SessionName.make("imessage-group"),
                   thread: Thread.Name.make("chat-1"),
                   text: Thread.Text.make("also bring snacks")
                 }),
                 GroupStep.cases.Steer.make({
+                  session: Job.SessionName.make("imessage-group"),
                   thread: Thread.Name.make("chat-1"),
                   text: Thread.Text.make("/compact")
                 }),
                 GroupStep.cases.Hear.make({
+                  session: Job.SessionName.make("imessage-group"),
                   thread: Thread.Name.make("chat-1"),
                   text: Thread.Text.make("[Ben] sounds good")
                 })
@@ -544,7 +533,7 @@ describe("Packages", () => {
       expect((yield* Ref.get(turned)).map((each) => each.text)).toEqual(["/new"])
       expect(yield* Ref.get(fresh)).toEqual(["chat-1"])
       expect(yield* Ref.get(groups)).toEqual([
-        `imessage-group|Rosa,Ben|${path.join(home.root, "workspaces", "chat-1")}`
+        `imessage-group|Rosa, Ben|${path.join(home.root, "workspaces", "chat-1")}`
       ])
       expect((yield* Ref.get(steered)).map((each) => each.text)).toEqual(["also bring snacks"])
       expect(yield* Ref.get(steeredSessions)).toEqual(["imessage-group/chat-1"])
@@ -556,18 +545,16 @@ describe("Packages", () => {
       expect(notes.map((entry) => [entry._tag, entry.text])).toEqual([["Heard", "[Ben] sounds good"]])
     }).pipe(Effect.scoped, Effect.provide(services)))
 
-  it.live("compacts idle groupSession conversations using their group workspace", () =>
+  it.live("compacts idle isolated session conversations using their workspace", () =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
 
       const settings = {
-        sessions: { imessage: {}, "imessage-group": { compactAfterIdle: 60 } },
+        sessions: { imessage: {}, "imessage-group": { compactAfterIdle: 60, isolated: true } },
         packages: {
           commands: {
             module: fileURLToPath(new URL("./fixtures/CommandExtension.ts", import.meta.url)),
-            session: "imessage",
-            groupSession: "imessage-group",
             config: { texts: [] }
           }
         }

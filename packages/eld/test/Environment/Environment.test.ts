@@ -245,21 +245,19 @@ describe("Environment", () => {
     expect(Environment.describe(chat(), home, index, Option.none(), configured)).not.toContain("undefined")
   })
 
-  it("describes a group chat with members and isolated workspace while omitting owner-only paths and eld skill index", () => {
+  it("describes an isolated chat with context and workspace while omitting owner-only paths and eld skill index", () => {
     const workspace = Directory.make("/Users/someone/.eld/workspaces/chat-42")
 
-    const groupChat = Environment.Run.cases.Chat.make({
+    const isolatedChat = Environment.Run.cases.Chat.make({
       listener: Extension.Name.make("bluebubbles"),
       thread: Thread.Name.make("chat-42"),
       channel: Extension.Channel.make("Keep replies short."),
-      group: {
-        members: [Settings.PersonName.make("Rosa"), Settings.PersonName.make("Ben")],
-        workspace
-      }
+      context: Extension.Channel.make("This is a group chat with Rosa, Ben through bluebubbles."),
+      workspace
     })
 
     const named = Environment.describe(
-      groupChat,
+      isolatedChat,
       home,
       index,
       Option.some(Settings.PersonName.make("Rosa")),
@@ -268,9 +266,7 @@ describe("Environment", () => {
 
     expect(named).toContain("Rosa, Ben")
     expect(named).toContain("bluebubbles")
-    expect(named).toContain("[Name]")
     expect(named).toContain(workspace)
-    expect(named).toContain("ontology/")
     expect(named).toContain("You work for Rosa")
     expect(named).toContain("Keep replies short.")
     expect(named).toMatch(unattended)
@@ -296,7 +292,7 @@ describe("Environment", () => {
       expect(named).not.toContain(forbidden)
     }
 
-    const unnamed = Environment.describe(groupChat, home, index, Option.none(), configured)
+    const unnamed = Environment.describe(isolatedChat, home, index, Option.none(), configured)
 
     expect(unnamed).not.toContain("eld.json")
     expect(unnamed).not.toContain("Ask them")

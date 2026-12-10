@@ -6,7 +6,10 @@ const decode = Schema.decodeUnknownSync(Config.Config)
 
 describe("Config", () => {
   it("fills in BlueBubbles' local address, port, and empty group defaults, and hides the password", () => {
-    const config = decode({ password: "s3cret", allow: ["+15551234567"], owner: "+15551234567" })
+    const config = decode({ session: "imessage", password: "s3cret", allow: ["+15551234567"], owner: "+15551234567" })
+
+    expect(config.session).toBe("imessage")
+    expect(config.groupSession).toBeUndefined()
 
     expect(config.server).toBe("http://127.0.0.1:1234")
     expect(config.port).toBe(8645)
@@ -20,6 +23,8 @@ describe("Config", () => {
 
   it("decodes trusted handles and people names, normalizing handles to lowercase", () => {
     const config = decode({
+      session: "imessage",
+      groupSession: "imessage-group",
       password: "s3cret",
       allow: ["Ben@Example.com", "+15551234567"],
       owner: "BEN@EXAMPLE.COM",
@@ -30,6 +35,7 @@ describe("Config", () => {
       }
     })
 
+    expect(config.groupSession).toBe("imessage-group")
     expect(config.allow).toEqual(["ben@example.com", "+15551234567"])
     expect(config.owner).toBe("ben@example.com")
     expect(config.trusted).toEqual(["sam@example.com", "+15557654321"])
@@ -37,30 +43,37 @@ describe("Config", () => {
   })
 
   it("enables tool traces when asked", () => {
-    const config = decode({ password: "s3cret", allow: ["+15551234567"], owner: "+15551234567", trace: true })
+    const config = decode({
+      session: "imessage",
+      password: "s3cret",
+      allow: ["+15551234567"],
+      owner: "+15551234567",
+      trace: true
+    })
 
     expect(config.trace).toBe(true)
   })
 
   it("takes the shortcut that sends texts, and refuses an empty one", () => {
-    const base = { password: "s3cret", allow: ["+15551234567"], owner: "+15551234567" }
+    const base = { session: "imessage", password: "s3cret", allow: ["+15551234567"], owner: "+15551234567" }
 
     expect(decode({ ...base, shortcut: "send a text" }).shortcut).toBe("send a text")
     expect(() => decode({ ...base, shortcut: "" })).toThrow()
   })
 
   it("refuses an owner that isn't on the allowlist", () => {
-    expect(() => decode({ password: "s3cret", allow: ["+15551234567"], owner: "+15550000000" })).toThrow(
-      "`owner` must be on `allow`"
-    )
+    expect(() => decode({ session: "imessage", password: "s3cret", allow: ["+15551234567"], owner: "+15550000000" }))
+      .toThrow(
+        "`owner` must be on `allow`"
+      )
   })
 
   it("refuses an empty allowlist", () => {
-    expect(() => decode({ password: "s3cret", allow: [], owner: "+15551234567" })).toThrow()
+    expect(() => decode({ session: "imessage", password: "s3cret", allow: [], owner: "+15551234567" })).toThrow()
   })
 
   it("refuses empty person names and invalid trusted handles, and ignores non-handle keys in people", () => {
-    const base = { password: "s3cret", allow: ["+15551234567"], owner: "+15551234567" }
+    const base = { session: "imessage", password: "s3cret", allow: ["+15551234567"], owner: "+15551234567" }
 
     expect(() => decode({ ...base, trusted: ["not-a-handle"] })).toThrow()
     expect(() => decode({ ...base, people: { "+15551234567": "" } })).toThrow()

@@ -7,9 +7,9 @@ A listener is a channel eld answers on, such as iMessage through BlueBubbles. Ea
 "packages": {
   "bluebubbles": {
     "module": "/opt/eld/packages/bluebubbles/src/eld.ts",
-    "session": "imessage",
-    "groupSession": "imessage-group",
     "config": {
+      "session": "imessage",
+      "groupSession": "imessage-group",
       "password": { "secret": "bluebubbles-password" },
       "allow": ["+15551234567"],
       "owner": "+15551234567",
@@ -19,12 +19,10 @@ A listener is a channel eld answers on, such as iMessage through BlueBubbles. Ea
 }
 ```
 
-| Key            |                                                                                                                                    |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `module`       | The eld extension's module.                                                                                                        |
-| `session`      | The session from `eld.json` its 1:1 chats use: model, extensions, skills.                                                          |
-| `groupSession` | Optional session from `eld.json` for shared group chats. Leave it out to disable group chats on this listener.                     |
-| `config`       | The extension's own settings, checked by the extension. A bad config stops that listener, and the service retries it with backoff. |
+| Key      |                                                                                                                                                   |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `module` | The eld extension's module.                                                                                                                       |
+| `config` | The extension's own settings (including which session(s) it routes to), checked by the extension. A bad config stops it and retries with backoff. |
 
 ## Threads
 
@@ -39,22 +37,22 @@ A listener is a channel eld answers on, such as iMessage through BlueBubbles. Ea
 - A message sent to them from somewhere else, such as a job or `eld send`, appears in their thread as yours,
   marked as sent from another session, so you know they've seen it.
 
-## Group chats
+## Isolated sessions (such as group chats)
 
-When a listener sets `groupSession`, group chats run in that session (typically narrower than the 1:1 `session`) under
-`sessions/<groupSession>/<thread>/`:
+Mark a session `"isolated": true` in `eld.json` for shared or untrusted chats (typically narrower than a private
+session):
 
-- **Per-group workspace isolation**: eld creates a dedicated workspace at `~/.eld/workspaces/<thread>/` and sets it as
+- **Per-thread workspace isolation**: eld creates a dedicated workspace at `~/.eld/workspaces/<thread>/` and sets it as
   the session's working directory (included automatically in `eld backup` with eld's home). The built-in workspace guard
   blocks shell tools (`bash`, `powershell`) and any file access outside that workspace, allowing reads outside it only
   for the session's loaded skill folders.
-- **No owner internals**: group runs do not load `eld-decisions`, the `eld` skill, or project context files, and the
+- **No owner internals**: isolated runs do not load `eld-decisions`, the `eld` skill, or project context files, and the
   environment prompt omits eld's private home paths (`eld.json`, `jobs/`, `sessions/`, `runs/`, `secrets.json`,
   `eld.log`).
-- **Passive recording (`hear`)**: between mentions, a listener can record group messages passively into the thread via
-  `hear` so the agent sees the surrounding conversation when next woken, without starting a turn or sending a reply.
-- **Owner-only slash commands**: `/new`, `/status` and `/compact` in a group chat are accepted only from the owner (for
-  BlueBubbles, `config.owner`), never from other participants.
+- **Passive recording (`hear`)**: between mentions, a channel can record messages passively into the thread via `hear`
+  so the agent sees the surrounding conversation when next woken, without starting a turn or sending a reply.
+- **Channel-controlled commands**: each turn declares whether slash commands (`/new`, `/status`, `/compact`) are
+  allowed (for BlueBubbles group chats, only from `config.owner`).
 
 ## Commands
 

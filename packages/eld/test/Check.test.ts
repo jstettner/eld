@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, FileSystem, Path, Result } from "effect"
-import { Extension, Job, Settings } from "eld"
+import { Job, Settings } from "eld"
 import * as Check from "eld/Check"
 import { Home } from "eld/Home"
 import * as JobFiles from "eld/Job/JobFiles"
@@ -44,50 +44,6 @@ describe("Check.sessionExtends", () => {
     expect(problems).toHaveLength(2)
     expect(problems[0]?.message).toContain("ghost")
     expect(problems[1]?.message).toContain("cycle")
-  })
-})
-
-const channelPackage = (session: string, groupSession?: string): Settings.Package => ({
-  module: Settings.ResourcePath.make("extensions/channel.ts"),
-  session: Job.SessionName.make(session),
-  groupSession: groupSession === undefined ? undefined : Job.SessionName.make(groupSession),
-  config: Settings.ExtensionConfig.make({})
-})
-
-const settingsWith = (
-  sessions: ReadonlyArray<string>,
-  packages: ReadonlyArray<readonly [string, Settings.Package]>
-): Settings.Settings => ({
-  ...Settings.empty,
-  sessions: Object.fromEntries(sessions.map((name) => [Job.SessionName.make(name), { extensions: [], skills: [] }])),
-  packages: Object.fromEntries(packages.map(([name, pkg]) => [Extension.Name.make(name), pkg]))
-})
-
-describe("Check.packageSessions", () => {
-  const file = File.make("/Users/eld/.eld/eld.json")
-
-  it("accepts packages whose session and optional groupSession are defined", () => {
-    const ok = settingsWith(["direct", "groups"], [
-      ["alpha", channelPackage("direct", "groups")],
-      ["beta", channelPackage("direct")]
-    ])
-
-    expect(Check.packageSessions(file, ok)).toEqual([])
-  })
-
-  it("reports missing package session and missing groupSession", () => {
-    const broken = settingsWith(["direct"], [
-      ["alpha", channelPackage("missing-direct", "missing-group")],
-      ["beta", channelPackage("direct", "ghost")]
-    ])
-
-    const problems = Check.packageSessions(file, broken)
-
-    expect(problems).toHaveLength(3)
-    expect(problems.map((problem) => problem.file)).toEqual([file, file, file])
-    expect(problems[0]?.message).toContain("missing-direct")
-    expect(problems[1]?.message).toContain("missing-group")
-    expect(problems[2]?.message).toContain("ghost")
   })
 })
 

@@ -50,7 +50,6 @@ export const settled = Effect.fn(
       packages: {
         secret: {
           module: fixture("SecretExtension.ts"),
-          session: "notes",
           config: { password: "hunter2", people: [], home: "+15551234567" }
         }
       }

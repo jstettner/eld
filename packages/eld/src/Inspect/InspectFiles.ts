@@ -67,15 +67,9 @@ export const overview = Effect.fn("InspectFiles.overview")(function*(agentDir: D
 
   const workers = yield* Effect.forEach(
     Record.toEntries(settings.packages).flatMap(([name, pkg]) =>
-      pkg.module === undefined ? [] : [{ name, pkg, source: pkg.module }]
+      pkg.module === undefined ? [] : [{ name, source: pkg.module }]
     ),
-    ({ name, pkg, source }) =>
-      Effect.map(classifyPath(source), (resource): Inspect.Worker => ({
-        name,
-        resource,
-        session: pkg.session,
-        groupSession: pkg.groupSession
-      }))
+    ({ name, source }) => Effect.map(classifyPath(source), (resource): Inspect.Worker => ({ name, resource }))
   )
 
   const sessionResources = yield* Effect.forEach(
@@ -131,13 +125,6 @@ export const session = Effect.fn("InspectFiles.session")(function*(name: Job.Ses
   const extensions = yield* Effect.forEach(chosen.extensions, classifyPath)
   const skills = yield* Effect.forEach(chosen.skills, classifyPath)
 
-  const workers = yield* Effect.forEach(
-    Object.values(settings.packages).flatMap((pkg) =>
-      pkg.module !== undefined && (pkg.session === name || pkg.groupSession === name) ? [pkg.module] : []
-    ),
-    classifyPath
-  )
-
   const jobs = (yield* loadedJobs()).filter((job) => job.session === name)
   const kinds = Inspect.signalKinds(jobs)
   const calibration = kinds.length === 0 ? undefined : yield* CalibrationFiles.forKinds(settings, kinds)
@@ -154,7 +141,6 @@ export const session = Effect.fn("InspectFiles.session")(function*(name: Job.Ses
     settings: chosen,
     extensions,
     skills,
-    workers,
     jobs,
     calibration
   }

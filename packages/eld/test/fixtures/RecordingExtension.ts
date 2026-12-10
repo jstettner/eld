@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from "effect"
-import { Extension, Thread } from "eld"
+import { Extension, Job, Thread } from "eld"
 
 export const seen: Array<string> = []
 
@@ -7,7 +7,11 @@ export const observed: Array<string> = []
 
 export const attempts = { count: 0 }
 
-const Config = Schema.Struct({ failFirst: Schema.Boolean, threads: Schema.Array(Schema.String) })
+const Config = Schema.Struct({
+  session: Job.SessionName.pipe(Schema.withDecodingDefaultKey(Effect.succeed(Job.SessionName.make("imessage")))),
+  failFirst: Schema.Boolean,
+  threads: Schema.Array(Schema.String)
+})
 
 export default Extension.make({
   name: "recording",
@@ -21,21 +25,24 @@ export default Extension.make({
     yield* Effect.forEach(
       config.threads,
       (thread) =>
-        eld.turn(
-          Thread.nameOf(thread),
-          { text: Thread.Text.make(`hi from ${thread}`), images: [] },
-          Option.some((event) => {
+        eld.turn({
+          session: config.session,
+          thread: Thread.nameOf(thread),
+          message: { text: Thread.Text.make(`hi from ${thread}`), images: [] },
+          commands: "allowed",
+          context: Option.none(),
+          onEvent: Option.some((event) => {
             observed.push(`${thread}:${event._tag}:${event.tool}`)
           })
-        ),
+        }),
       { concurrency: "unbounded" }
     )
     seen.push("done")
   }),
-  send: Effect.fn(function*(_config, notes, to, text) {
+  send: Effect.fn(function*(config, notes, to, text) {
     const thread = Thread.nameOf(Option.getOrElse(to, () => "home"))
 
     seen.push(`sent ${text} to ${thread}`)
-    yield* notes.note(thread, text)
+    yield* notes.note(config.session, thread, text)
   })
 })

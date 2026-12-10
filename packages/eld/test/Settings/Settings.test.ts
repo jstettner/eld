@@ -91,6 +91,7 @@ describe("Settings", () => {
       model: "openai-codex/gpt-6.2-astra",
       thinking: "high",
       mcp: true,
+      isolated: undefined,
       tools: undefined,
       compactAfterIdle: 600
     })
@@ -150,32 +151,33 @@ describe("Settings", () => {
     })
   })
 
-  it("decodes packages with optional module, session, groupSession and default config", () => {
+  it("decodes packages with optional module and default config", () => {
     const decode = Schema.decodeUnknownSync(Settings.Settings, { onExcessProperty: "error" })
 
     expect(decode({}).packages).toEqual({})
 
     const parsed = decode({
       packages: {
-        bluebubbles: { module: "ext/bb.ts", session: "imessage", groupSession: "imessage-group", config: {} },
+        bluebubbles: { module: "ext/bb.ts", config: { session: "imessage" } },
         google: { module: "ext/google.ts" },
         ontology: { config: { maxBashNotes: 30 } }
       }
     })
 
-    expect(parsed.packages[Extension.Name.make("bluebubbles")]?.groupSession).toBe("imessage-group")
+    expect(parsed.packages[Extension.Name.make("bluebubbles")]?.config).toEqual({ session: "imessage" })
     expect(parsed.packages[Extension.Name.make("google")]?.config).toEqual({})
-    expect(parsed.packages[Extension.Name.make("google")]?.session).toBeUndefined()
     expect(parsed.packages[Extension.Name.make("ontology")]?.module).toBeUndefined()
     expect(parsed.packages[Extension.Name.make("ontology")]?.config).toEqual({ maxBashNotes: 30 })
     expect(() => decode({ packages: { "Bad Name": {} } })).toThrow()
   })
 
-  it("decodes optional per-session mcp toggle", () => {
+  it("decodes optional per-session mcp and isolated toggles", () => {
     const decode = Schema.decodeUnknownSync(Settings.Settings, { onExcessProperty: "error" })
-    const parsed = decode({ sessions: { main: { mcp: true }, quiet: {} } })
+    const parsed = decode({ sessions: { main: { mcp: true }, group: { isolated: true }, quiet: {} } })
 
     expect(Result.getOrThrow(Settings.mainSession(parsed)).mcp).toBe(true)
+    expect(Result.getOrThrow(Settings.sessionFor(parsed, job("group"))).isolated).toBe(true)
     expect(Result.getOrThrow(Settings.sessionFor(parsed, job("quiet"))).mcp).toBeUndefined()
+    expect(Result.getOrThrow(Settings.sessionFor(parsed, job("quiet"))).isolated).toBeUndefined()
   })
 })
