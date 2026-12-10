@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import { breakingChanges, bumpCatalog, compareVersions, currentVersion, symbols } from "./bump-pi.ts"
+import { breakingChanges, bumpCatalog, bumpPinned, compareVersions, currentVersion, symbols } from "./bump-pi.ts"
 
 const packageJson = `{
   "catalog": {
@@ -55,6 +55,27 @@ describe("bump-pi", () => {
 
     expect(currentVersion(bumped)).toBe("1.9.0")
     expect(bumped).toContain(`"effect": "4.1.5"`)
+  })
+
+  it("bumps pinned pi versions in workspace manifests while leaving ranges and catalog entries alone", () => {
+    const manifest = `{
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=1.0.0"
+  },
+  "dependencies": {
+    "@earendil-works/pi-tui": "catalog:"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.8.0"
+  }
+}
+`
+
+    const bumped = bumpPinned(manifest, "1.9.0")
+
+    expect(bumped).toContain(`"@earendil-works/pi-coding-agent": ">=1.0.0"`)
+    expect(bumped).toContain(`"@earendil-works/pi-tui": "catalog:"`)
+    expect(bumped).toContain(`"@earendil-works/pi-coding-agent": "1.9.0"`)
   })
 
   it("rejects a version that isn't a release", () => {

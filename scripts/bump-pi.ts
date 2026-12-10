@@ -50,6 +50,16 @@ export const bumpCatalog = (packageJson: string, version: string): string => {
   return packageJson.replace(PI_ENTRIES, (_, before: string, _old: string, after: string) => before + version + after)
 }
 
+export const bumpPinned = (packageJson: string, version: string): string => {
+  if (parseVersion(version) === undefined) throw new Error(`not a release version: ${version}`)
+
+  return packageJson.replace(
+    PI_ENTRIES,
+    (full, before: string, current: string, after: string) =>
+      parseVersion(current) === undefined ? full : before + version + after
+  )
+}
+
 export const breakingChanges = (changelog: string, from: string, to: string): ReadonlyArray<Breaking> =>
   changelog
     .split(/^## /m)
@@ -146,6 +156,19 @@ export const runBumpPi = (argv: ReadonlyArray<string>): number => {
 
   console.error(`bump-pi: ${from} -> ${to}`)
   writeFileSync(packageJsonPath, bumpCatalog(packageJson, to))
+
+  const packagesDir = resolve(root, "packages")
+
+  for (const name of readdirSync(packagesDir)) {
+    const manifestPath = resolve(packagesDir, name, "package.json")
+
+    if (!existsSync(manifestPath)) continue
+
+    const manifest = readFileSync(manifestPath, "utf8")
+    const updated = bumpPinned(manifest, to)
+
+    if (updated !== manifest) writeFileSync(manifestPath, updated)
+  }
 
   if (!step(root, "bun", ["install"]) || !step(root, "bun", ["run", "reference:sync"])) return 1
 
