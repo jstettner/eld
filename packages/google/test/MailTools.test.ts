@@ -1,7 +1,7 @@
 import { DefaultResourceLoader } from "@earendil-works/pi-coding-agent"
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, FileSystem, Path, Predicate } from "effect"
+import { Effect, FileSystem, Match, Path, Predicate } from "effect"
 import type { HttpClient } from "effect/http"
 import * as Paths from "eld/Paths"
 import type { Auth, Endpoints } from "../src/Auth.ts"
@@ -64,19 +64,29 @@ describe("mail extension", () => {
 })
 
 describe("Mail tools", () => {
-  it.live("mail_search queries Gmail and returns message summaries", () =>
+  it.live("mail_search queries Gmail and returns message summaries with label names", () =>
     Effect.gen(function*() {
       const { result, seen } = yield* withEnv(
         ({ path }) =>
-          path === "/gmail/messages"
-            ? { status: 200, body: { messages: [{ id: "m1", threadId: "t1" }] } }
-            : {
+          Match.value(path).pipe(
+            Match.when("/gmail/labels", () => ({
+              status: 200,
+              body: {
+                labels: [
+                  { id: "INBOX", name: "INBOX" },
+                  { id: "UNREAD", name: "UNREAD" },
+                  { id: "Label_2", name: "EA/Triaged" }
+                ]
+              }
+            })),
+            Match.when("/gmail/messages", () => ({ status: 200, body: { messages: [{ id: "m1", threadId: "t1" }] } })),
+            Match.orElse(() => ({
               status: 200,
               body: {
                 id: "m1",
                 threadId: "t1",
                 snippet: "See you Friday",
-                labelIds: ["INBOX", "UNREAD"],
+                labelIds: ["INBOX", "UNREAD", "Label_2"],
                 payload: {
                   headers: [
                     { name: "From", value: "Alice <alice@x.com>" },
@@ -84,7 +94,8 @@ describe("Mail tools", () => {
                   ]
                 }
               }
-            },
+            }))
+          ),
         Tools.search({ query: "in:inbox", max: 5 })
       )
 
@@ -97,19 +108,28 @@ describe("Mail tools", () => {
         subject: "Plans",
         date: "",
         snippet: "See you Friday",
-        labels: ["INBOX", "UNREAD"]
+        labels: ["INBOX", "UNREAD", "EA/Triaged"]
       }])
-      expect(seen[0]?.query.get("q")).toBe("in:inbox")
-      expect(seen[0]?.query.get("maxResults")).toBe("5")
+
+      const searchRequest = seen.find((each) => each.path === "/gmail/messages")
+
+      expect(searchRequest?.query.get("q")).toBe("in:inbox")
+      expect(searchRequest?.query.get("maxResults")).toBe("5")
     }))
 
-  it.live("mail_get and mail_thread decode message bodies and list attachments", () =>
+  it.live("mail_get and mail_thread decode message bodies, resolve label names, and list attachments", () =>
     Effect.gen(function*() {
       const encodedBody = Buffer.from("Hello world", "utf8").toString("base64url")
+
+      const labelList = [
+        { id: "INBOX", name: "INBOX" },
+        { id: "Label_7", name: "EA/Stet" }
+      ]
 
       const message = {
         id: "m1",
         threadId: "t1",
+        labelIds: ["INBOX", "Label_7"],
         payload: {
           partId: "",
           mimeType: "multipart/mixed",
@@ -126,21 +146,32 @@ describe("Mail tools", () => {
         }
       }
 
-      const got = yield* withEnv(() => ({ status: 200, body: message }), Tools.get({ id: "m1" }))
+      const got = yield* withEnv(
+        ({ path }) =>
+          path === "/gmail/labels"
+            ? { status: 200, body: { labels: labelList } }
+            : { status: 200, body: message },
+        Tools.get({ id: "m1" })
+      )
 
       expect(JSON.parse(got.result)).toMatchObject({
         id: "m1",
+        labels: ["INBOX", "EA/Stet"],
         body: "Hello world",
         attachments: [{ id: "1", filename: "notes.txt", mimeType: "text/plain", size: 4, inline: false }]
       })
 
       const thread = yield* withEnv(
-        () => ({ status: 200, body: { id: "t1", messages: [message] } }),
+        ({ path }) =>
+          path === "/gmail/labels"
+            ? { status: 200, body: { labels: labelList } }
+            : { status: 200, body: { id: "t1", messages: [message] } },
         Tools.thread({ id: "t1" })
       )
 
       expect(JSON.parse(thread.result)).toHaveLength(1)
       expect(JSON.parse(thread.result)[0].body).toBe("Hello world")
+      expect(JSON.parse(thread.result)[0].labels).toEqual(["INBOX", "EA/Stet"])
     }))
 
   it.live("mail_attachment extracts text and resolves relative out paths against cwd", () =>
@@ -265,7 +296,7 @@ describe("Mail tools", () => {
         Tools.label({ id: "m1", add: ["work", "INBOX"], remove: ["inbox", "UNREAD"] })
       )
 
-      expect(JSON.parse(updated.result)).toEqual({ id: "m1", labels: ["Label_1", "INBOX"] })
+      expect(JSON.parse(updated.result)).toEqual({ id: "m1", labels: ["Work", "INBOX"] })
       expect(JSON.parse(updated.seen[1]?.body ?? "")).toEqual({
         addLabelIds: ["Label_1", "INBOX"],
         removeLabelIds: ["UNREAD"]

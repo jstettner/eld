@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Console, DateTime, Effect, FileSystem, Layer, Path } from "effect"
+import { Console, DateTime, Effect, FileSystem, Layer, Match, Path } from "effect"
 import { Command } from "effect/cli"
 import { google as cli } from "../src/Cli.ts"
 import { account, type Answer, fakeGoogle, google, signedIn, token } from "./fake.ts"
@@ -44,7 +44,7 @@ const failCli = (answer: Answer, args: ReadonlyArray<string>) =>
 describe("Cli", () => {
   it.live("drops overlapping labels from removeLabelIds when mail label adds and removes the same label", () =>
     Effect.gen(function*() {
-      const { seen } = yield* runCli(
+      const { output, seen } = yield* runCli(
         ({ path }) =>
           path === "/gmail/labels"
             ? {
@@ -67,6 +67,7 @@ describe("Cli", () => {
         addLabelIds: ["Label_1", "INBOX"],
         removeLabelIds: ["Label_2"]
       })
+      expect(JSON.parse(output)).toEqual({ id: "m1", labels: ["Work", "INBOX"] })
     }))
 
   it.live("hints to pass --calendar when calendar get 404s on the default primary calendar", () =>
@@ -129,9 +130,14 @@ describe("Cli", () => {
       }
 
       const answer: Answer = ({ path }) =>
-        path === "/gmail/messages/m1/attachments/att-2"
-          ? { status: 200, body: { size: 13, data: externalData } }
-          : { status: 200, body: message }
+        Match.value(path).pipe(
+          Match.when("/gmail/labels", () => ({ status: 200, body: { labels: [] } })),
+          Match.when("/gmail/messages/m1/attachments/att-2", () => ({
+            status: 200,
+            body: { size: 13, data: externalData }
+          })),
+          Match.orElse(() => ({ status: 200, body: message }))
+        )
 
       const got = yield* runCli(answer, ["mail", "get", "m1"])
 

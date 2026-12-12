@@ -33,7 +33,7 @@ export const Summary = Schema.Struct({
   subject: Subject,
   date: Sent,
   snippet: Wire.Snippet,
-  labels: Schema.Array(Wire.LabelId)
+  labels: Schema.Array(Wire.LabelName)
 }).annotate({ identifier: "MailSummary" })
 
 export type Summary = typeof Summary.Type
@@ -87,7 +87,16 @@ const headerIn = (part: Option.Option<Wire.Part>, name: string): string =>
 
 const header = (message: Wire.Message, name: string): string => headerIn(Option.fromNullishOr(message.payload), name)
 
-export const summary = (message: Wire.Message): Summary => ({
+export const labelNames = (
+  known: ReadonlyArray<Wire.Label>,
+  ids: ReadonlyArray<Wire.LabelId>
+): ReadonlyArray<Wire.LabelName> => {
+  const byId = new Map(known.map((each) => [each.id, each.name]))
+
+  return ids.map((id) => byId.get(id) ?? Wire.LabelName.make(id))
+}
+
+export const summary = (message: Wire.Message, known: ReadonlyArray<Wire.Label>): Summary => ({
   id: message.id,
   threadId: message.threadId,
   from: Address.make(header(message, "From")),
@@ -96,7 +105,7 @@ export const summary = (message: Wire.Message): Summary => ({
   subject: Subject.make(header(message, "Subject")),
   date: Sent.make(header(message, "Date")),
   snippet: message.snippet ?? Wire.Snippet.make(""),
-  labels: message.labelIds ?? []
+  labels: labelNames(known, message.labelIds ?? [])
 })
 
 export const decodeBytes = (data: Wire.Encoded): Uint8Array => Uint8Array.from(Buffer.from(data, "base64url"))
@@ -289,8 +298,8 @@ export const body = (message: Wire.Message): Body =>
     })
   )
 
-export const full = (message: Wire.Message): Full => ({
-  ...summary(message),
+export const full = (message: Wire.Message, known: ReadonlyArray<Wire.Label>): Full => ({
+  ...summary(message, known),
   body: body(message),
   attachments: attachments(message)
 })

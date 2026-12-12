@@ -54,12 +54,25 @@ describe("Mail.body", () => {
 })
 
 describe("Mail.summary", () => {
-  it("reads the headers it shows, whatever their case", () => {
-    const summary = Mail.summary(message({ headers: headers({ from: "A <a@x.com>", SUBJECT: "Hello" }) }))
+  it("reads the headers it shows, whatever their case, and maps label ids to names", () => {
+    const decodeLabel = Schema.decodeUnknownSync(Wire.Label)
+
+    const known = [
+      decodeLabel({ id: "Label_2", name: "EA/Triaged" }),
+      decodeLabel({ id: "INBOX", name: "INBOX" })
+    ]
+
+    const mail: Wire.Message = {
+      ...message({ headers: headers({ from: "A <a@x.com>", SUBJECT: "Hello" }) }),
+      labelIds: [Wire.LabelId.make("INBOX"), Wire.LabelId.make("Label_2"), Wire.LabelId.make("Label_99")]
+    }
+
+    const summary = Mail.summary(mail, known)
 
     expect(summary.from).toBe("A <a@x.com>")
     expect(summary.subject).toBe("Hello")
     expect(summary.to).toBe("")
+    expect(summary.labels).toEqual(["INBOX", "EA/Triaged", "Label_99"])
   })
 })
 
@@ -252,7 +265,7 @@ describe("Mail.attachments", () => {
       ]
     })
 
-    const full = Mail.full(mail)
+    const full = Mail.full(mail, [])
 
     expect(full.body).toBe("Hello")
     expect(full.attachments).toEqual([

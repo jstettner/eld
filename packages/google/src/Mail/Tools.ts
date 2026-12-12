@@ -73,7 +73,7 @@ const format = (
     | Attachment.Read
     | ReadonlyArray<Wire.Label>
     | { readonly action: string; readonly id: Wire.MessageId; readonly threadId: Wire.ThreadId }
-    | { readonly id: Wire.MessageId; readonly labels: ReadonlyArray<Wire.LabelId> }
+    | { readonly id: Wire.MessageId; readonly labels: ReadonlyArray<Wire.LabelName> }
 ) => JSON.stringify(value, null, 2)
 
 export const search = Effect.fn("MailTools.search")(function*(input: unknown) {

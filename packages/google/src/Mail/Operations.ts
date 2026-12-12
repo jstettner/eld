@@ -30,19 +30,31 @@ export const refuse = (issue: string) => Effect.fail(new Refused({ issue: Issue.
 export const search = Effect.fn("MailOperations.search")(function*(query: Mail.Query, max: Client.Max) {
   const client = yield* Client.make
 
-  return (yield* client.search(query, max)).map(Mail.summary)
+  const [messages, known] = yield* Effect.all([client.search(query, max), client.labels], {
+    concurrency: "unbounded"
+  })
+
+  return messages.map((each) => Mail.summary(each, known))
 })
 
 export const get = Effect.fn("MailOperations.get")(function*(id: Wire.MessageId) {
   const client = yield* Client.make
 
-  return Mail.full(yield* client.message(id, "full"))
+  const [message, known] = yield* Effect.all([client.message(id, "full"), client.labels], {
+    concurrency: "unbounded"
+  })
+
+  return Mail.full(message, known)
 })
 
 export const thread = Effect.fn("MailOperations.thread")(function*(id: Wire.ThreadId) {
   const client = yield* Client.make
 
-  return (yield* client.thread(id)).map(Mail.full)
+  const [messages, known] = yield* Effect.all([client.thread(id), client.labels], {
+    concurrency: "unbounded"
+  })
+
+  return messages.map((each) => Mail.full(each, known))
 })
 
 export const attachment = Effect.fn("MailOperations.attachment")(function*(
@@ -133,5 +145,5 @@ export const label = Effect.fn("MailOperations.label")(function*(
   const changes = Mail.labelChanges(yield* resolve(add), yield* resolve(remove))
   const changed = yield* client.label(id, changes.add, changes.remove)
 
-  return { id: changed.id, labels: changed.labelIds ?? [] }
+  return { id: changed.id, labels: Mail.labelNames(known, changed.labelIds ?? []) }
 })
