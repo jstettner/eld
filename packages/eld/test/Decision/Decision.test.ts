@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Option } from "effect"
+import { DateTime, Effect, Option } from "effect"
 import { TestClock } from "effect/testing"
 import { Job, Time } from "eld"
 import * as Decision from "eld/Decision/Decision"
@@ -59,14 +59,48 @@ describe("Decision.arrivals", () => {
 })
 
 describe("Decision.held", () => {
-  it("lists subjects whose last decision is held, and none that were decided again since", () => {
+  it("lists subjects whose last decision is held without a future until, and none that were decided again since", () => {
+    const due = Signal.Subject.make("gcal:me/due")
+    const later = Signal.Subject.make("gcal:me/later")
+
     const entries = [
       decided(mail, minutes(1), held),
       decided(task, minutes(1), held),
-      decided(task, minutes(2), told)
+      decided(task, minutes(2), told),
+      decided(due, minutes(1), Decision.Disposition.cases.Held.make({ until: minutes(10) })),
+      decided(later, minutes(1), Decision.Disposition.cases.Held.make({ until: minutes(20) }))
     ]
 
-    expect(Decision.held(entries).map((each) => each.subject)).toEqual([mail])
+    expect(Decision.held(entries, minutes(10)).map((each) => each.subject)).toEqual([mail, due])
+    expect(Decision.held(entries, minutes(20)).map((each) => each.subject)).toEqual([mail, due, later])
+  })
+})
+
+describe("Decision.describe", () => {
+  it("formats decision and until timestamps in the person's time zone", () => {
+    const newYork = DateTime.zoneMakeNamedUnsafe("America/New_York")
+    const at = Time.EpochMillis.make(Date.parse("2026-12-11T15:01:00Z"))
+    const until = Time.EpochMillis.make(Date.parse("2027-02-05T15:00:00Z"))
+    const description = Decision.describe(decided(mail, at, Decision.Disposition.cases.Held.make({ until })), newYork)
+
+    expect(description).toContain("Fri, Feb 5, 2027")
+    expect(description).toContain("10:00 AM EST")
+    expect(description).toContain("Fri, Dec 11, 2026")
+    expect(description).toContain("10:01 AM EST")
+    expect(description).not.toContain("2026-12-11T15:01")
+  })
+})
+
+describe("Decision.Repeated", () => {
+  it("formats the told time in the person's zone and tells callers to drop the item from both text and about", () => {
+    const error = new Decision.Repeated({
+      subject: mail,
+      told: Time.EpochMillis.make(Date.parse("2026-12-11T15:01:00Z")),
+      zone: Time.Zone.make("America/New_York")
+    })
+
+    expect(error.message).toContain("10:01 AM EST")
+    expect(error.message).toContain("remove this item from both the message text and `about`")
   })
 })
 
@@ -124,14 +158,17 @@ describe("Decision.timer", () => {
 })
 
 describe("Decision.prune", () => {
-  it("forgets a subject untouched for a month, unless it's held", () => {
+  it("forgets a subject untouched for a month, unless it's held (with or without until)", () => {
+    const parked = Signal.Subject.make("gmail:me@example.com/future")
+
     const entries = [
       decided(mail, days(0), told),
       decided(task, days(0), held),
+      decided(parked, days(0), Decision.Disposition.cases.Held.make({ until: days(60) })),
       decided(Signal.Subject.make("gcal:me/2"), days(20), told)
     ]
 
-    expect(Decision.prune(entries, days(40)).map((each) => each.subject)).toEqual([task, "gcal:me/2"])
+    expect(Decision.prune(entries, days(40)).map((each) => each.subject)).toEqual([task, parked, "gcal:me/2"])
   })
 
   it("keeps a subject's whole history while anything about it is recent", () => {

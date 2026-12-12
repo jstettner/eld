@@ -1,4 +1,4 @@
-import { Array, Option, Order, Schema } from "effect"
+import { Array, type DateTime, Option, Order, Schema } from "effect"
 import * as Environment from "../Environment/Environment.ts"
 import * as Kind from "../Signal/Kind.ts"
 import * as Signal from "../Signal/Signal.ts"
@@ -47,9 +47,16 @@ export const arrivals = (signals: ReadonlyArray<Signal.Signal>): ReadonlyArray<E
       : [Entry.cases.Arrived.make({ subject: signal.subject, at: signal.at, kind: signal.kind })]
   )
 
-export const held = (entries: ReadonlyArray<Entry>): ReadonlyArray<Decided> =>
+export const held = (entries: ReadonlyArray<Entry>, now: Time.EpochMillis): ReadonlyArray<Decided> =>
   subjects(entries).flatMap((subject) =>
-    Option.toArray(Option.filter(latest(entries, subject), (decided) => Disposition.guards.Held(decided.disposition)))
+    Option.toArray(
+      Option.filter(
+        latest(entries, subject),
+        (decided) =>
+          Disposition.guards.Held(decided.disposition)
+          && (decided.disposition.until === undefined || decided.disposition.until <= now)
+      )
+    )
   )
 
 export const undecided = (
@@ -69,13 +76,11 @@ export const unrecorded = (
     (subject) => !decisions(entries, subject).some((decided) => decided.at >= since)
   )
 
-const iso = (at: Time.EpochMillis): string => new Date(at).toISOString()
-
-const what = (disposition: Disposition): string =>
+const what = (disposition: Disposition, zone: DateTime.TimeZone): string =>
   Disposition.match(disposition, {
     Told: () => "told them",
     Asked: () => "asked them",
-    Held: ({ until }) => until === undefined ? "held it for later" : `held it until ${iso(until)}`,
+    Held: ({ until }) => until === undefined ? "held it for later" : `held it until ${Time.format(until, zone)}`,
     Silent: () => "said nothing"
   })
 
@@ -86,9 +91,11 @@ const where = (run: Environment.Run): string =>
     Chat: ({ thread }) => `in the chat with ${thread}`
   })
 
-export const describe = (decided: Decided): string =>
-  [`${what(decided.disposition)}, at ${iso(decided.at)}`, ...(decided.by === undefined ? [] : [where(decided.by)])]
-    .join(" ")
+export const describe = (decided: Decided, zone: DateTime.TimeZone): string =>
+  [
+    `${what(decided.disposition, zone)}, at ${Time.format(decided.at, zone)}`,
+    ...(decided.by === undefined ? [] : [where(decided.by)])
+  ].join(" ")
 
 export const repeat = (entries: ReadonlyArray<Entry>, subject: Signal.Subject): Option.Option<Decided> =>
   Option.filter(
@@ -118,14 +125,18 @@ export const timer = (decided: Decided): Timer => {
   })
 }
 
+export const repeatedMessage = (subject: Signal.Subject, told: Time.EpochMillis, zone: DateTime.TimeZone): string =>
+  `they were already told about ${subject} at ${
+    Time.format(told, zone)
+  }, and nothing new has arrived on it since: remove this item from both the message text and \`about\` (don't mention it while omitting it from \`about\`), or call \`decide\` with \`held\` and \`until\` if it should come back later`
+
 export class Repeated extends Schema.TaggedError<Repeated>()("Repeated", {
   subject: Signal.Subject,
-  told: Time.EpochMillis
+  told: Time.EpochMillis,
+  zone: Schema.optional(Time.Zone)
 }) {
   override get message(): string {
-    return `they were already told about ${this.subject} at ${
-      iso(this.told)
-    }, and nothing new has arrived on it since: drop this item from the message (don't omit it from \`about\`) or decide \`held\` with \`until\` if it should come back`
+    return repeatedMessage(this.subject, this.told, Time.resolveZone(Option.fromNullishOr(this.zone)))
   }
 }
 

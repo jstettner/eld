@@ -64,7 +64,7 @@ export const open = Effect.fn("Interactive.open")(function*() {
             index,
             Environment.Fresh.make(!exists)
           ),
-          decisions(Environment.Run.cases.Interactive.make({}), home),
+          decisions(Environment.Run.cases.Interactive.make({}), home, Settings.personOf(settings)),
           ...Builtins.extensions(mainSession)
         ]
       }),

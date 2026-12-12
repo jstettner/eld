@@ -1,15 +1,12 @@
 import type { InlineExtension } from "@earendil-works/pi-coding-agent"
-import { DateTime, Option } from "effect"
-import type * as Trigger from "../Job/Trigger.ts"
+import { Option } from "effect"
 import type { Directory } from "../Paths.ts"
 import type * as Settings from "../Settings/Settings.ts"
 import type * as Skill from "../Skill.ts"
+import * as Time from "../Time.ts"
 import * as Environment from "./Environment.ts"
 
 const SECTION = "eld"
-
-const resolveZone = (zone: Option.Option<Trigger.Zone>): DateTime.TimeZone =>
-  Option.getOrElse(Option.flatMap(zone, DateTime.zoneMakeNamed), () => DateTime.zoneMakeLocal())
 
 export const extension = (
   run: Environment.Run,
@@ -21,7 +18,7 @@ export const extension = (
   name: "eld-environment",
   hidden: true,
   factory: (pi) => {
-    const zone = resolveZone(Option.fromNullishOr(person.zone))
+    const zone = Time.resolveZone(Option.fromNullishOr(person.zone))
     const section = Environment.describe(run, home, index, Option.fromNullishOr(person.name), fresh)
 
     pi.on("before_agent_start", (event) => {

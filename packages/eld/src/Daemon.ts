@@ -49,10 +49,11 @@ const woken = Effect.fn("Daemon.woken")(function*(
 
   const calibration = yield* CalibrationFiles.find(settings, taken)
   const decisions = yield* DecisionFiles.all()
+  const zone = Time.resolveZone(Settings.zoneOf(settings))
 
   return {
     ...each,
-    job: { ...each.job, prompt: Calibration.prompt(each.job.prompt, taken, calibration, decisions) }
+    job: { ...each.job, prompt: Calibration.prompt(each.job.prompt, taken, calibration, decisions, zone) }
   }
 })
 

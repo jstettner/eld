@@ -337,7 +337,7 @@ export class Pi extends Context.Service<Pi, {
 
         const core = session.isolated === true
           ? [base, workspaceGuard(cwd)]
-          : [base, decisions(run, home)]
+          : [base, decisions(run, home, person)]
 
         return [...core, ...Builtins.extensions(session)]
       }

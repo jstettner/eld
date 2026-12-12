@@ -314,10 +314,12 @@ export const send = Effect.fn("Packages.send")(function*(
   const { extension, pkg } = yield* channelOf(settings)
   const decisions = yield* DecisionFiles.all()
 
+  const zone = Option.getOrUndefined(Settings.zoneOf(settings))
+
   yield* Effect.forEach(about, (subject) =>
     Option.match(Decision.repeat(decisions, subject), {
       onNone: () => Effect.void,
-      onSome: (told) => Effect.fail(new Decision.Repeated({ subject, told: told.at }))
+      onSome: (told) => Effect.fail(new Decision.Repeated({ subject, told: told.at, zone }))
     }))
 
   yield* extension.send(pkg.config, yield* notesFor(about), to, text)

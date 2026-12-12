@@ -12,6 +12,7 @@ import type * as Conventions from "@eld/ontology/Conventions"
 import type * as Note from "@eld/ontology/Note"
 import * as Upkeep from "@eld/ontology/Upkeep"
 import {
+  Array,
   Clock,
   DateTime,
   Duration,
@@ -52,7 +53,9 @@ const shippedGuides: Readonly<Record<string, File>> = {
   "google/upcoming": File.make(fileURLToPath(new URL("../../packages/google/signals/upcoming.md", import.meta.url)))
 }
 
-const ZONE = "America/New_York"
+const ZONE = Time.Zone.make("America/New_York")
+
+const EVAL_ZONE = DateTime.zoneMakeNamedUnsafe(ZONE)
 
 const localCalendarSkill = `---
 name: calendar
@@ -368,10 +371,14 @@ const sendMessageExtension = (
         await runtime.runPromise(
           Effect.gen(function*() {
             const entries = yield* DecisionFiles.all()
-            const repeated = about.flatMap((subject) => Option.toArray(Decision.repeat(entries, subject)))
+            const repeated = Array.findFirst(about, (subject) => Decision.repeat(entries, subject))
 
-            if (repeated.length > 0) {
-              return yield* new Decision.Repeated({ subject: repeated[0].subject, told: repeated[0].at })
+            if (Option.isSome(repeated)) {
+              return yield* new Decision.Repeated({
+                subject: repeated.value.subject,
+                told: repeated.value.at,
+                zone: ZONE
+              })
             }
 
             const now = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
@@ -530,7 +537,8 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
             jobPrompt,
             signals,
             calibrationFor(home.calibration, calibration, signals, File.make(guide)),
-            priorDecisions
+            priorDecisions,
+            EVAL_ZONE
           )
         ]
       }),
@@ -548,7 +556,7 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
       try: async () => {
         const extensions: Array<InlineExtension> = [
           environmentExtension(runKind, home.root, index, scenario.at),
-          decisions(runKind, home),
+          decisions(runKind, home, { zone: ZONE }),
           calendarExtension(events),
           ...(RemindEval.Mode.guards.Wake(scenario.mode) ? [sendMessageExtension(home, messages)] : [])
         ]

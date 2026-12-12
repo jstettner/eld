@@ -1,4 +1,4 @@
-import { Cron, DateTime, Option, Result, Schema } from "effect"
+import { Cron, Option, Result, Schema } from "effect"
 import * as Kind from "../Signal/Kind.ts"
 import * as Time from "../Time.ts"
 
@@ -8,11 +8,9 @@ export const Expression = Schema.String.check(
 
 export type Expression = typeof Expression.Type
 
-export const Zone = Schema.String.check(
-  Schema.makeFilter((zone) => Option.isSome(DateTime.zoneMakeNamed(zone)) || "an IANA time zone")
-).pipe(Schema.brand("Zone"))
+export const Zone = Time.Zone
 
-export type Zone = typeof Zone.Type
+export type Zone = Time.Zone
 
 export const Trigger = Schema.TaggedUnion({
   Cron: { expression: Expression, zone: Schema.optional(Zone) },

@@ -1,10 +1,11 @@
-import { Array, Option, Schema } from "effect"
+import { Array, type DateTime, Option, Schema } from "effect"
 import { join, relative } from "node:path"
 import * as Decision from "../Decision/Decision.ts"
 import * as Job from "../Job/Job.ts"
 import type * as Declaration from "../Package/Declaration.ts"
 import { type Directory, File } from "../Paths.ts"
 import * as Skill from "../Skill.ts"
+import * as Time from "../Time.ts"
 import * as Kind from "./Kind.ts"
 import type * as Signal from "./Signal.ts"
 
@@ -71,18 +72,22 @@ export const guideOf = (guides: ReadonlyArray<Declaration.Guide>, kind: Kind.Kin
 export const kinds = (signals: ReadonlyArray<Signal.Signal>): ReadonlyArray<Kind.Kind> =>
   Array.dedupe(signals.map((signal) => signal.kind))
 
-const standing = (decisions: ReadonlyArray<Decision.Entry>, subject: Signal.Subject): string =>
+const standing = (
+  decisions: ReadonlyArray<Decision.Entry>,
+  subject: Signal.Subject,
+  zone: DateTime.TimeZone
+): string =>
   Option.match(Decision.latest(decisions, subject), {
     onNone: () => `about ${subject} (no decision yet)`,
-    onSome: (decided) => `about ${subject} (last decision: ${Decision.describe(decided)})`
+    onSome: (decided) => `about ${subject} (last decision: ${Decision.describe(decided, zone)})`
   })
 
-const woke = (decisions: ReadonlyArray<Decision.Entry>) => (signal: Signal.Signal): string =>
+const woke = (decisions: ReadonlyArray<Decision.Entry>, zone: DateTime.TimeZone) => (signal: Signal.Signal): string =>
   [
     `- ${signal.kind}`,
-    `at ${new Date(signal.at).toISOString()}`,
+    `at ${Time.format(signal.at, zone)}`,
     ...(signal.data === undefined ? [] : [JSON.stringify(signal.data)]),
-    ...(signal.subject === undefined ? [] : [standing(decisions, signal.subject)])
+    ...(signal.subject === undefined ? [] : [standing(decisions, signal.subject, zone)])
   ].join(", ")
 
 const note = ({ file, written, chars }: Note): string => {
@@ -106,13 +111,14 @@ export const prompt = (
   base: Job.Prompt,
   signals: ReadonlyArray<Signal.Signal>,
   calibration: Calibration,
-  decisions: ReadonlyArray<Decision.Entry>
+  decisions: ReadonlyArray<Decision.Entry>,
+  zone: DateTime.TimeZone
 ): Job.Prompt =>
   signals.length === 0 ? base : Job.Prompt.make(
     [
       base,
       "## What woke you",
-      signals.map(woke(decisions)).join("\n"),
+      signals.map(woke(decisions, zone)).join("\n"),
       ...(signals.some((signal) => signal.subject !== undefined)
         ? [
           "A signal about a subject shows the last decision about it. Record what you decide about each subject with the decide tool."

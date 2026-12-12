@@ -1,4 +1,4 @@
-import { Clock, DateTime, Effect, Option, Record, Schema } from "effect"
+import { Array, Clock, DateTime, Effect, Option, Record, Schema } from "effect"
 import type * as Environment from "../Environment/Environment.ts"
 import * as Signal from "../Signal/Signal.ts"
 import * as Time from "../Time.ts"
@@ -17,7 +17,8 @@ export const choices = {
     disposition: (_until: Until) => Decision.Disposition.cases.Asked.make({})
   },
   held: {
-    meaning: "it can wait: a brief or a later run picks it up, and with `until` it wakes you again then",
+    meaning:
+      "it can wait: without `until`, a brief picks it up; with `until`, it stays out of briefs and wakes you again then",
     disposition: (until: Until) => Decision.Disposition.cases.Held.make({ until: Option.getOrUndefined(until) })
   },
   silent: {
@@ -69,13 +70,12 @@ export const decide = Effect.fn("Tools.decide")(function*(run: Environment.Run, 
 
   if (call.decision === "held" && Option.isNone(until)) {
     const entries = yield* DecisionFiles.all()
+    const repeated = Array.findFirst(call.subjects, (subject) => Decision.repeat(entries, subject))
 
-    const told = call.subjects.flatMap((subject) =>
-      Option.toArray(Option.map(Decision.repeat(entries, subject), (decided) => ({ subject, at: decided.at })))
-    )
+    if (Option.isSome(repeated)) {
+      const zone = yield* DateTime.CurrentTimeZone
 
-    if (told.length > 0) {
-      return yield* refuse(new Decision.Repeated({ subject: told[0].subject, told: told[0].at }).message)
+      return yield* refuse(Decision.repeatedMessage(repeated.value.subject, repeated.value.at, zone))
     }
   }
 
@@ -88,9 +88,11 @@ export const decide = Effect.fn("Tools.decide")(function*(run: Environment.Run, 
 })
 
 export const held = Effect.fn("Tools.held")(function*() {
-  const all = Decision.held(yield* DecisionFiles.all())
+  const now = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
+  const zone = yield* DateTime.CurrentTimeZone
+  const all = Decision.held(yield* DecisionFiles.all(), now)
 
   return all.length === 0
     ? "Nothing is held."
-    : all.map((decided) => `- ${decided.subject}: ${Decision.describe(decided)}`).join("\n")
+    : all.map((decided) => `- ${decided.subject}: ${Decision.describe(decided, zone)}`).join("\n")
 })

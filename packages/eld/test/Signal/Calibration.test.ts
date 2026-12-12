@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, FileSystem, Option, Path } from "effect"
+import { DateTime, Effect, FileSystem, Option, Path } from "effect"
 import { Job, Settings, Time } from "eld"
 import * as Decision from "eld/Decision/Decision"
 import * as Environment from "eld/Environment/Environment"
@@ -83,6 +83,8 @@ const file = (name: string) => File.make(`/calibration/${name}`)
 
 describe("Calibration.prompt", () => {
   const base = Job.Prompt.make("Decide.")
+  const utc = DateTime.zoneMakeNamedUnsafe("UTC")
+  const newYork = DateTime.zoneMakeNamedUnsafe("America/New_York")
 
   const calibration: Calibration.Calibration = {
     general: { file: file("general.md"), written: Calibration.Written.make(true) },
@@ -94,12 +96,12 @@ describe("Calibration.prompt", () => {
   }
 
   it("leaves a run that nothing woke as it is", () => {
-    expect(Calibration.prompt(base, [], calibration, [])).toBe(base)
+    expect(Calibration.prompt(base, [], calibration, [], utc)).toBe(base)
   })
 
   it("says what woke the run and where its calibration is", () => {
     const woke = { ...signal("tasks/due"), data: { path: "tasks/a.md" } }
-    const prompt = Calibration.prompt(base, [woke], calibration, [])
+    const prompt = Calibration.prompt(base, [woke], calibration, [], utc)
 
     expect(prompt.startsWith(base)).toBe(true)
     expect(prompt).toContain("tasks/due")
@@ -110,7 +112,7 @@ describe("Calibration.prompt", () => {
   })
 
   it("lists the proactive reference first among the files to read, by a path that exists", () => {
-    const prompt = Calibration.prompt(base, [signal("tasks/due")], calibration, [])
+    const prompt = Calibration.prompt(base, [signal("tasks/due")], calibration, [], utc)
     const listed = prompt.split("## Calibration")[1]?.split("\n").filter((line) => line.startsWith("- ")) ?? []
     const named = /proactive reference (\S+)$/.exec(listed[0] ?? "")?.[1] ?? ""
 
@@ -120,31 +122,41 @@ describe("Calibration.prompt", () => {
   const subject = Signal.Subject.make("vault:tasks/a.md")
 
   it("says a subject nothing has been decided about has no decision yet", () => {
-    const prompt = Calibration.prompt(base, [{ ...signal("tasks/due"), subject }], calibration, [])
+    const prompt = Calibration.prompt(base, [{ ...signal("tasks/due"), subject }], calibration, [], utc)
 
     expect(prompt).toContain("about vault:tasks/a.md (no decision yet)")
     expect(prompt).toContain("decide tool")
   })
 
-  it("shows the last decision about a subject, and who made it", () => {
-    const decided = (minute: number, disposition: Decision.Disposition) =>
+  it("shows the last decision about a subject and signal times in the person's time zone", () => {
+    const decidedAt = (iso: string, disposition: Decision.Disposition) =>
       Decision.Entry.cases.Decided.make({
         subject,
-        at: Time.EpochMillis.make(minute * 60_000),
+        at: Time.EpochMillis.make(Date.parse(iso)),
         disposition,
         by: Environment.Run.cases.Job.make({ job: Job.Name.make("proactive") })
       })
 
-    const prompt = Calibration.prompt(base, [{ ...signal("tasks/due"), subject }], calibration, [
-      decided(2, Decision.Disposition.cases.Told.make({})),
-      decided(1, Decision.Disposition.cases.Silent.make({}))
-    ])
+    const prompt = Calibration.prompt(
+      base,
+      [{ ...signal("tasks/due"), at: Time.EpochMillis.make(Date.parse("2026-12-11T15:01:00Z")), subject }],
+      calibration,
+      [
+        decidedAt("2026-12-11T14:58:00Z", Decision.Disposition.cases.Told.make({})),
+        decidedAt("2026-12-11T14:00:00Z", Decision.Disposition.cases.Silent.make({}))
+      ],
+      newYork
+    )
 
-    expect(prompt).toContain("last decision: told them, at 1970-01-01T00:02:00.000Z by the job proactive")
+    expect(prompt).toContain("Fri, Dec 11, 2026")
+    expect(prompt).toContain("10:01 AM EST")
+    expect(prompt).toContain("last decision: told them, at")
+    expect(prompt).toContain("9:58 AM EST by the job proactive")
+    expect(prompt).not.toContain("2026-12-11T15:01")
   })
 
   it("doesn't mention decisions when no signal has a subject", () => {
-    expect(Calibration.prompt(base, [signal("tasks/due")], calibration, [])).not.toContain("decide tool")
+    expect(Calibration.prompt(base, [signal("tasks/due")], calibration, [], utc)).not.toContain("decide tool")
   })
 
   it("notes when a written calibration file exceeds the character limit", () => {
@@ -157,7 +169,7 @@ describe("Calibration.prompt", () => {
       kinds: calibration.kinds
     }
 
-    const prompt = Calibration.prompt(base, [signal("tasks/due")], oversized, [])
+    const prompt = Calibration.prompt(base, [signal("tasks/due")], oversized, [], utc)
 
     expect(prompt).toContain("4,250/4,000 chars")
     expect(prompt).toContain("merge/trim")

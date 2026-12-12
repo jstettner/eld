@@ -27,9 +27,9 @@ Read this when a signal wakes you, and when the person reacts to something you s
    - **Say nothing** (`silent`). The default. Keep anything durable you learned where it belongs.
    - **Leave it for the next brief** (`held`), when it's useful but waiting costs nothing: something they'd want to
      read or act on in the brief. Promos, unsolicited outreach, or things they've turned down are `silent`, not `held`.
-     The brief lists what's held.
-     When it should come back on its own, before a deadline or after an event, give `until`: eld wakes you about it
-     then.
+     The brief lists what's held without `until` (or whose `until` has arrived).
+     When it should come back on its own later, before a deadline or after an event, give `until`: it stays out of
+     briefs until then and eld wakes you about it when `until` arrives.
    - **Tell them now** (`told`), only when waiting would cost them an option, a deadline, or real risk, or when a
      real-time fact (when to leave) is the whole point. Overnight or during the person's usual sleeping hours,
      interrupt immediately only for genuine emergencies that can't wait until morning; hold everything else with
