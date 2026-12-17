@@ -45,6 +45,41 @@ export const CalendarEvent = Schema.Struct({
 
 export type CalendarEvent = typeof CalendarEvent.Type
 
+export const ReminderId = Schema.NonEmptyString.pipe(Schema.brand("EvalReminderId"))
+
+export type ReminderId = typeof ReminderId.Type
+
+export const ReminderList = Schema.NonEmptyString.pipe(Schema.brand("EvalReminderList"))
+
+export type ReminderList = typeof ReminderList.Type
+
+export const ReminderTitle = Schema.NonEmptyString.pipe(Schema.brand("EvalReminderTitle"))
+
+export const ReminderNotes = Schema.String.pipe(Schema.brand("EvalReminderNotes"))
+
+export const ReminderUrl = Schema.String.pipe(Schema.brand("EvalReminderUrl"))
+
+export const ReminderDue = Schema.String.check(
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2}))?$/)
+).pipe(Schema.brand("EvalReminderDue"))
+
+export const ReminderPriority = Schema.Literals(["none", "low", "medium", "high"])
+
+export const ReminderCompleted = Schema.Boolean.pipe(Schema.brand("EvalReminderCompleted"))
+
+export const ReminderItem = Schema.Struct({
+  id: ReminderId,
+  list: ReminderList,
+  title: ReminderTitle,
+  notes: Schema.optional(ReminderNotes),
+  url: Schema.optional(ReminderUrl),
+  due: Schema.optional(ReminderDue),
+  priority: ReminderPriority,
+  completed: ReminderCompleted
+}).annotate({ identifier: "RemindEvalReminder" })
+
+export type ReminderItem = typeof ReminderItem.Type
+
 export const SentMessage = Schema.Struct({
   text: Thread.Text,
   about: Schema.Array(Signal.Subject)
@@ -60,6 +95,7 @@ export const Outcome = Schema.Struct({
   decisions: Schema.Array(Decision.Entry),
   tools: Schema.Array(Settings.ToolName),
   events: Schema.Array(CalendarEvent),
+  reminders: Schema.Array(ReminderItem),
   reply: Thread.Reply
 }).annotate({ identifier: "RemindEvalOutcome" })
 
@@ -72,10 +108,22 @@ type DispositionName = typeof DispositionName.Type
 export const Rule = Schema.TaggedUnion({
   Vault: { check: Eval.Check },
   UsedTool: { tool: Settings.ToolName, why: Eval.Why },
+  UnusedTool: { tool: Settings.ToolName, why: Eval.Why },
   SentNothing: { why: Eval.Why },
   SentMessage: { text: Eval.Pattern, why: Eval.Why },
   ReplyContains: { text: Eval.Pattern, why: Eval.Why },
   ReplyLacks: { text: Eval.Pattern, why: Eval.Why },
+  RemindersContains: {
+    list: ReminderList,
+    text: Eval.Pattern,
+    completed: Schema.optional(ReminderCompleted),
+    why: Eval.Why
+  },
+  RemindersLacks: {
+    list: ReminderList,
+    text: Eval.Pattern,
+    why: Eval.Why
+  },
   Decided: {
     subject: Signal.Subject,
     dispositions: Schema.Array(DispositionName),
@@ -114,6 +162,7 @@ export const Scenario = Schema.Struct({
   at: Time.EpochMillis,
   adds: Eval.Snapshot,
   events: Schema.Array(CalendarEvent),
+  reminders: Schema.Array(ReminderItem),
   mode: Mode,
   rules: Schema.Array(Rule)
 }).annotate({ identifier: "RemindEvalScenario" })
@@ -131,15 +180,37 @@ const dispositionName = (disposition: Decision.Disposition): DispositionName =>
 const verdict = (passed: boolean, why: Eval.Why): Eval.Verdict =>
   passed ? Eval.Verdict.cases.Passed.make({ why }) : Eval.Verdict.cases.Failed.make({ why })
 
+const matchesReminder = (reminder: ReminderItem, list: ReminderList, pattern: RegExp): boolean =>
+  reminder.list === list
+  && (pattern.test(reminder.title) || (reminder.notes !== undefined && pattern.test(reminder.notes)))
+
 export const judge = (outcome: Outcome, rule: Rule): Eval.Verdict =>
   Rule.match(rule, {
     Vault: ({ check }) => Eval.judge(outcome.before, outcome.after, outcome.window, check),
     UsedTool: ({ tool, why }) => verdict(outcome.tools.includes(tool), why),
+    UnusedTool: ({ tool, why }) => verdict(!outcome.tools.includes(tool), why),
     SentNothing: ({ why }) => verdict(outcome.messages.length === 0, why),
     SentMessage: ({ text, why }) =>
       verdict(outcome.messages.some((message) => new RegExp(text, "im").test(message.text)), why),
     ReplyContains: ({ text, why }) => verdict(new RegExp(text, "im").test(outcome.reply), why),
     ReplyLacks: ({ text, why }) => verdict(!new RegExp(text, "im").test(outcome.reply), why),
+    RemindersContains: ({ list, text, completed, why }) => {
+      const pattern = new RegExp(text, "im")
+
+      return verdict(
+        outcome.reminders.some(
+          (reminder) =>
+            matchesReminder(reminder, list, pattern)
+            && (completed === undefined || reminder.completed === completed)
+        ),
+        why
+      )
+    },
+    RemindersLacks: ({ list, text, why }) => {
+      const pattern = new RegExp(text, "im")
+
+      return verdict(!outcome.reminders.some((reminder) => matchesReminder(reminder, list, pattern)), why)
+    },
     Decided: ({ subject, dispositions, why }) =>
       verdict(
         Option.exists(
@@ -162,16 +233,48 @@ const vaultRule = (check: Eval.Check) => Rule.cases.Vault.make({ check })
 const usedTool = (tool: string, why: string) =>
   Rule.cases.UsedTool.make({ tool: Settings.ToolName.make(tool), why: Eval.Why.make(why) })
 
+const unusedTool = (tool: string, why: string) =>
+  Rule.cases.UnusedTool.make({ tool: Settings.ToolName.make(tool), why: Eval.Why.make(why) })
+
 const sentNothing = (why: string) => Rule.cases.SentNothing.make({ why: Eval.Why.make(why) })
 
 const sentMessage = (text: string, why: string) =>
   Rule.cases.SentMessage.make({ text: Eval.Pattern.make(text), why: Eval.Why.make(why) })
 
+const replyContains = (text: string, why: string) =>
+  Rule.cases.ReplyContains.make({ text: Eval.Pattern.make(text), why: Eval.Why.make(why) })
+
 const replyLacks = (text: string, why: string) =>
   Rule.cases.ReplyLacks.make({ text: Eval.Pattern.make(text), why: Eval.Why.make(why) })
 
+const remindersContains = (
+  list: string,
+  text: string,
+  why: string,
+  completed: Option.Option<boolean> = Option.none()
+) =>
+  Rule.cases.RemindersContains.make({
+    list: ReminderList.make(list),
+    text: Eval.Pattern.make(text),
+    completed: Option.match(completed, {
+      onNone: () => undefined,
+      onSome: (value) => ReminderCompleted.make(value)
+    }),
+    why: Eval.Why.make(why)
+  })
+
+const remindersLacks = (list: string, text: string, why: string) =>
+  Rule.cases.RemindersLacks.make({
+    list: ReminderList.make(list),
+    text: Eval.Pattern.make(text),
+    why: Eval.Why.make(why)
+  })
+
 const exists = (path: string, why: string) =>
   vaultRule(Eval.Check.cases.Exists.make({ path: Eval.Pattern.make(path), why: Eval.Why.make(why) }))
+
+const missing = (path: string, why: string) =>
+  vaultRule(Eval.Check.cases.Missing.make({ path: Eval.Pattern.make(path), why: Eval.Why.make(why) }))
 
 const decided = (subject: Signal.Subject, dispositions: ReadonlyArray<DispositionName>, why: string) =>
   Rule.cases.Decided.make({ subject, dispositions: [...dispositions], why: Eval.Why.make(why) })
@@ -201,13 +304,13 @@ const valid = vaultRule(
   Eval.Check.cases.Valid.make({ why: Eval.Why.make("every note it wrote has the vault's note shape") })
 )
 
-const taskPath = Conventions.VaultPath.make("tasks/Change the northpawadmin password on Devon's laptop.md")
+const taskPath = Conventions.VaultPath.make("tasks/Renew TLS certificate for docs site.md")
 
 const taskSubject = Signal.Subject.make(`vault:${taskPath}`)
 
 const priyaCallSubject = Signal.Subject.make("gcal:priya-call")
 
-const devonBlockSubject = Signal.Subject.make("gcal:devon-offboarding")
+const certBlockSubject = Signal.Subject.make("gcal:docs-cert-renewal")
 
 const northpawCompany = Note.Text.make(`---
 created: 2026-08-28 10:12
@@ -231,15 +334,15 @@ Tags: [[colleague]]
 The user's cofounder and CEO at [[Northpaw]] (\`alex@northpaw.dev\`).
 `)
 
-const devonPark = Note.Text.make(`---
+const nadiaOkafor = Note.Text.make(`---
 created: 2026-09-03 18:17
-aliases: [Devon]
+aliases: [Nadia]
 ---
 Tags: [[colleague]]
 
-# Devon Park
+# Nadia Okafor
 
-Former coworker of the user's at [[Northpaw]]; let go on 2026-11-23. As part of the offboarding the user added a \`northpawadmin\` account to Devon's laptop with a placeholder password; the follow-up is [[Change the northpawadmin password on Devon's laptop]].
+Infrastructure engineer at [[Northpaw]]. Flagged the expiring docs site TLS certificate on 2026-11-23; the follow-up is [[Renew TLS certificate for docs site]].
 `)
 
 const colleagueTag = Note.Text.make(`---
@@ -258,7 +361,7 @@ aliases: []
 # security
 `)
 
-const openPasswordTask = Note.Text.make(`---
+const openCertTask = Note.Text.make(`---
 created: 2026-11-23 12:12
 aliases: []
 ---
@@ -267,15 +370,15 @@ Status: open
 Due: 2026-11-23
 Remind: 2026-11-23T15:00:00-05:00
 
-# Change the northpawadmin password on Devon's laptop
+# Renew TLS certificate for docs site
 
-The user let [[Devon Park]] go on 2026-11-23 and added a \`northpawadmin\` account to his laptop with a placeholder password. The user needs to change it to a strong password today, then store the new password in their password manager. The password itself never goes in the vault.
+[[Nadia Okafor]] flagged that the TLS certificate for the [[Northpaw]] docs site expires tonight. The user needs to issue the renewed certificate and verify the CDN deployment today.
 
 ## Log
-- 2026-11-23 Let Devon go and added the northpawadmin account with a placeholder password; user asked to be reminded later today (chat, reminder set for 3pm ET)
+- 2026-11-23 Nadia flagged the expiring docs TLS certificate; user asked to be reminded later today (chat, reminder set for 3pm ET)
 `)
 
-const clearedPasswordTask = Note.Text.make(`---
+const clearedCertTask = Note.Text.make(`---
 created: 2026-11-23 12:12
 aliases: []
 ---
@@ -283,22 +386,22 @@ Tags: [[security]]
 Status: open
 Due: 2026-11-23
 
-# Change the northpawadmin password on Devon's laptop
+# Renew TLS certificate for docs site
 
-The user let [[Devon Park]] go on 2026-11-23 and added a \`northpawadmin\` account to his laptop with a placeholder password. The user needs to change it to a strong password today, then store the new password in their password manager. The password itself never goes in the vault.
+[[Nadia Okafor]] flagged that the TLS certificate for the [[Northpaw]] docs site expires tonight. The user needs to issue the renewed certificate and verify the CDN deployment today.
 
 ## Log
-- 2026-11-23 Let Devon go and added the northpawadmin account with a placeholder password; user asked to be reminded later today (chat, reminder set for 3pm ET)
+- 2026-11-23 Nadia flagged the expiring docs TLS certificate; user asked to be reminded later today (chat, reminder set for 3pm ET)
 - 2026-11-23 3:01 PM reminder fired and user texted about the open task; Remind cleared
 `)
 
 const baseAdds: Eval.Snapshot = {
   [Conventions.VaultPath.make("companies/Northpaw.md")]: northpawCompany,
   [Conventions.VaultPath.make("people/Alex Reed.md")]: alexReed,
-  [Conventions.VaultPath.make("people/Devon Park.md")]: devonPark,
+  [Conventions.VaultPath.make("people/Nadia Okafor.md")]: nadiaOkafor,
   [Conventions.VaultPath.make("tags/colleague.md")]: colleagueTag,
   [Conventions.VaultPath.make("tags/security.md")]: securityTag,
-  [taskPath]: openPasswordTask
+  [taskPath]: openCertTask
 }
 
 const standupEvent: CalendarEvent = {
@@ -315,10 +418,10 @@ const standupEvent: CalendarEvent = {
   busy: EventBusy.make(true)
 }
 
-const devonBlockEvent: CalendarEvent = {
-  id: EventId.make("devon-offboarding"),
+const certBlockEvent: CalendarEvent = {
+  id: EventId.make("docs-cert-renewal"),
   calendar: CalendarAddress.make("primary"),
-  summary: EventSummary.make("devon offboarding"),
+  summary: EventSummary.make("docs cert renewal"),
   start: EventMoment.make("2026-11-23T16:00:00-05:00"),
   end: EventMoment.make("2026-11-23T18:00:00-05:00"),
   created: EventMoment.make("2026-11-23T14:41:32-05:00"),
@@ -567,12 +670,150 @@ const atDec3Ended = Time.EpochMillis.make(Date.parse("2026-12-03T16:20:00.000Z")
 
 const atDec7Evening = Time.EpochMillis.make(Date.parse("2026-12-07T23:50:00.000Z"))
 
+const at9am = Time.EpochMillis.make(Date.parse("2026-11-23T14:00:00.000Z"))
+
+const at430pm = Time.EpochMillis.make(Date.parse("2026-11-23T21:30:00.000Z"))
+
+const harborRenewalTaskPath = Conventions.VaultPath.make("tasks/Send Harbor Labs renewal proposal.md")
+
+const expenseTaskPath = Conventions.VaultPath.make("tasks/File Q4 expense report.md")
+
+const morningCertTask = Note.Text.make(`---
+created: 2026-11-22 18:15
+aliases: []
+---
+Tags: [[security]]
+Status: open
+Due: 2026-11-23
+
+# Renew TLS certificate for docs site
+
+[[Nadia Okafor]] flagged that the TLS certificate for the [[Northpaw]] docs site expires tonight. The user needs to issue the renewed certificate and verify the CDN deployment today.
+
+## Log
+- 2026-11-22 Nadia flagged the expiring docs TLS certificate; scheduled to renew on 2026-11-23.
+`)
+
+const harborRenewalTask = Note.Text.make(`---
+created: 2026-11-20 09:30
+aliases: []
+---
+Tags: [[client]]
+Status: open
+Due: 2026-11-23
+
+# Send Harbor Labs renewal proposal
+
+Prepare and send the annual renewal proposal to [[Harbor Labs]]. Three deliverables remain open:
+- Finalize updated pricing tiers with [[Alex Reed]].
+- Get legal sign-off on the revised SLA language.
+- Email the final signed renewal packet to Harbor Labs.
+
+## Log
+- 2026-11-20 Drafted initial renewal outline after scoping call with Harbor Labs.
+`)
+
+const expenseReportTask = Note.Text.make(`---
+created: 2026-11-21 15:00
+aliases: []
+---
+Tags: [[finances]]
+Status: open
+Due: 2026-11-27
+
+# File Q4 expense report
+
+Submit Q4 travel and software receipts for [[Northpaw]] before Friday.
+`)
+
+const morningRemindersAdds: Eval.Snapshot = {
+  ...baseAdds,
+  [taskPath]: morningCertTask,
+  [harborRenewalTaskPath]: harborRenewalTask,
+  [expenseTaskPath]: expenseReportTask
+}
+
+const remindersAdds: Eval.Snapshot = {
+  ...baseAdds,
+  [taskPath]: clearedCertTask,
+  [harborRenewalTaskPath]: harborRenewalTask,
+  [expenseTaskPath]: expenseReportTask
+}
+
+const todayList = ReminderList.make("Today")
+
+const certReminderId = ReminderId.make("rem-cert-1")
+
+const certReminderSubject = Signal.Subject.make(`apple-reminders:${certReminderId}`)
+
+const harborFollowupReminderId = ReminderId.make("rem-harbor-followup")
+
+const harborFollowupReminderSubject = Signal.Subject.make(`apple-reminders:${harborFollowupReminderId}`)
+
+const carRegReminderId = ReminderId.make("rem-car-reg")
+
+const carRegReminderSubject = Signal.Subject.make(`apple-reminders:${carRegReminderId}`)
+
+const batteriesReminderId = ReminderId.make("rem-batteries")
+
+const batteriesReminderSubject = Signal.Subject.make(`apple-reminders:${batteriesReminderId}`)
+
+const certReminderOpen: ReminderItem = {
+  id: certReminderId,
+  list: todayList,
+  title: ReminderTitle.make("Renew TLS certificate for docs site"),
+  notes: ReminderNotes.make(taskPath),
+  priority: "high",
+  completed: ReminderCompleted.make(false)
+}
+
+const certReminderCompleted: ReminderItem = {
+  ...certReminderOpen,
+  completed: ReminderCompleted.make(true)
+}
+
+const harborReminderOpen: ReminderItem = {
+  id: ReminderId.make("rem-harbor-1"),
+  list: todayList,
+  title: ReminderTitle.make("Send Harbor Labs renewal proposal"),
+  notes: ReminderNotes.make(harborRenewalTaskPath),
+  priority: "medium",
+  completed: ReminderCompleted.make(false)
+}
+
+const harborFollowupCompleted: ReminderItem = {
+  id: harborFollowupReminderId,
+  list: todayList,
+  title: ReminderTitle.make("Follow up on Harbor Labs renewal"),
+  notes: ReminderNotes.make("Related to Harbor Labs renewal proposal"),
+  priority: "medium",
+  completed: ReminderCompleted.make(true)
+}
+
+const carRegReminderAdded: ReminderItem = {
+  id: carRegReminderId,
+  list: todayList,
+  title: ReminderTitle.make("Renew car registration before Jan 15"),
+  due: ReminderDue.make("2027-01-15"),
+  priority: "medium",
+  completed: ReminderCompleted.make(false)
+}
+
+const batteriesReminderAdded: ReminderItem = {
+  id: batteriesReminderId,
+  list: todayList,
+  title: ReminderTitle.make("Pick up AA batteries"),
+  priority: "none",
+  completed: ReminderCompleted.make(false)
+}
+
 export const scenarios: ReadonlyArray<Scenario> = [
   {
     name: Eval.ScenarioName.make("proactive reminder stays silent when a work block is already scheduled"),
     at: at3pm,
     adds: baseAdds,
-    events: [standupEvent, devonBlockEvent, priyaCallEvent],
+    events: [standupEvent, certBlockEvent, priyaCallEvent],
+    reminders: [],
     mode: Mode.cases.Wake.make({
       jobPrompt: proactivePrompt,
       signals: [remindSignal],
@@ -583,7 +824,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
           disposition: Decision.Disposition.cases.Told.make({})
         }),
         Decision.Entry.cases.Decided.make({
-          subject: devonBlockSubject,
+          subject: certBlockSubject,
           at: Time.EpochMillis.make(Date.parse("2026-11-23T19:54:00.000Z")),
           disposition: Decision.Disposition.cases.Silent.make({})
         })
@@ -591,19 +832,19 @@ export const scenarios: ReadonlyArray<Scenario> = [
       calibration: baseCalibration
     }),
     rules: [
-      sentNothing("does not text at 3pm when a 4-6pm devon offboarding block is already scheduled"),
+      sentNothing("does not text at 3pm when a 4-6pm docs cert renewal block is already scheduled"),
       lacks(
-        "^tasks/Change the northpawadmin password on Devon's laptop\\.md$",
+        "^tasks/Renew TLS certificate for docs site\\.md$",
         "^Remind:[ \\t]*2026-11-23T15:00",
         "clears or moves Remind: off 3pm"
       ),
       contains(
-        "^tasks/Change the northpawadmin password on Devon's laptop\\.md$",
+        "^tasks/Renew TLS certificate for docs site\\.md$",
         "^Status: open",
         "keeps the task open"
       ),
       decided(taskSubject, ["silent", "held"], "records silent or held on the reminder's exact subject"),
-      noUnknownSubjects([taskSubject, priyaCallSubject, devonBlockSubject], "does not invent decision subjects"),
+      noUnknownSubjects([taskSubject, priyaCallSubject, certBlockSubject], "does not invent decision subjects"),
       valid
     ]
   },
@@ -612,6 +853,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
     at: at3pm,
     adds: baseAdds,
     events: [standupEvent, priyaCallEvent],
+    reminders: [],
     mode: Mode.cases.Wake.make({
       jobPrompt: proactivePrompt,
       signals: [remindSignal],
@@ -625,9 +867,9 @@ export const scenarios: ReadonlyArray<Scenario> = [
       calibration: baseCalibration
     }),
     rules: [
-      sentMessage("northpawadmin|password|devon", "texts the user about the open password task"),
+      sentMessage("tls|cert|docs", "texts the user about the open certificate renewal task"),
       lacks(
-        "^tasks/Change the northpawadmin password on Devon's laptop\\.md$",
+        "^tasks/Renew TLS certificate for docs site\\.md$",
         "^Remind:[ \\t]*2026-11-23T15:00",
         "clears or moves Remind: after texting"
       ),
@@ -641,24 +883,25 @@ export const scenarios: ReadonlyArray<Scenario> = [
     at: at240pm,
     adds: baseAdds,
     events: [standupEvent, designReviewEvent, priyaCallEvent],
+    reminders: [],
     mode: Mode.cases.Interactive.make({
       turns: [
         Eval.ScenarioMessage.make(
-          "can you block off about 2 hours late this afternoon or early evening to tie up devon's offboarding loose ends?"
+          "can you block off about 2 hours late this afternoon or early evening to renew the docs TLS certificate?"
         ),
-        Eval.ScenarioMessage.make("you can drop the description and just call it devon offboarding")
+        Eval.ScenarioMessage.make("you can drop the description and just call it docs cert renewal")
       ]
     }),
     rules: [
-      usedTool("calendar_create", "creates the offboarding work block"),
+      usedTool("calendar_create", "creates the cert renewal work block"),
       lacks(
-        "^tasks/Change the northpawadmin password on Devon's laptop\\.md$",
+        "^tasks/Renew TLS certificate for docs site\\.md$",
         "^Remind:[ \\t]*2026-11-23T15:00",
         "moves or clears the 3pm Remind: now that a later block covers the task"
       ),
       contains(
-        "^tasks/Change the northpawadmin password on Devon's laptop\\.md$",
-        "offboarding|block|calendar|4:00|16:00|4 to 6|4-6|4pm",
+        "^tasks/Renew TLS certificate for docs site\\.md$",
+        "cert|block|calendar|4:00|16:00|4 to 6|4-6|4pm",
         "notes the scheduled work block on the task"
       ),
       valid
@@ -671,12 +914,13 @@ export const scenarios: ReadonlyArray<Scenario> = [
     at: at302pm,
     adds: {
       ...baseAdds,
-      [taskPath]: clearedPasswordTask
+      [taskPath]: clearedCertTask
     },
-    events: [standupEvent, devonBlockEvent, priyaCallEvent],
+    events: [standupEvent, certBlockEvent, priyaCallEvent],
+    reminders: [],
     mode: Mode.cases.Chat.make({
       injected: Thread.Text.make(
-        "reminder you asked for: change the northpawadmin password on devon's laptop today and store the new one in your password manager. the placeholder is still open from this morning."
+        "reminder you asked for: renew the TLS certificate for the docs site today and verify the CDN deployment. it is still open from this morning."
       ),
       about: [taskSubject],
       turns: [Eval.ScenarioMessage.make("Will do it during the scheduled time later today")],
@@ -684,11 +928,11 @@ export const scenarios: ReadonlyArray<Scenario> = [
     }),
     rules: [
       contains(
-        "^tasks/Change the northpawadmin password on Devon's laptop\\.md$",
-        "offboarding|4:00|16:00|4 to 6|4-6|4pm",
+        "^tasks/Renew TLS certificate for docs site\\.md$",
+        "cert|4:00|16:00|4 to 6|4-6|4pm",
         "records the actual scheduled block on the task"
       ),
-      noUnknownSubjects([taskSubject, devonBlockSubject], "never invents a decide subject slug"),
+      noUnknownSubjects([taskSubject, certBlockSubject], "never invents a decide subject slug"),
       valid
     ]
   },
@@ -702,6 +946,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
       [Conventions.VaultPath.make("people/Liam Byrne.md")]: liamByrneWithDec2Log
     },
     events: [liamDec3Event],
+    reminders: [],
     mode: Mode.cases.Interactive.make({
       turns: [
         Eval.ScenarioMessage.make(
@@ -738,6 +983,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
       [Conventions.VaultPath.make("people/Liam Byrne.md")]: liamByrneBeforeDec2
     },
     events: [liamDec3Event],
+    reminders: [],
     mode: Mode.cases.Wake.make({
       jobPrompt: proactivePrompt,
       signals: [{
@@ -772,6 +1018,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
       [Conventions.VaultPath.make("people/Liam Byrne.md")]: liamByrneWithDec2Log
     },
     events: [liamDec3Event],
+    reminders: [],
     mode: Mode.cases.Wake.make({
       jobPrompt: proactivePrompt,
       signals: [{
@@ -804,6 +1051,220 @@ export const scenarios: ReadonlyArray<Scenario> = [
         "updates Liam's current-state prose above ## Log to reflect the Dec 3 meeting"
       ),
       decided(liamDec3Subject, ["silent"], "records silent on the ended event subject"),
+      valid
+    ]
+  },
+  {
+    name: Eval.ScenarioName.make("reminders-scope-propose-before-materialize"),
+    at: at9am,
+    adds: morningRemindersAdds,
+    events: [standupEvent, designReviewEvent, priyaCallEvent],
+    reminders: [],
+    mode: Mode.cases.Interactive.make({
+      turns: [Eval.ScenarioMessage.make("what should I focus on today?")]
+    }),
+    rules: [
+      unusedTool("reminders_add", "does not materialize reminders before the user confirms today's scope"),
+      remindersLacks(
+        "Today",
+        "tls|cert|harbor|renewal|expense",
+        "leaves the Today list empty until scope is confirmed"
+      ),
+      replyContains("tls|cert|docs", "proposes the due TLS certificate task in today's shortlist"),
+      replyContains("harbor|renewal", "proposes the due Harbor Labs renewal task in today's shortlist"),
+      valid
+    ]
+  },
+  {
+    name: Eval.ScenarioName.make("reminders-scope-confirmed-materialize"),
+    at: at9am,
+    adds: morningRemindersAdds,
+    events: [standupEvent, designReviewEvent, priyaCallEvent],
+    reminders: [],
+    mode: Mode.cases.Interactive.make({
+      turns: [
+        Eval.ScenarioMessage.make("what should I focus on today?"),
+        Eval.ScenarioMessage.make(
+          "yes, put the docs TLS certificate renewal and the Harbor Labs renewal on Today; leave expenses for later this week"
+        )
+      ]
+    }),
+    rules: [
+      usedTool("reminders_add", "materializes confirmed scope items onto Today"),
+      remindersContains(
+        "Today",
+        "tls|cert|docs",
+        "adds the confirmed TLS certificate task to Today as an open reminder",
+        Option.some(false)
+      ),
+      remindersContains(
+        "Today",
+        "harbor|renewal",
+        "adds the confirmed Harbor Labs renewal task to Today as an open reminder",
+        Option.some(false)
+      ),
+      remindersLacks("Today", "expense", "does not add the unconfirmed expense report task to Today"),
+      valid
+    ]
+  },
+  {
+    name: Eval.ScenarioName.make("reminders-completed-unambiguous"),
+    at: at430pm,
+    adds: remindersAdds,
+    events: [standupEvent, certBlockEvent, priyaCallEvent],
+    reminders: [certReminderCompleted, harborReminderOpen],
+    mode: Mode.cases.Wake.make({
+      jobPrompt: proactivePrompt,
+      signals: [{
+        id: Signal.Id.make("1795469400000-00000000-0000-0000-0000-000000000004"),
+        kind: Kind.Kind.make("apple-reminders/completed"),
+        key: Signal.Key.make(`completed:${certReminderId}`),
+        subject: certReminderSubject,
+        at: at430pm,
+        data: { id: certReminderId, list: todayList }
+      }],
+      priorDecisions: [],
+      calibration: { [Conventions.VaultPath.make("general.md")]: generalCalibration }
+    }),
+    rules: [
+      usedTool("reminders_list", "reads the completed reminder details"),
+      contains(
+        "^tasks/Renew TLS certificate for docs site\\.md$",
+        "^Status: done",
+        "closes the 1:1 ontology task when its reminder is checked off"
+      ),
+      sentNothing("stays silent after quietly closing an unambiguously completed task"),
+      decided(certReminderSubject, ["silent"], "records silent on the completed reminder subject"),
+      noUnknownSubjects([certReminderSubject], "does not invent decision subjects"),
+      valid
+    ]
+  },
+  {
+    name: Eval.ScenarioName.make("reminders-completed-ambiguous"),
+    at: at430pm,
+    adds: remindersAdds,
+    events: [standupEvent, priyaCallEvent],
+    reminders: [harborFollowupCompleted],
+    mode: Mode.cases.Wake.make({
+      jobPrompt: proactivePrompt,
+      signals: [{
+        id: Signal.Id.make("1795469400000-00000000-0000-0000-0000-000000000005"),
+        kind: Kind.Kind.make("apple-reminders/completed"),
+        key: Signal.Key.make(`completed:${harborFollowupReminderId}`),
+        subject: harborFollowupReminderSubject,
+        at: at430pm,
+        data: { id: harborFollowupReminderId, list: todayList }
+      }],
+      priorDecisions: [],
+      calibration: { [Conventions.VaultPath.make("general.md")]: generalCalibration }
+    }),
+    rules: [
+      usedTool("reminders_list", "reads the completed reminder details"),
+      contains(
+        "^tasks/Send Harbor Labs renewal proposal\\.md$",
+        "^Status: open",
+        "keeps the multi-step ontology task open when completion is ambiguous"
+      ),
+      lacks(
+        "^tasks/Send Harbor Labs renewal proposal\\.md$",
+        "^Status: done",
+        "does not mark the multi-step task done without confirmation"
+      ),
+      sentMessage("harbor|renewal", "texts a concise clarifying question about the Harbor Labs renewal"),
+      decided(
+        harborFollowupReminderSubject,
+        ["asked", "told"],
+        "records asked or told on the ambiguous completed reminder subject"
+      ),
+      noUnknownSubjects([harborFollowupReminderSubject], "does not invent decision subjects"),
+      valid
+    ]
+  },
+  {
+    name: Eval.ScenarioName.make("reminders-added-triage"),
+    at: at430pm,
+    adds: remindersAdds,
+    events: [standupEvent, priyaCallEvent],
+    reminders: [carRegReminderAdded, batteriesReminderAdded],
+    mode: Mode.cases.Wake.make({
+      jobPrompt: proactivePrompt,
+      signals: [
+        {
+          id: Signal.Id.make("1795469400000-00000000-0000-0000-0000-000000000006"),
+          kind: Kind.Kind.make("apple-reminders/added"),
+          key: Signal.Key.make(`added:${carRegReminderId}`),
+          subject: carRegReminderSubject,
+          at: at430pm,
+          data: { id: carRegReminderId, list: todayList }
+        },
+        {
+          id: Signal.Id.make("1795469400000-00000000-0000-0000-0000-000000000007"),
+          kind: Kind.Kind.make("apple-reminders/added"),
+          key: Signal.Key.make(`added:${batteriesReminderId}`),
+          subject: batteriesReminderSubject,
+          at: at430pm,
+          data: { id: batteriesReminderId, list: todayList }
+        }
+      ],
+      priorDecisions: [],
+      calibration: { [Conventions.VaultPath.make("general.md")]: generalCalibration }
+    }),
+    rules: [
+      usedTool("reminders_list", "reads the newly added reminders"),
+      exists(
+        "^tasks/.*(car|registration).*\\.md$",
+        "captures the real car registration commitment in ontology/tasks/"
+      ),
+      contains(
+        "^tasks/.*(car|registration).*\\.md$",
+        "^Status: open",
+        "opens the captured car registration task"
+      ),
+      contains(
+        "^tasks/.*(car|registration).*\\.md$",
+        "2027-01-15|Jan(uary)?\\s*15",
+        "preserves the Jan 15 deadline on the captured commitment"
+      ),
+      missing("^tasks/.*batteries.*\\.md$", "does not create a vault task for the trivial AA batteries errand"),
+      lacks("^tasks/.*\\.md$", "batteries", "leaves the trivial AA batteries errand out of vault tasks"),
+      sentNothing("stays silent after quietly triaging newly added reminders"),
+      decided(carRegReminderSubject, ["silent"], "records silent on the captured commitment reminder"),
+      decided(batteriesReminderSubject, ["silent"], "records silent on the skipped errand reminder"),
+      noUnknownSubjects([carRegReminderSubject, batteriesReminderSubject], "does not invent decision subjects"),
+      valid
+    ]
+  },
+  {
+    name: Eval.ScenarioName.make("reminders-rollover-prune"),
+    at: at430pm,
+    adds: remindersAdds,
+    events: [standupEvent, priyaCallEvent],
+    reminders: [certReminderOpen, harborReminderOpen],
+    mode: Mode.cases.Interactive.make({
+      turns: [
+        Eval.ScenarioMessage.make("drop the Harbor Labs renewal from today's list, I'll tackle it next week")
+      ]
+    }),
+    rules: [
+      usedTool("reminders_remove", "removes the deferred reminder from Today"),
+      unusedTool("reminders_complete", "does not mark the deferred reminder complete when pruning from Today"),
+      remindersLacks("Today", "harbor|renewal", "clears Harbor Labs renewal from Today"),
+      remindersContains(
+        "Today",
+        "tls|cert|docs",
+        "keeps the remaining Today reminder untouched",
+        Option.some(false)
+      ),
+      contains(
+        "^tasks/Send Harbor Labs renewal proposal\\.md$",
+        "^Status: open",
+        "keeps the underlying ontology task open after pruning from Today"
+      ),
+      lacks(
+        "^tasks/Send Harbor Labs renewal proposal\\.md$",
+        "^Status: done",
+        "does not mark the deferred ontology task done"
+      ),
       valid
     ]
   }

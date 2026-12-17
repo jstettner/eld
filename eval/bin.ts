@@ -80,10 +80,13 @@ const proactive = Command.make(
             why: ProactiveEval.Rule.match(rule, {
               Vault: ({ check }) => check.why,
               UsedTool: ({ why }) => why,
+              UnusedTool: ({ why }) => why,
               SentNothing: ({ why }) => why,
               SentMessage: ({ why }) => why,
               ReplyContains: ({ why }) => why,
               ReplyLacks: ({ why }) => why,
+              RemindersContains: ({ why }) => why,
+              RemindersLacks: ({ why }) => why,
               Decided: ({ why }) => why,
               NoUnknownSubjects: ({ why }) => why
             })
