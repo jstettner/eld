@@ -77,6 +77,14 @@ what each session is made of. Everything else, a channel (iMessage through BlueB
   focus-block time-blocking or using a Reminders list as today's materialized workbench) to the person's local skills,
   jobs, and calibration notes — suggested as opt-in patterns in onboarding or `proactive.md`, never baked into the
   package.
+- Keep three behavioral layers strictly separated, with no extra storage layer:
+  - **Runtime (core + packages, read-only):** what happened, how to investigate it, evidence requirements, and quiet
+    safe defaults. Never encode personal policy (such as how to follow up on unaccepted focus blocks) in shipped signal
+    guides.
+  - **Local skills (`~/.eld/skills/<name>/SKILL.md`):** how this person wants work performed across entry points
+    (signals, briefs, chats), recurring procedures, and standing permissions — updated only with authorization.
+  - **Calibration (`~/.eld/calibration/`):** learned judgment about what deserves an interruption and when.
+    Local skills and calibration explicitly override shipped behavioral defaults, never safety or permission boundaries.
 
 Nothing personal lives in the repo: a person's config, jobs, skills, memory, allowlist and keys live in their account.
 

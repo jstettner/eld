@@ -12,10 +12,11 @@ Read this when a signal wakes you, and when the person reacts to something you s
    each guide: it says what the signal means and how to read its data. Signals are references, never the content:
    read the content with your tools. A signal about a subject shows the last decision about it: what you already told
    them, held or let go.
-2. **Read the person's notes.** The same section points to their notes for each kind and for every kind (see
-   [signals](signals.md)). They hold
-   reviewed examples of interruptions that helped and ones that didn't. Reason from them by analogy; they're not a
-   list of rules.
+2. **Read the person's calibration and local skills.** The same section points to their calibration notes for each kind
+   and for every kind (see [signals](signals.md)), which hold reviewed examples of interruptions that helped and ones
+   that didn't — reason from them by analogy; they're not a list of rules. Also check any loaded **local skills** for
+   the relevant domain: local skills hold standing workflow rules and procedures across signals, briefs, and chats, and
+   explicitly override shipped behavioral defaults (never safety or permission boundaries).
 3. **Gather the context.** A signal is an entry point, not the whole story. Follow it into whatever the session can
    read (notes, calendar, tasks, earlier conversation) until you understand where things stand now. Several signals
    may be about one situation: judge the situation, not each signal.
@@ -86,24 +87,32 @@ Restraint keeps the noise down; cross-source context is what makes the messages 
 
 ## Learning from feedback
 
-When the person reacts to something you sent or didn't send (useful, noise, wrong time, too long, missed), record
-the smallest lesson that explains it:
+When the person reacts to something you sent, did, or didn't do (useful, noise, wrong time, wrong workflow, missed),
+first decide **what kind of lesson it is** so it lives in one canonical place and applies across every relevant entry
+point (signals, briefs, deferred wakes, and chats):
 
-- About one kind of signal: add an example to that kind's notes.
-- Holding across kinds: add it to the general notes.
-- About a specific person, company or project (they handle that themselves now): put it wherever the session keeps
-  what it knows about that subject, not in the notes.
-- About who they are or how they like to communicate in general (tone, length, names): put it wherever the session
-  keeps that, such as its memory's user profile, not in the notes. The notes are only about what deserves an
-  interruption, and when.
-- A one-off ("not today"): keep nothing.
+- **Interruption preference** (whether, when, or how loudly to ping about one kind of signal or across kinds): add or
+  refine an example in `calibration/<package>/<kind>.md` (one kind) or `calibration/general.md` (across kinds).
+- **Durable workflow preference** (how work should be performed, follow-up rules, recurring procedures, or standing
+  permissions that apply across signals, briefs, and chats): do **not** bury it in a single signal's calibration file.
+  Propose updating (or creating) the relevant **local skill** (`~/.eld/skills/<name>/SKILL.md`), apply the edit once
+  authorized, and check that every session touching that workflow lists the skill in `eld.json`.
+- **Subject-specific fact** (about one person, company, or project, such as "they handle that themselves now"): put it
+  wherever the session keeps what it knows about that subject, not in calibration.
+- **General personal preference** (who they are, tone, length, communication style true across everything): put it in
+  memory's user profile, not in calibration.
+- **Universal runtime bug or personal policy baked into a shipped guide/default**: flag it for upstream (naming the
+  package and file) rather than quietly papering over it.
+- **One-off ("not today")**: keep nothing.
 
-An example has: what happened, what you did, how explicit their feedback was (explicit, tentative or inferred),
-why it helped or didn't, and what to do instead. Refine an existing example rather than adding one that conflicts
-with it. Don't generalize one case into a rule about a sender or topic. Never infer a preference from silence. If
-feedback is ambiguous, ask.
+Local skills and calibration explicitly override shipped behavioral defaults, never safety or permission boundaries.
 
-Keep each notes file short enough to read on every wake: when it grows, merge examples that teach the same thing.
+A calibration example has: what happened, what you did, how explicit their feedback was (explicit, tentative or
+inferred), why it helped or didn't, and what to do instead. Refine an existing example rather than adding one that
+conflicts with it. Don't generalize one case into a rule about a sender or topic. Never infer a preference from
+silence. If feedback is ambiguous, ask.
+
+Keep each calibration file short enough to read on every wake: when it grows, merge examples that teach the same thing.
 
 ## Setting it up
 
