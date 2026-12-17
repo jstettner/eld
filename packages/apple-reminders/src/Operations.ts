@@ -63,6 +63,24 @@ export const add = Effect.fn("Operations.add")(function*(
   return created
 })
 
+const recordAround = (
+  id: Wire.ReminderId,
+  action: OwnWrites.Action,
+  run: Effect.Effect<Wire.Reminder, Errors.AppleRemindersError>
+) =>
+  Effect.gen(function*() {
+    const storage = yield* Extension.storage(Config.NAME)
+    const at = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
+
+    yield* OwnWrites.record(storage, id, action, at)
+
+    const result = yield* run
+
+    if (result.id !== id) yield* OwnWrites.record(storage, result.id, action, at)
+
+    return result
+  })
+
 export const update = Effect.fn("Operations.update")(function*(
   requested: Option.Option<Wire.ListName>,
   id: Wire.ReminderId,
@@ -71,7 +89,7 @@ export const update = Effect.fn("Operations.update")(function*(
   const target = yield* targetList(requested)
   const client = yield* Client.Client
 
-  return yield* client.update({ list: target, id, ...fields })
+  return yield* recordAround(id, "updated", client.update({ list: target, id, ...fields }))
 })
 
 export const complete = Effect.fn("Operations.complete")(function*(
@@ -82,18 +100,11 @@ export const complete = Effect.fn("Operations.complete")(function*(
   const target = yield* targetList(requested)
   const client = yield* Client.Client
 
-  if (!completed) return yield* client.complete({ list: target, id, completed })
-
-  const storage = yield* Extension.storage(Config.NAME)
-  const at = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
-
-  yield* OwnWrites.record(storage, id, "completed", at)
-
-  const updated = yield* client.complete({ list: target, id, completed })
-
-  if (updated.id !== id) yield* OwnWrites.record(storage, updated.id, "completed", at)
-
-  return updated
+  return yield* recordAround(
+    id,
+    completed ? "completed" : "updated",
+    client.complete({ list: target, id, completed })
+  )
 })
 
 export const remove = Effect.fn("Operations.remove")(function*(

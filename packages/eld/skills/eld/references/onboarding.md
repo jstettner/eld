@@ -46,8 +46,8 @@ Once the person has a channel (such as iMessage) and at least one context or sen
 or calendar), offer to wire up the proactive loop described in [proactive](proactive.md):
 
 1. A **signal triage job** (`jobs/proactive.md`, `fresh: true`) waking on the signals from the packages they enabled
-   (for example mail, calendar, or `@eld/apple-reminders` signals `apple-reminders/completed` and
-   `apple-reminders/added`) plus `eld/held`, using a `proactive` session with their context skills and send tool.
+   (for example mail, calendar, or `@eld/apple-reminders` signals `apple-reminders/completed`, `apple-reminders/added`,
+   and `apple-reminders/updated`) plus `eld/held`, using a `proactive` session with their context skills and send tool.
 2. A **morning and evening brief** (`jobs/brief.md`, `fresh: true`) covering today's schedule and prep in the morning
    and tomorrow's full lookahead (including all-day events, open tasks and cross-note prep) in the evening.
 3. Ask explicitly whether they want any **opt-in standing rules** in a local skill — for instance, letting eld

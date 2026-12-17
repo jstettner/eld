@@ -9,6 +9,7 @@ export const NAME = Extension.Name.make("apple-reminders")
 export const Config = Schema.Struct({
   lists: Schema.NonEmptyArray(Wire.ListName),
   pollEvery: Time.Minutes.pipe(Schema.withDecodingDefaultKey(Effect.succeed(Time.Minutes.make(2)))),
+  debounce: Time.Minutes.pipe(Schema.withDecodingDefaultKey(Effect.succeed(Time.Minutes.make(3)))),
   helper: Schema.optional(File)
 }).annotate({ identifier: "AppleRemindersConfig" })
 

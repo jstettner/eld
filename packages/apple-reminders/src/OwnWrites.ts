@@ -4,7 +4,7 @@ import * as FileError from "eld/FileError"
 import type { Directory } from "eld/Paths"
 import * as Wire from "./Wire.ts"
 
-export const Action = Schema.Literals(["added", "completed"])
+export const Action = Schema.Literals(["added", "updated", "completed"])
 
 export type Action = typeof Action.Type
 

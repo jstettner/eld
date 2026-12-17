@@ -6,8 +6,8 @@ Apple Reminders for eld on macOS, via EventKit and scoped strictly to allowliste
   `reminders_complete`, and `reminders_remove`.
 - **`eld-apple-reminders` CLI**: builds and signs the Swift EventKit helper, requests macOS Reminders permission, lists
   available lists, reads configured lists, and verifies setup. Every command prints JSON.
-- **A sensor (`src/eld.ts`)**: polls allowlisted lists and emits `apple-reminders/completed` and
-  `apple-reminders/added`, suppressing eld's own additions and completions.
+- **A sensor (`src/eld.ts`)**: polls allowlisted lists and emits `apple-reminders/completed`, debounced
+  `apple-reminders/added`, and debounced `apple-reminders/updated`, suppressing eld's own writes.
 - **The `apple-reminders` skill**, and a guide for each signal in `signals/`.
 
 ## Building, authorizing, and sharing lists
@@ -80,20 +80,23 @@ Add the sensor under `packages` in `eld.json`:
 }
 ```
 
-It polls every 2 minutes by default (optional `helper` overrides the compiled app bundle path). On its first poll of a list
-it snapshots where things stand and emits nothing, so pre-existing reminders don't wake anyone. Additions and
-completions made through eld's tools are suppressed automatically. A job wakes on what it emits:
+It polls every 2 minutes by default and debounces `added` and `updated` signals by 3 minutes (`debounce`, optional
+`helper` overrides the compiled app bundle path). On its first poll of a list it snapshots where things stand and emits
+nothing, so pre-existing reminders don't wake anyone. Writes made through eld's tools are suppressed automatically, and
+pending debounced signals are cancelled if an item is completed or deleted before they fire. A job wakes on what it
+emits:
 
 ```markdown
 ---
-on: [apple-reminders/completed, apple-reminders/added]
+on: [apple-reminders/completed, apple-reminders/added, apple-reminders/updated]
 session: proactive
 ---
 ```
 
-| Signal                      | When                                                 | `data`       |
-| --------------------------- | ---------------------------------------------------- | ------------ |
-| `apple-reminders/completed` | A reminder on an allowlisted list is marked complete | `id`, `list` |
-| `apple-reminders/added`     | A new open reminder appears on an allowlisted list   | `id`, `list` |
+| Signal                      | When                                                                   | `data`       |
+| --------------------------- | ---------------------------------------------------------------------- | ------------ |
+| `apple-reminders/completed` | A reminder on an allowlisted list is marked complete (immediate)       | `id`, `list` |
+| `apple-reminders/added`     | A new open reminder appears on an allowlisted list (debounced)         | `id`, `list` |
+| `apple-reminders/updated`   | An open reminder on an allowlisted list is edited/reopened (debounced) | `id`, `list` |
 
 Each signal uses subject `apple-reminders:<id>`.

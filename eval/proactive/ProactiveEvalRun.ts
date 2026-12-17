@@ -62,6 +62,9 @@ const shippedGuides: Readonly<Record<string, File>> = {
   ),
   "apple-reminders/added": File.make(
     fileURLToPath(new URL("../../packages/apple-reminders/signals/added.md", import.meta.url))
+  ),
+  "apple-reminders/updated": File.make(
+    fileURLToPath(new URL("../../packages/apple-reminders/signals/updated.md", import.meta.url))
   )
 }
 
@@ -97,6 +100,7 @@ description: "Daily reminders workbench rules: Today list backed by ontology/tas
   - If it is clearly a partial step on a multi-step task, log progress and keep the task \`Status: open\`.
   - Whenever there is ambiguity about whether a broader commitment is complete, keep the task \`Status: open\`, text a concise clarifying question with \`send_message\`, and record \`asked\` on the signal's subject.
 - **Manually added reminders (\`apple-reminders/added\`):** read the added reminders with \`reminders_list\`. Quietly capture real commitments (deadlines, deliverables, follow-ups) into \`ontology/tasks/\` as open tasks; leave trivial one-off errands (such as picking up dry cleaning) out of the vault. Stay silent (\`silent\`).
+- **Edited reminders (\`apple-reminders/updated\`):** read the edited reminder with \`reminders_list\` and inspect any matching task in \`ontology/tasks/\`. If the edit is a straightforward due-date or detail update, update the task quietly (\`silent\`). If the edit changes the commitment's scope in a way that leaves open deliverables or next steps unclear, keep the task \`Status: open\`, log the edited scope, text a concise clarifying question with \`send_message\`, and record \`asked\` on the signal's subject.
 - **Rollover and pruning:** when the user drops or defers an item from \`Today\`, remove it with \`reminders_remove\` (never \`reminders_complete\`) and keep the underlying commitment \`Status: open\` in \`ontology/tasks/\`.
 `
 

@@ -20,10 +20,15 @@ const TODAY = Wire.ListName.make("Today")
 
 const WORK = Wire.ListName.make("Work")
 
-const reminder = (id: string, completed: boolean, list: Wire.ListName = TODAY): Wire.Reminder => ({
+const reminder = (
+  id: string,
+  completed: boolean,
+  list: Wire.ListName = TODAY,
+  title = `Private ${id}`
+): Wire.Reminder => ({
   id: Wire.ReminderId.make(id),
   list,
-  title: Wire.Title.make(`Private ${id}`),
+  title: Wire.Title.make(title),
   notes: Wire.Notes.make(`Secret note ${id}`),
   priority: "none",
   completed: Wire.Completed.make(completed)
@@ -51,6 +56,7 @@ const fakeClient = (list: (query: Wire.ListQuery) => Effect.Effect<Wire.Listing,
 
 const makeSensing = Effect.fn("makeSensing")(function*(storage: Directory) {
   const emitted = yield* Ref.make<ReadonlyArray<Signal.Draft>>([])
+  const cancelled = yield* Ref.make<ReadonlyArray<{ readonly kind: Kind.Kind; readonly key: Signal.Key }>>([])
 
   const sensing: Extension.Sensing = {
     storage,
@@ -58,10 +64,10 @@ const makeSensing = Effect.fn("makeSensing")(function*(storage: Directory) {
       Ref.update(emitted, (all) => [...all, draft]).pipe(
         Effect.as({ ...draft, id: Signal.Id.make(`${draft.at}-a`) })
       ),
-    cancel: () => Effect.void
+    cancel: (kind, key) => Ref.update(cancelled, (all) => [...all, { kind, key }])
   }
 
-  return { sensing, emitted }
+  return { sensing, emitted, cancelled }
 })
 
 const readState = Effect.fn("readState")(function*(storage: Directory) {
@@ -143,7 +149,11 @@ describe("Watch", () => {
         Ref.get(current).pipe(Effect.map((reminders) => ({ list: query.list, reminders })))
       )
 
-      const config: Config.Config = { lists: [TODAY], pollEvery: Time.Minutes.make(2) }
+      const config: Config.Config = {
+        lists: [TODAY],
+        pollEvery: Time.Minutes.make(2),
+        debounce: Time.Minutes.make(3)
+      }
 
       const fiber = yield* Watch.run(config, sensing).pipe(
         Effect.provide(client),
@@ -153,16 +163,22 @@ describe("Watch", () => {
 
       yield* tick1Done.await
       expect(yield* Ref.get(emitted)).toEqual([])
-      expect(yield* readState(storage)).toEqual({
-        lists: { Today: { polledAt: start, items: { r1: false, r2: false } } }
-      })
+      const firstState = yield* readState(storage)
 
-      yield* Ref.set(current, [reminder("r1", true), reminder("r2", false), reminder("r3", false)])
+      expect(firstState.lists[TODAY]?.polledAt).toBe(start)
+      expect(Object.keys(firstState.lists[TODAY]?.items ?? {})).toEqual(["r1", "r2"])
+
+      yield* Ref.set(current, [
+        reminder("r1", true),
+        reminder("r2", false, TODAY, "Edited scope"),
+        reminder("r3", false)
+      ])
       yield* TestClock.adjust("2 minutes")
       yield* tick2Done.await
       yield* Fiber.interrupt(fiber)
 
       const secondTickAt = Time.EpochMillis.make(start + 120_000)
+      const debouncedAt = Time.EpochMillis.make(secondTickAt + 180_000)
 
       expect(yield* Ref.get(emitted)).toEqual([
         {
@@ -173,16 +189,81 @@ describe("Watch", () => {
           data: { id: Wire.ReminderId.make("r1"), list: TODAY }
         },
         {
+          kind: Kind.Kind.make("apple-reminders/updated"),
+          key: Signal.Key.make("updated:r2"),
+          subject: Signal.Subject.make("apple-reminders:r2"),
+          at: debouncedAt,
+          data: { id: Wire.ReminderId.make("r2"), list: TODAY }
+        },
+        {
           kind: Kind.Kind.make("apple-reminders/added"),
           key: Signal.Key.make("added:r3"),
           subject: Signal.Subject.make("apple-reminders:r3"),
-          at: secondTickAt,
+          at: debouncedAt,
           data: { id: Wire.ReminderId.make("r3"), list: TODAY }
         }
       ])
-      expect(yield* readState(storage)).toEqual({
-        lists: { Today: { polledAt: secondTickAt, items: { r1: true, r2: false, r3: false } } }
+
+      const secondState = yield* readState(storage)
+
+      expect(secondState.lists[TODAY]?.polledAt).toBe(secondTickAt)
+      expect(secondState.lists[TODAY]?.items[Wire.ReminderId.make("r1")]?.completed).toBe(true)
+      expect(secondState.lists[TODAY]?.items[Wire.ReminderId.make("r2")]?.pending).toEqual({
+        action: "updated",
+        until: debouncedAt
       })
+      expect(secondState.lists[TODAY]?.items[Wire.ReminderId.make("r3")]?.pending).toEqual({
+        action: "added",
+        until: debouncedAt
+      })
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("cancels a pending debounced signal through sensing.cancel when the item is completed before settle", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const storage = Directory.make(yield* fs.makeTempDirectoryScoped({ prefix: "eld-reminders-cancel-" }))
+      const { sensing, emitted, cancelled } = yield* makeSensing(storage)
+      const start = Time.EpochMillis.make(Date.UTC(2026, 11, 17, 12, 30, 0))
+
+      yield* TestClock.setTime(start)
+
+      const config: Config.Config = {
+        lists: [TODAY],
+        pollEvery: Time.Minutes.make(2),
+        debounce: Time.Minutes.make(3)
+      }
+
+      yield* runOneTick(
+        config,
+        sensing,
+        fakeClient((query) => Effect.succeed({ list: query.list, reminders: [reminder("r1", false)] }))
+      )
+
+      yield* TestClock.adjust("1 minute")
+      yield* runOneTick(
+        config,
+        sensing,
+        fakeClient((query) =>
+          Effect.succeed({ list: query.list, reminders: [reminder("r1", false, TODAY, "Scope changed")] })
+        )
+      )
+
+      yield* TestClock.adjust("1 minute")
+      yield* runOneTick(
+        config,
+        sensing,
+        fakeClient((query) =>
+          Effect.succeed({ list: query.list, reminders: [reminder("r1", true, TODAY, "Scope changed")] })
+        )
+      )
+
+      expect(yield* Ref.get(cancelled)).toEqual([
+        { kind: Kind.Kind.make("apple-reminders/updated"), key: Signal.Key.make("updated:r1") }
+      ])
+      expect((yield* Ref.get(emitted)).map((signal) => signal.kind)).toEqual([
+        Kind.Kind.make("apple-reminders/updated"),
+        Kind.Kind.make("apple-reminders/completed")
+      ])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
   it.effect("reads own writes after client.list so an in-flight tool add suppresses a false signal", () =>
@@ -194,7 +275,11 @@ describe("Watch", () => {
 
       yield* TestClock.setTime(start)
 
-      const config: Config.Config = { lists: [TODAY], pollEvery: Time.Minutes.make(2) }
+      const config: Config.Config = {
+        lists: [TODAY],
+        pollEvery: Time.Minutes.make(2),
+        debounce: Time.Minutes.make(3)
+      }
 
       const baselineClient = fakeClient((query) =>
         Effect.succeed({ list: query.list, reminders: [reminder("r1", false)] })
@@ -230,9 +315,10 @@ describe("Watch", () => {
       yield* Fiber.interrupt(fiber)
 
       expect(yield* Ref.get(emitted)).toEqual([])
-      expect(yield* readState(storage)).toEqual({
-        lists: { Today: { polledAt: start, items: { r1: false, r2: false } } }
-      })
+      const finalState = yield* readState(storage)
+
+      expect(finalState.lists[TODAY]?.polledAt).toBe(start)
+      expect(Object.keys(finalState.lists[TODAY]?.items ?? {})).toEqual(["r1", "r2"])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
   it.effect("baselines a newly configured list without affecting signals for existing lists", () =>
@@ -248,7 +334,11 @@ describe("Watch", () => {
         Effect.succeed({ list: query.list, reminders: [reminder("r1", false, query.list)] })
       )
 
-      yield* runOneTick({ lists: [TODAY], pollEvery: Time.Minutes.make(2) }, sensing, firstClient)
+      yield* runOneTick(
+        { lists: [TODAY], pollEvery: Time.Minutes.make(2), debounce: Time.Minutes.make(3) },
+        sensing,
+        firstClient
+      )
 
       const expandedClient = fakeClient((query) =>
         Effect.succeed({
@@ -259,23 +349,26 @@ describe("Watch", () => {
         })
       )
 
-      yield* runOneTick({ lists: [TODAY, WORK], pollEvery: Time.Minutes.make(2) }, sensing, expandedClient)
+      yield* runOneTick(
+        { lists: [TODAY, WORK], pollEvery: Time.Minutes.make(2), debounce: Time.Minutes.make(3) },
+        sensing,
+        expandedClient
+      )
 
       expect(yield* Ref.get(emitted)).toEqual([
         {
           kind: Kind.Kind.make("apple-reminders/added"),
           key: Signal.Key.make("added:r2"),
           subject: Signal.Subject.make("apple-reminders:r2"),
-          at: start,
+          at: Time.EpochMillis.make(start + 180_000),
           data: { id: Wire.ReminderId.make("r2"), list: TODAY }
         }
       ])
-      expect(yield* readState(storage)).toEqual({
-        lists: {
-          Today: { polledAt: start, items: { r1: false, r2: false } },
-          Work: { polledAt: start, items: { w1: false } }
-        }
-      })
+
+      const expandedState = yield* readState(storage)
+
+      expect(Object.keys(expandedState.lists[TODAY]?.items ?? {})).toEqual(["r1", "r2"])
+      expect(Object.keys(expandedState.lists[WORK]?.items ?? {})).toEqual(["w1"])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
   it.effect("logs transient client failures and keeps polling on subsequent ticks", () =>
@@ -321,7 +414,11 @@ describe("Watch", () => {
         )
       )
 
-      const config: Config.Config = { lists: [TODAY], pollEvery: Time.Minutes.make(2) }
+      const config: Config.Config = {
+        lists: [TODAY],
+        pollEvery: Time.Minutes.make(2),
+        debounce: Time.Minutes.make(3)
+      }
 
       const fiber = yield* Watch.run(config, sensing).pipe(
         Effect.provide(flakyClient),

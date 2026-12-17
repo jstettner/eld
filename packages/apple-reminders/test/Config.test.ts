@@ -11,19 +11,22 @@ const decode = Schema.decodeUnknownSync(Config.Config)
 const decodeResult = Schema.decodeUnknownResult(Config.Config)
 
 describe("Config", () => {
-  it("defaults pollEvery to 2 minutes and accepts multiple lists and an absolute helper path", () => {
-    expect(decode({ lists: ["Today"] })).toEqual({ lists: ["Today"], pollEvery: 2 })
-    expect(decode({ lists: ["Work", "Groceries"], pollEvery: 10, helper: "/usr/local/bin/helper" })).toEqual({
-      lists: ["Work", "Groceries"],
-      pollEvery: 10,
-      helper: "/usr/local/bin/helper"
-    })
+  it("defaults pollEvery to 2 minutes and debounce to 3 minutes, and accepts multiple lists and an absolute helper path", () => {
+    expect(decode({ lists: ["Today"] })).toEqual({ lists: ["Today"], pollEvery: 2, debounce: 3 })
+    expect(decode({ lists: ["Work", "Groceries"], pollEvery: 10, debounce: 5, helper: "/usr/local/bin/helper" }))
+      .toEqual({
+        lists: ["Work", "Groceries"],
+        pollEvery: 10,
+        debounce: 5,
+        helper: "/usr/local/bin/helper"
+      })
   })
 
   it.each([
     ["empty lists", { lists: [] }],
     ["empty list name", { lists: [""] }],
     ["non-positive pollEvery", { lists: ["Today"], pollEvery: 0 }],
+    ["non-positive debounce", { lists: ["Today"], debounce: 0 }],
     ["relative helper path", { lists: ["Today"], helper: "bin/helper" }]
   ])("rejects %s", (_, input) => {
     expect(Result.isFailure(decodeResult(input))).toBe(true)
@@ -56,7 +59,7 @@ describe("Config", () => {
         home.settings,
         JSON.stringify({ packages: { [Config.NAME]: { config: { lists: ["Today"], pollEvery: 15 } } } })
       )
-      expect(yield* Config.read().pipe(Effect.provide(layer))).toEqual({ lists: ["Today"], pollEvery: 15 })
+      expect(yield* Config.read().pipe(Effect.provide(layer))).toEqual({ lists: ["Today"], pollEvery: 15, debounce: 3 })
 
       yield* fs.writeFileString(
         home.settings,

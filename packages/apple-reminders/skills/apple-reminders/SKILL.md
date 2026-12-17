@@ -1,6 +1,6 @@
 ---
 name: apple-reminders
-description: Read and manage configured Apple Reminders lists via macOS EventKit through the reminders_* pi tools or eld-apple-reminders CLI, or set up and verify @eld/apple-reminders. Use for anything about Apple Reminders, Apple Reminders setup, and when an apple-reminders/completed or apple-reminders/added signal wakes you.
+description: Read and manage configured Apple Reminders lists via macOS EventKit through the reminders_* pi tools or eld-apple-reminders CLI, or set up and verify @eld/apple-reminders. Use for anything about Apple Reminders, Apple Reminders setup, and when an apple-reminders/completed, apple-reminders/added, or apple-reminders/updated signal wakes you.
 ---
 
 # Apple Reminders
@@ -28,8 +28,9 @@ first list in `config.lists`.
 - **`priority`** is one of `none`, `low`, `medium`, or `high`.
 - **Partial updates and clearing fields:** `reminders_update` changes only the fields you pass. Pass `null` for `notes`,
   `url`, or `due` to clear that field.
-- **Own-write suppression:** additions through `reminders_add` and completions through `reminders_complete` are recorded
-  so the sensor does not emit `apple-reminders/added` or `apple-reminders/completed` for eld's own writes.
+- **Own-write suppression:** writes through `reminders_add`, `reminders_update`, and `reminders_complete` are recorded
+  so the sensor does not emit `apple-reminders/added`, `apple-reminders/updated`, or `apple-reminders/completed` for
+  eld's own writes.
 
 ## Commands (`eld-apple-reminders`)
 

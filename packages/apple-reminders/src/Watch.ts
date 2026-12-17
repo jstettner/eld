@@ -41,22 +41,29 @@ const write = Effect.fn("Watch.write")(function*(storage: Directory, state: Stat
 
 const now = Effect.map(Clock.currentTimeMillis, Time.EpochMillis.make)
 
-const pollList = Effect.fn("Watch.pollList")(function*(list: Wire.ListName, sensing: Extension.Sensing) {
+const pollList = Effect.fn("Watch.pollList")(function*(
+  list: Wire.ListName,
+  debounce: Time.Minutes,
+  sensing: Extension.Sensing
+) {
   const client = yield* Client.Client
   const state = yield* read(sensing.storage)
   const previous = Record.get(state.lists, list)
   const pollStart = yield* now
   const listing = yield* client.list({ list, includeCompleted: Wire.IncludeCompleted.make(true) })
   const ownWrites = yield* OwnWrites.all(sensing.storage)
-  const { signals, next } = State.diff(previous, list, listing.reminders, ownWrites, pollStart)
+  const { signals, cancellations, next } = State.diff(previous, list, listing.reminders, ownWrites, pollStart, debounce)
 
+  yield* Effect.forEach(cancellations, ({ kind, key }) => sensing.cancel(kind, key), { discard: true })
   yield* Effect.forEach(signals, sensing.emit, { discard: true })
   yield* write(sensing.storage, { ...state, lists: { ...state.lists, [list]: next } })
 
   if (Option.isNone(previous)) {
     yield* Effect.logInfo("watching reminders list from now").pipe(Effect.annotateLogs({ list }))
-  } else if (signals.length > 0) {
-    yield* Effect.logInfo("reminders changed").pipe(Effect.annotateLogs({ list, count: signals.length }))
+  } else if (signals.length > 0 || cancellations.length > 0) {
+    yield* Effect.logInfo("reminders changed").pipe(
+      Effect.annotateLogs({ list, count: signals.length, cancelled: cancellations.length })
+    )
   }
 })
 
@@ -64,7 +71,7 @@ const pollOnce = Effect.fn("Watch.pollOnce")(function*(config: Config.Config, se
   yield* Effect.forEach(
     config.lists,
     (list) =>
-      pollList(list, sensing).pipe(
+      pollList(list, config.debounce, sensing).pipe(
         Effect.catch((error) =>
           Effect.logWarning("reminders poll failed").pipe(Effect.annotateLogs({ list, reason: error.message }))
         )

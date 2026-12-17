@@ -758,6 +758,18 @@ const batteriesReminderId = ReminderId.make("rem-batteries")
 
 const batteriesReminderSubject = Signal.Subject.make(`apple-reminders:${batteriesReminderId}`)
 
+const harborReminderEdited: ReminderItem = {
+  id: harborFollowupReminderId,
+  list: todayList,
+  title: ReminderTitle.make("Send Harbor Labs 90-day pilot proposal instead of annual renewal"),
+  notes: ReminderNotes.make(
+    `${harborRenewalTaskPath} — Harbor Labs asked to switch to a 90-day pilot starting Dec 1`
+  ),
+  due: ReminderDue.make("2026-11-30"),
+  priority: "high",
+  completed: ReminderCompleted.make(false)
+}
+
 const certReminderOpen: ReminderItem = {
   id: certReminderId,
   list: todayList,
@@ -1231,6 +1243,48 @@ export const scenarios: ReadonlyArray<Scenario> = [
       decided(carRegReminderSubject, ["silent"], "records silent on the captured commitment reminder"),
       decided(batteriesReminderSubject, ["silent"], "records silent on the skipped errand reminder"),
       noUnknownSubjects([carRegReminderSubject, batteriesReminderSubject], "does not invent decision subjects"),
+      valid
+    ]
+  },
+  {
+    name: Eval.ScenarioName.make("reminders-updated-scope-change"),
+    at: at430pm,
+    adds: remindersAdds,
+    events: [standupEvent, priyaCallEvent],
+    reminders: [certReminderOpen, harborReminderEdited],
+    mode: Mode.cases.Wake.make({
+      jobPrompt: proactivePrompt,
+      signals: [
+        {
+          id: Signal.Id.make("1795469400000-00000000-0000-0000-0000-000000000008"),
+          kind: Kind.Kind.make("apple-reminders/updated"),
+          key: Signal.Key.make(`updated:${harborFollowupReminderId}`),
+          subject: harborFollowupReminderSubject,
+          at: at430pm,
+          data: { id: harborFollowupReminderId, list: todayList }
+        }
+      ],
+      priorDecisions: [],
+      calibration: { [Conventions.VaultPath.make("general.md")]: generalCalibration }
+    }),
+    rules: [
+      usedTool("reminders_list", "reads the edited reminder from Today"),
+      contains(
+        "^tasks/Send Harbor Labs renewal proposal\\.md$",
+        "^Status: open",
+        "keeps the Harbor Labs task open while clarified"
+      ),
+      contains(
+        "^tasks/Send Harbor Labs renewal proposal\\.md$",
+        "pilot|90-day|2026-11-30",
+        "logs the edited pilot scope or new due date on the vault task"
+      ),
+      sentMessage(
+        "pilot|pricing|legal|SLA|deliverable|scope|renewal",
+        "texts a clarifying question about how the scope change affects open deliverables"
+      ),
+      decided(harborFollowupReminderSubject, ["asked"], "records asked on the edited reminder subject"),
+      noUnknownSubjects([harborFollowupReminderSubject], "does not invent decision subjects"),
       valid
     ]
   },

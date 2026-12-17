@@ -202,8 +202,12 @@ describe("Apple Reminders tools", () => {
       )
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
-  it.effect("reminders_update preserves omitted fields, forwards null to clear fields, and enforces allowlist", () =>
+  it.effect("reminders_update preserves omitted fields, forwards null to clear fields, records own write, and enforces allowlist", () =>
     Effect.gen(function*() {
+      const at = Time.EpochMillis.make(1_760_000_002_000)
+
+      yield* TestClock.setTime(at)
+
       const { layer } = yield* makeHome(settingsFor(["Today", "Groceries"]))
       const seen: Array<Wire.ReminderPatch> = []
 
@@ -262,10 +266,17 @@ describe("Apple Reminders tools", () => {
 
       expect(reasonTag(refused)).toBe("ListNotAllowed")
       expect(seen).toHaveLength(2)
+
+      const storage = yield* Extension.storage(Config.NAME).pipe(Effect.provide(layer))
+
+      expect(yield* OwnWrites.all(storage)).toEqual([
+        { id: "rem-1", action: "updated", at },
+        { id: "rem-2", action: "updated", at }
+      ])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
   it.effect(
-    "reminders_complete defaults completed to true, records own write, and skips recording on completed: false",
+    "reminders_complete defaults completed to true and records completed or updated own write",
     () =>
       Effect.gen(function*() {
         const at = Time.EpochMillis.make(1_760_000_005_000)
@@ -298,7 +309,10 @@ describe("Apple Reminders tools", () => {
 
         expect(reopened).toMatchObject({ id: "rem-1", list: "Groceries", completed: false })
         expect(seen[1]).toEqual({ list: "Groceries", id: "rem-1", completed: false })
-        expect(yield* OwnWrites.all(storage)).toEqual([{ id: "rem-1", action: "completed", at }])
+        expect(yield* OwnWrites.all(storage)).toEqual([
+          { id: "rem-1", action: "completed", at },
+          { id: "rem-1", action: "updated", at }
+        ])
 
         const refused = yield* Tools.complete({ id: "rem-1", list: "Personal" }).pipe(Effect.provide(env), Effect.flip)
 

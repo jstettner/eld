@@ -72,6 +72,8 @@ under `packages`:
 - `lists`: non-empty array of exact Apple Reminders list names to allowlist. All reads and writes are restricted to
   these lists; the first entry is the default for write tools when `list` is omitted.
 - `pollEvery`: polling interval in minutes (default: `2`).
+- `debounce`: quiet period in minutes before emitting `apple-reminders/added` or `apple-reminders/updated` (default:
+  `3`). Continued edits push the timer forward; completing or deleting the item cancels any pending debounced signal.
 - `helper`: optional path to the compiled helper app bundle (defaults to `~/.local/libexec/EldAppleReminders.app`). Omit
   it unless you want the bundle stored elsewhere.
 - Restricted sessions that specify an explicit `tools` allowlist must include whichever `reminders_*` tools they should
@@ -81,18 +83,19 @@ under `packages`:
 
 ## 3. Wake a job on Reminders signals (eld, optional)
 
-The sensor emits two signals (each has a guide in `packages/apple-reminders/signals/`):
+The sensor emits three signals (each has a guide in `packages/apple-reminders/signals/`):
 
-| Signal                      | When                                                  |
-| --------------------------- | ----------------------------------------------------- |
-| `apple-reminders/completed` | A reminder on an allowlisted list is marked completed |
-| `apple-reminders/added`     | A new open reminder appears on an allowlisted list    |
+| Signal                      | When                                                                      |
+| --------------------------- | ------------------------------------------------------------------------- |
+| `apple-reminders/completed` | A reminder on an allowlisted list is marked completed (immediate)         |
+| `apple-reminders/added`     | A new open reminder appears on an allowlisted list (debounced)            |
+| `apple-reminders/updated`   | An open reminder on an allowlisted list is edited or reopened (debounced) |
 
 Example job at `~/.eld/jobs/proactive.md` (combine with `eld/held` and any other signals from enabled packages):
 
 ```markdown
 ---
-on: [apple-reminders/completed, apple-reminders/added, eld/held]
+on: [apple-reminders/completed, apple-reminders/added, apple-reminders/updated, eld/held]
 session: proactive
 fresh: true
 ---
