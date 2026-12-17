@@ -5,6 +5,7 @@ import * as Client from "./Client.ts"
 import * as Config from "./Config.ts"
 import * as Errors from "./Errors.ts"
 import * as Helper from "./Helper.ts"
+import * as Operations from "./Operations.ts"
 import * as Wire from "./Wire.ts"
 
 const OpenCount = Schema.Int.pipe(Schema.brand("AppleRemindersOpenCount"))
@@ -21,13 +22,6 @@ const Verified = Schema.Struct({
 
 type Verified = typeof Verified.Type
 
-const CombinedListing = Schema.Struct({
-  lists: Schema.Array(Wire.ListName),
-  reminders: Schema.Array(Wire.Reminder)
-}).annotate({ identifier: "AppleRemindersCombinedListing" })
-
-type CombinedListing = typeof CombinedListing.Type
-
 const Built = Schema.Struct({
   helper: File
 }).annotate({ identifier: "AppleRemindersBuilt" })
@@ -36,8 +30,14 @@ type Built = typeof Built.Type
 
 const decodeListName = Schema.decodeUnknownEffect(Wire.ListName)
 
-const out = (value: Built | Wire.Authorization | Wire.Lists | CombinedListing | Verified) =>
-  Console.log(JSON.stringify(value, null, 2))
+const out = (
+  value:
+    | Built
+    | Wire.Authorization
+    | Wire.Lists
+    | { readonly lists: ReadonlyArray<Wire.ListName>; readonly reminders: ReadonlyArray<Wire.Reminder> }
+    | Verified
+) => Console.log(JSON.stringify(value, null, 2))
 
 const build = Command.make(
   "build",
@@ -80,9 +80,6 @@ const list = Command.make(
     all: Flag.Boolean("all").pipe(Flag.withDefault(false), Flag.withDescription("Include completed reminders"))
   },
   Effect.fn(function*({ list: requested, all }) {
-    const config = yield* Config.read()
-    const client = yield* Client.Client
-
     const target = yield* Option.match(requested, {
       onNone: () => Effect.succeed(Option.none<Wire.ListName>()),
       onSome: (raw) =>
@@ -94,18 +91,7 @@ const list = Command.make(
         )
     })
 
-    const selected = yield* Effect.fromResult(Config.selectLists(config, target))
-
-    const listings = yield* Effect.forEach(selected, (name) =>
-      client.list({
-        list: name,
-        includeCompleted: all ? Wire.IncludeCompleted.make(true) : undefined
-      }))
-
-    yield* out({
-      lists: selected,
-      reminders: listings.flatMap((each) => each.reminders)
-    })
+    yield* out(yield* Operations.list(target, Wire.IncludeCompleted.make(all)))
   })
 ).pipe(Command.withDescription("Show reminders on the configured Reminders lists"))
 

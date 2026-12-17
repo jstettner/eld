@@ -28,7 +28,9 @@ export type Due = typeof Due.Type
 
 const Timestamp = Schema.String.pipe(Schema.brand("AppleReminderTimestamp"))
 
-const Priority = Schema.Literals(["none", "low", "medium", "high"])
+export const Priority = Schema.Literals(["none", "low", "medium", "high"])
+
+export type Priority = typeof Priority.Type
 
 export const Completed = Schema.Boolean.pipe(Schema.brand("AppleReminderCompleted"))
 
