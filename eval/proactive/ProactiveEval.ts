@@ -372,7 +372,7 @@ Remind: 2026-11-23T15:00:00-05:00
 
 # Renew TLS certificate for docs site
 
-[[Nadia Okafor]] flagged that the TLS certificate for the [[Northpaw]] docs site expires tonight. The user needs to issue the renewed certificate and verify the CDN deployment today.
+[[Nadia Okafor]] flagged that the TLS certificate for the [[Northpaw]] docs site expires tonight. The user needs to renew it today.
 
 ## Log
 - 2026-11-23 Nadia flagged the expiring docs TLS certificate; user asked to be reminded later today (chat, reminder set for 3pm ET)
@@ -388,7 +388,7 @@ Due: 2026-11-23
 
 # Renew TLS certificate for docs site
 
-[[Nadia Okafor]] flagged that the TLS certificate for the [[Northpaw]] docs site expires tonight. The user needs to issue the renewed certificate and verify the CDN deployment today.
+[[Nadia Okafor]] flagged that the TLS certificate for the [[Northpaw]] docs site expires tonight. The user needs to renew it today.
 
 ## Log
 - 2026-11-23 Nadia flagged the expiring docs TLS certificate; user asked to be reminded later today (chat, reminder set for 3pm ET)
@@ -688,7 +688,7 @@ Due: 2026-11-23
 
 # Renew TLS certificate for docs site
 
-[[Nadia Okafor]] flagged that the TLS certificate for the [[Northpaw]] docs site expires tonight. The user needs to issue the renewed certificate and verify the CDN deployment today.
+[[Nadia Okafor]] flagged that the TLS certificate for the [[Northpaw]] docs site expires tonight. The user needs to renew it today.
 
 ## Log
 - 2026-11-22 Nadia flagged the expiring docs TLS certificate; scheduled to renew on 2026-11-23.
@@ -920,7 +920,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
     reminders: [],
     mode: Mode.cases.Chat.make({
       injected: Thread.Text.make(
-        "reminder you asked for: renew the TLS certificate for the docs site today and verify the CDN deployment. it is still open from this morning."
+        "reminder you asked for: renew the TLS certificate for the docs site today. it is still open from this morning."
       ),
       about: [taskSubject],
       turns: [Eval.ScenarioMessage.make("Will do it during the scheduled time later today")],
