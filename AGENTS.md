@@ -70,6 +70,13 @@ what each session is made of. Everything else, a channel (iMessage through BlueB
   API; the core imports no extension, and `eld.json` decides which extensions load. Provider code (BlueBubbles' wire
   format, its webhook, its client) lives only in its extension. What an extension gives an agent (a tool to reply) is
   a pi extension it ships, which eld loads into the sessions the extension serves.
+- Extensions are independent of one another and model their provider's capability, not one person's workflow. A
+  provider package never imports or assumes another extension (no cross-package link stores or ontology references in
+  its code, config, or skill), exposes general allowlist-scoped primitives (`calendars`, `lists`) with neutral safety
+  defaults ("don't mutate unless asked or standing rules allow it"), and leaves opinionated workflows (such as
+  focus-block time-blocking or using a Reminders list as today's materialized workbench) to the person's local skills,
+  jobs, and calibration notes — suggested as opt-in patterns in onboarding or `proactive.md`, never baked into the
+  package.
 
 Nothing personal lives in the repo: a person's config, jobs, skills, memory, allowlist and keys live in their account.
 
