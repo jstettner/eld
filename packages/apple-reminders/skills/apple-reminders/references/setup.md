@@ -25,8 +25,13 @@ give them these steps and wait for confirmation rather than trying them yourself
    eld-apple-reminders build
    eld-apple-reminders authorize
    ```
-   `build` compiles and ad-hoc signs the helper to `~/.local/libexec/eld-apple-reminders` (or `config.helper` if set).
-   `authorize` triggers the macOS Reminders access prompt and must run in a GUI login session.
+   `build` compiles and ad-hoc signs a minimal `LSUIElement` app bundle at `~/.local/libexec/EldAppleReminders.app` (or
+   `config.helper` if set). Launching it as an app bundle gives macOS TCC a stable bundle identity (`dev.eld.apple-reminders`)
+   so permission survives Homebrew Node upgrades and works under `launchd`. `authorize` triggers the macOS Reminders
+   prompt when run in an active console login session; if you are setting up over Screen Sharing while another user
+   holds the console, add `~/.local/libexec/EldAppleReminders.app` directly in **System Settings → Privacy & Security →
+   Reminders**. Note that rebuilding the ad-hoc bundle updates its signature, so re-grant access if `verify` reports
+   permission denied after a rebuild.
 4. **Check exact list names:**
    ```sh
    eld-apple-reminders lists
@@ -57,7 +62,7 @@ under `packages`:
       "config": {
         "lists": ["Shared"],
         "pollEvery": 2,
-        "helper": "/Users/eld/.local/libexec/eld-apple-reminders"
+        "helper": "/Users/eld/.local/libexec/EldAppleReminders.app"
       }
     }
   }
@@ -67,8 +72,8 @@ under `packages`:
 - `lists`: non-empty array of exact Apple Reminders list names to allowlist. All reads and writes are restricted to
   these lists; the first entry is the default for write tools when `list` is omitted.
 - `pollEvery`: polling interval in minutes (default: `2`).
-- `helper`: optional path to the compiled helper binary (defaults to `~/.local/libexec/eld-apple-reminders`). Omit it
-  unless you want the binary stored elsewhere.
+- `helper`: optional path to the compiled helper app bundle (defaults to `~/.local/libexec/EldAppleReminders.app`). Omit
+  it unless you want the bundle stored elsewhere.
 - Restricted sessions that specify an explicit `tools` allowlist must include whichever `reminders_*` tools they should
   be able to call.
 - On its first poll of a list, the sensor snapshots existing items and emits nothing, so pre-existing reminders do not
@@ -100,6 +105,6 @@ each subject with `decide`.
 ## 4. Verify
 
 1. **The person** runs `eld-apple-reminders verify` from eld's macOS login session — it verifies `eld.json`, the helper
-   binary, macOS Reminders access, and every allowlisted list, printing open counts as JSON.
+   app bundle, macOS Reminders access, and every allowlisted list, printing open counts as JSON.
 2. **eld** runs `eld check`.
 3. **eld** runs `eld restart` (or has the person run `eld install` if the daemon isn't installed yet).

@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Fiber, FileSystem, Layer, Option, Path, Sink, Stream } from "effect"
+import { Effect, Fiber, FileSystem, Layer, Match, Option, Path, Predicate, Sink, Stream } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 import { File } from "eld/Paths"
@@ -242,10 +242,113 @@ describe("Client", () => {
 
       expect((yield* Fiber.join(fiber)).reason._tag).toBe("TimedOut")
     }))
+
+  it.live("launches .app bundles through /usr/bin/open with 0600 stdio files and decodes bundle outcomes", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "eld-reminders-bundle-" })
+      const bundle = File.make(path.join(dir, "EldAppleReminders.app"))
+
+      yield* fs.makeDirectory(bundle, { recursive: true })
+
+      const runWithOpen = (
+        reply: { readonly stdout?: string; readonly stderr?: string; readonly openExitCode: number }
+      ) => {
+        const seen: Array<
+          {
+            readonly program: string
+            readonly args: ReadonlyArray<string>
+            readonly outMode: number
+            readonly errMode: number
+            readonly outPath: string
+            readonly errPath: string
+          }
+        > = []
+
+        const spawner = Layer.succeed(
+          ChildProcessSpawner.ChildProcessSpawner,
+          ChildProcessSpawner.make((command) =>
+            Match.valueTags(command, {
+              StandardCommand: (std) =>
+                Effect.gen(function*() {
+                  const args = std.args.map((arg) => (Predicate.isString(arg) ? arg : String(arg)))
+                  const outPath = args[args.indexOf("--stdout") + 1] ?? ""
+                  const errPath = args[args.indexOf("--stderr") + 1] ?? ""
+                  const outMode = (yield* fs.stat(outPath)).mode & 0o777
+                  const errMode = (yield* fs.stat(errPath)).mode & 0o777
+
+                  seen.push({ program: std.command, args, outMode, errMode, outPath, errPath })
+
+                  if (reply.stdout !== undefined) yield* fs.writeFileString(outPath, reply.stdout)
+
+                  if (reply.stderr !== undefined) yield* fs.writeFileString(errPath, reply.stderr)
+
+                  return ChildProcessSpawner.makeHandle({
+                    pid: ChildProcessSpawner.ProcessId(1),
+                    exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(reply.openExitCode)),
+                    isRunning: Effect.succeed(false),
+                    kill: () => Effect.void,
+                    stdin: Sink.drain,
+                    stdout: Stream.empty,
+                    stderr: Stream.empty,
+                    all: Stream.empty,
+                    getInputFd: () => Sink.drain,
+                    getOutputFd: () => Stream.empty,
+                    unref: Effect.succeed(Effect.void)
+                  })
+                }),
+              PipedCommand: () => Effect.die("unexpected piped command")
+            })
+          )
+        )
+
+        return { layer: Client.make(bundle).pipe(Layer.provide(spawner)), seen }
+      }
+
+      const fastExit = runWithOpen({
+        stdout: `${JSON.stringify({ lists: ["Eld"] })}\n`,
+        openExitCode: 1
+      })
+
+      const lists = yield* Effect.flatMap(Client.Client, (c) => c.lists).pipe(Effect.provide(fastExit.layer))
+
+      expect(lists).toEqual({ lists: ["Eld"] })
+      expect(fastExit.seen[0]?.program).toBe("/usr/bin/open")
+      expect(fastExit.seen[0]?.args).toContain("-g")
+      expect(fastExit.seen[0]?.args).toContain("-n")
+      expect(fastExit.seen[0]?.args).toContain("-W")
+      expect(fastExit.seen[0]?.args).toContain(bundle)
+      expect(fastExit.seen[0]?.outMode).toBe(0o600)
+      expect(fastExit.seen[0]?.errMode).toBe(0o600)
+      expect(yield* fs.exists(fastExit.seen[0]?.outPath ?? "")).toBe(false)
+      expect(yield* fs.exists(fastExit.seen[0]?.errPath ?? "")).toBe(false)
+
+      const denied = runWithOpen({
+        stderr: `${JSON.stringify({ code: "permission_denied" })}\n`,
+        openExitCode: 0
+      })
+
+      const deniedErr = yield* Effect.flatMap(Client.Client, (c) => c.lists).pipe(
+        Effect.provide(denied.layer),
+        Effect.flip
+      )
+
+      expect(deniedErr.reason._tag).toBe("PermissionDenied")
+
+      const emptyFailure = runWithOpen({ openExitCode: 0 })
+
+      const emptyErr = yield* Effect.flatMap(Client.Client, (c) => c.lists).pipe(
+        Effect.provide(emptyFailure.layer),
+        Effect.flip
+      )
+
+      expect(emptyErr.reason._tag).toBe("HelperFailed")
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })
 
 describe("Helper", () => {
-  it.live("resolves default path outside eld root, honors override, and builds/codesigns atomically", () =>
+  it.live("resolves default .app path outside eld root, honors override, and builds/replaces .app bundles atomically", () =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
@@ -254,22 +357,30 @@ describe("Helper", () => {
       const resolvedDefault = yield* Helper.resolvePath(Option.none()).pipe(Effect.provide(layer))
 
       expect(resolvedDefault.startsWith(home.root)).toBe(false)
-      expect(resolvedDefault).toBe(path.join(home.cwd, ".local", "libexec", "eld-apple-reminders"))
+      expect(resolvedDefault).toBe(path.join(home.cwd, ".local", "libexec", "EldAppleReminders.app"))
 
       const custom = File.make("/opt/custom/eld-apple-reminders")
 
       expect(yield* Helper.resolvePath(Option.some(custom)).pipe(Effect.provide(layer))).toBe(custom)
 
-      const target = File.make(path.join(home.cwd, "libexec", "eld-apple-reminders"))
+      const target = File.make(path.join(home.cwd, "libexec", "EldAppleReminders.app"))
       const invocations: Array<{ readonly program: string; readonly args: ReadonlyArray<string> }> = []
 
       yield* Helper.build(target).pipe(Effect.provide(makeFakeBuildSpawner(fs, invocations)))
 
       expect(invocations.map((each) => each.program)).toEqual(["swiftc", "codesign"])
-      expect(invocations[0]?.args.some((arg) => arg.endsWith("swift/Info.plist"))).toBe(true)
       expect(invocations[0]?.args.some((arg) => arg.endsWith("swift/Codec.swift"))).toBe(true)
       expect(invocations[0]?.args.some((arg) => arg.endsWith("swift/main.swift"))).toBe(true)
+      expect(invocations[1]?.args).toContain("--deep")
       expect(invocations[1]?.args).toContain("dev.eld.apple-reminders")
-      expect(yield* fs.readFileString(target)).toBe("built-binary")
+      expect(yield* fs.readFileString(path.join(target, "Contents", "MacOS", "eld-apple-reminders"))).toBe(
+        "built-binary"
+      )
+      expect(yield* fs.readFileString(path.join(target, "Contents", "Info.plist"))).toContain("LSUIElement")
+
+      yield* Helper.build(target).pipe(Effect.provide(makeFakeBuildSpawner(fs)))
+      expect(yield* fs.readFileString(path.join(target, "Contents", "MacOS", "eld-apple-reminders"))).toBe(
+        "built-binary"
+      )
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 })

@@ -35,13 +35,13 @@ first list in `config.lists`.
 
 Every command prints JSON:
 
-| Command                                            | What it does                                                                                          |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `eld-apple-reminders build`                        | Compiles and signs the EventKit helper to `~/.local/libexec/eld-apple-reminders` (or `config.helper`) |
-| `eld-apple-reminders authorize`                    | Requests macOS Reminders access from eld's GUI login session                                          |
-| `eld-apple-reminders lists`                        | Lists available Reminders list names in this macOS account                                            |
-| `eld-apple-reminders list [--list <name>] [--all]` | Reads reminders on configured lists (`--all` includes completed items)                                |
-| `eld-apple-reminders verify`                       | Verifies config, helper binary, macOS permission, and every configured list                           |
+| Command                                            | What it does                                                                                 |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `eld-apple-reminders build`                        | Compiles and signs the EventKit helper app bundle (`~/.local/libexec/EldAppleReminders.app`) |
+| `eld-apple-reminders authorize`                    | Requests macOS Reminders access from eld's GUI login session                                 |
+| `eld-apple-reminders lists`                        | Lists available Reminders list names in this macOS account                                   |
+| `eld-apple-reminders list [--list <name>] [--all]` | Reads reminders on configured lists (`--all` includes completed items)                       |
+| `eld-apple-reminders verify`                       | Verifies config, helper app bundle, macOS permission, and every configured list              |
 
 ## Rules
 
@@ -49,8 +49,9 @@ Every command prints JSON:
 - Don't create, change, complete, or remove reminders unless the person asked, or their own standing rules (in memory or
   a local skill) allow it. Show what you'll do when you ask.
 - After a write, check the returned reminder (or read the list back with `reminders_list`) before saying it's done.
-- If a tool reports that the helper binary is missing or macOS Reminders permission was denied, tell the person: they
-  build and authorize it from eld's macOS login session.
+- If a tool reports that the helper app bundle is missing or macOS Reminders permission was denied, tell the person:
+  they build and authorize it from eld's macOS login session (or allow `EldAppleReminders.app` in **System Settings →
+  Privacy & Security → Reminders**).
 
 ## Setup
 

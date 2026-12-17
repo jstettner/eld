@@ -1,7 +1,7 @@
 import { Context, type Duration, Effect, FileSystem, Layer, Match, Option, Schema } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
 import type { File } from "eld/Paths"
-import type { ExitCode } from "eld/Process"
+import { ExitCode } from "eld/Process"
 import * as Errors from "./Errors.ts"
 import * as Helper from "./Helper.ts"
 import * as Wire from "./Wire.ts"
@@ -64,6 +64,37 @@ const reasonForFailure = (
   })
 }
 
+const bundleFailure = (
+  stdout: string,
+  stderr: string,
+  openExitCode: ExitCode,
+  list: Option.Option<Wire.ListName>,
+  id: Option.Option<Wire.ReminderId>
+): Option.Option<Errors.Reason> =>
+  stdout.trim() !== ""
+    ? Option.none()
+    : Option.some(reasonForFailure(stderr, openExitCode === 0 ? ExitCode.make(1) : openExitCode, list, id))
+
+const OPEN_PROGRAM = "/usr/bin/open"
+
+const bundleArgs = (
+  helper: File,
+  stdoutFile: string,
+  stderrFile: string,
+  args: ReadonlyArray<string>
+): ReadonlyArray<string> => [
+  "-g",
+  "-n",
+  "-W",
+  "--stdout",
+  stdoutFile,
+  "--stderr",
+  stderrFile,
+  helper,
+  "--args",
+  ...args
+]
+
 export class Client extends Context.Service<Client, {
   readonly authorize: Effect.Effect<Wire.Authorization, Errors.AppleRemindersError>
   readonly lists: Effect.Effect<Wire.Lists, Errors.AppleRemindersError>
@@ -83,6 +114,14 @@ export const make = (
       const fs = yield* FileSystem.FileSystem
       const env = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner>()
 
+      const makeScopedFile = (prefix: string, suffix: Option.Option<string> = Option.none()) =>
+        fs.makeTempFileScoped(
+          Option.match(suffix, { onNone: () => ({ prefix }), onSome: (value) => ({ prefix, suffix: value }) })
+        ).pipe(
+          Effect.tap((file) => fs.chmod(file, 0o600)),
+          Effect.mapError(spawnFailed)
+        )
+
       const runRaw = Effect.fn("Client.run")(
         function*(
           subcommand: Subcommand,
@@ -99,14 +138,32 @@ export const make = (
             onNone: () => Effect.succeed([subcommand]),
             onSome: (json) =>
               Effect.gen(function*() {
-                const file = yield* fs.makeTempFileScoped({ prefix: "eld-reminders-", suffix: ".json" })
+                const file = yield* makeScopedFile("eld-reminders-", Option.some(".json"))
 
-                yield* fs.chmod(file, 0o600)
-                yield* fs.writeFileString(file, json, { mode: 0o600 })
+                yield* fs.writeFileString(file, json, { mode: 0o600 }).pipe(Effect.mapError(spawnFailed))
 
                 return [subcommand, "--input-path", file]
-              }).pipe(Effect.mapError(spawnFailed))
+              })
           })
+
+          if (Helper.isAppBundle(helper)) {
+            const stdoutFile = yield* makeScopedFile("eld-reminders-out-")
+            const stderrFile = yield* makeScopedFile("eld-reminders-err-")
+
+            const { exitCode } = yield* Helper.exec(
+              OPEN_PROGRAM,
+              bundleArgs(helper, stdoutFile, stderrFile, args),
+              timeout
+            ).pipe(Effect.provide(env))
+
+            const stdout = yield* fs.readFileString(stdoutFile).pipe(Effect.mapError(spawnFailed))
+            const stderr = yield* fs.readFileString(stderrFile).pipe(Effect.mapError(spawnFailed))
+            const failure = bundleFailure(stdout, stderr, exitCode, list, id)
+
+            if (Option.isSome(failure)) return yield* Errors.fail(failure.value)
+
+            return stdout
+          }
 
           const { stdout, stderr, exitCode } = yield* Helper.exec(helper, args, timeout).pipe(Effect.provide(env))
 

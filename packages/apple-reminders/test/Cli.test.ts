@@ -156,12 +156,17 @@ describe("Cli", () => {
       const buildSpawner = makeFakeBuildSpawner(fs)
 
       const unconfigured = yield* makeHome(Option.some(JSON.stringify({})))
-      const expectedDefault = path.join(unconfigured.home.cwd, ".local", "libexec", "eld-apple-reminders")
+      const expectedDefault = path.join(unconfigured.home.cwd, ".local", "libexec", "EldAppleReminders.app")
 
       const defaultOut = yield* runCli(["build"], fake, unconfigured.layer).pipe(Effect.provide(buildSpawner))
 
       expect(JSON.parse(defaultOut)).toEqual({ helper: expectedDefault })
-      expect(yield* fs.readFileString(expectedDefault)).toBe("built-binary")
+      expect(
+        yield* fs.readFileString(path.join(expectedDefault, "Contents", "MacOS", "eld-apple-reminders"))
+      ).toBe("built-binary")
+      expect(yield* fs.readFileString(path.join(expectedDefault, "Contents", "Info.plist"))).toContain(
+        "dev.eld.apple-reminders"
+      )
 
       const overrideDir = yield* fs.makeTempDirectoryScoped({ prefix: "eld-reminders-override-" })
       const customHelper = path.join(overrideDir, "custom-helper")

@@ -9,6 +9,12 @@ import * as Errors from "./Errors.ts"
 
 const BUNDLE_IDENTIFIER = "dev.eld.apple-reminders"
 
+const BUNDLE_NAME = "EldAppleReminders.app"
+
+const EXECUTABLE_NAME = "eld-apple-reminders"
+
+export const isAppBundle = (helper: File): boolean => helper.endsWith(".app")
+
 const swiftFiles = () => [
   fileURLToPath(new URL("../swift/Codec.swift", import.meta.url)),
   fileURLToPath(new URL("../swift/main.swift", import.meta.url))
@@ -25,7 +31,7 @@ export const resolvePath = (configured: Option.Option<File>): Effect.Effect<File
         const home = yield* Home
         const path = yield* Path.Path
 
-        return File.make(path.join(home.cwd, ".local", "libexec", "eld-apple-reminders"))
+        return File.make(path.join(home.cwd, ".local", "libexec", BUNDLE_NAME))
       }),
     onSome: Effect.succeed
   })
@@ -83,25 +89,49 @@ export const build = Effect.fn("Helper.build")(
       Effect.mapError(spawnFailed)
     )
 
-    const staged = path.join(staging, "eld-apple-reminders")
+    const backup = path.join(staging, "previous")
+    let staged: string
 
-    yield* runBuildStep("swiftc", [
-      "-O",
-      "-Xlinker",
-      "-sectcreate",
-      "-Xlinker",
-      "__TEXT",
-      "-Xlinker",
-      "__info_plist",
-      "-Xlinker",
-      infoPlist(),
-      "-o",
-      staged,
-      ...swiftFiles()
-    ])
+    if (isAppBundle(target)) {
+      staged = path.join(staging, BUNDLE_NAME)
 
-    yield* runBuildStep("codesign", ["--force", "--sign", "-", "--identifier", BUNDLE_IDENTIFIER, staged])
-    yield* fs.rename(staged, target).pipe(Effect.mapError(spawnFailed))
+      const contents = path.join(staged, "Contents")
+      const macos = path.join(contents, "MacOS")
+      const executable = path.join(macos, EXECUTABLE_NAME)
+
+      yield* fs.makeDirectory(macos, { recursive: true }).pipe(Effect.mapError(spawnFailed))
+      yield* runBuildStep("swiftc", ["-O", "-o", executable, ...swiftFiles()])
+      yield* fs.copyFile(infoPlist(), path.join(contents, "Info.plist")).pipe(Effect.mapError(spawnFailed))
+      yield* runBuildStep("codesign", ["--force", "--deep", "--sign", "-", "--identifier", BUNDLE_IDENTIFIER, staged])
+    } else {
+      staged = path.join(staging, EXECUTABLE_NAME)
+
+      yield* runBuildStep("swiftc", [
+        "-O",
+        "-Xlinker",
+        "-sectcreate",
+        "-Xlinker",
+        "__TEXT",
+        "-Xlinker",
+        "__info_plist",
+        "-Xlinker",
+        infoPlist(),
+        "-o",
+        staged,
+        ...swiftFiles()
+      ])
+
+      yield* runBuildStep("codesign", ["--force", "--sign", "-", "--identifier", BUNDLE_IDENTIFIER, staged])
+    }
+
+    const existed = yield* fs.exists(target).pipe(Effect.mapError(spawnFailed))
+
+    if (existed) yield* fs.rename(target, backup).pipe(Effect.mapError(spawnFailed))
+
+    yield* fs.rename(staged, target).pipe(
+      Effect.tapError(() => existed ? fs.rename(backup, target).pipe(Effect.ignore) : Effect.void),
+      Effect.mapError(spawnFailed)
+    )
   },
   Effect.scoped
 )

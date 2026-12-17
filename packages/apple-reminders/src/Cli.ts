@@ -48,7 +48,7 @@ const build = Command.make(
     yield* Helper.build(helper)
     yield* out({ helper })
   })
-).pipe(Command.withDescription("Compile and codesign the macOS EventKit helper binary"))
+).pipe(Command.withDescription("Compile and codesign the macOS EventKit helper app bundle"))
 
 const authorize = Command.make(
   "authorize",
@@ -58,7 +58,7 @@ const authorize = Command.make(
 
     yield* out(yield* client.authorize)
   })
-).pipe(Command.withDescription("Request macOS Reminders access for the helper binary"))
+).pipe(Command.withDescription("Request macOS Reminders access for the helper app bundle"))
 
 const lists = Command.make(
   "lists",

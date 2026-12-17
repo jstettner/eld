@@ -23,7 +23,7 @@ export class NotBuilt extends Schema.TaggedError<NotBuilt>()("NotBuilt", { helpe
 
 export class PermissionDenied extends Schema.TaggedError<PermissionDenied>()("PermissionDenied", {}) {
   override get message(): string {
-    return "macOS Reminders access is not granted; run eld-apple-reminders authorize in eld's login session"
+    return "macOS Reminders access is not granted; run eld-apple-reminders authorize or allow EldAppleReminders.app in System Settings → Privacy & Security → Reminders"
   }
 }
 

@@ -30,8 +30,9 @@ eld-apple-reminders authorize
 eld-apple-reminders lists
 ```
 
-`build` compiles and ad-hoc signs the helper to `~/.local/libexec/eld-apple-reminders` (or `config.helper`).
-`authorize` prompts macOS for Reminders access. Once `eld.json` is configured, verify everything with:
+`build` compiles and ad-hoc signs the helper app bundle at `~/.local/libexec/EldAppleReminders.app` (or `config.helper`).
+`authorize` prompts macOS for Reminders access (or add `EldAppleReminders.app` in **System Settings → Privacy & Security →
+Reminders** if setting up over Screen Sharing). Once `eld.json` is configured, verify everything with:
 
 ```sh
 eld-apple-reminders verify
@@ -58,13 +59,13 @@ Load `src/extension.ts` and the `apple-reminders` skill into the sessions that s
 
 ### CLI (`eld-apple-reminders`)
 
-| Command                                            | What it does                                                                                          |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `eld-apple-reminders build`                        | Compiles and signs the EventKit helper to `~/.local/libexec/eld-apple-reminders` (or `config.helper`) |
-| `eld-apple-reminders authorize`                    | Requests macOS Reminders access from eld's GUI login session                                          |
-| `eld-apple-reminders lists`                        | Lists available Reminders list names in this macOS account                                            |
-| `eld-apple-reminders list [--list <name>] [--all]` | Reads reminders on configured lists (`--all` includes completed items)                                |
-| `eld-apple-reminders verify`                       | Verifies config, helper binary, macOS permission, and every configured list                           |
+| Command                                            | What it does                                                                                 |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `eld-apple-reminders build`                        | Compiles and signs the EventKit helper app bundle (`~/.local/libexec/EldAppleReminders.app`) |
+| `eld-apple-reminders authorize`                    | Requests macOS Reminders access from eld's GUI login session                                 |
+| `eld-apple-reminders lists`                        | Lists available Reminders list names in this macOS account                                   |
+| `eld-apple-reminders list [--list <name>] [--all]` | Reads reminders on configured lists (`--all` includes completed items)                       |
+| `eld-apple-reminders verify`                       | Verifies config, helper app bundle, macOS permission, and every configured list              |
 
 ### Sensor
 
@@ -79,7 +80,7 @@ Add the sensor under `packages` in `eld.json`:
 }
 ```
 
-It polls every 2 minutes by default (optional `helper` overrides the compiled binary path). On its first poll of a list
+It polls every 2 minutes by default (optional `helper` overrides the compiled app bundle path). On its first poll of a list
 it snapshots where things stand and emits nothing, so pre-existing reminders don't wake anyone. Additions and
 completions made through eld's tools are suppressed automatically. A job wakes on what it emits:
 
