@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>dev.eld.apple-reminders</string>
+  <key>CFBundleName</key>
+  <string>eld-apple-reminders</string>
+  <key>NSRemindersFullAccessUsageDescription</key>
+  <string>eld reads and updates reminders on the lists configured in eld.json.</string>
+</dict>
+</plist>
