@@ -46,13 +46,16 @@ Once the person has a channel (such as iMessage) and at least one context or sen
 or calendar), offer to wire up the proactive loop described in [proactive](proactive.md):
 
 1. A **signal triage job** (`jobs/proactive.md`, `fresh: true`) waking on the signals from the packages they enabled
-   plus `eld/held`, using a `proactive` session with their context skills and send tool.
+   (for example mail, calendar, or `@eld/apple-reminders` signals `apple-reminders/completed` and
+   `apple-reminders/added`) plus `eld/held`, using a `proactive` session with their context skills and send tool.
 2. A **morning and evening brief** (`jobs/brief.md`, `fresh: true`) covering today's schedule and prep in the morning
    and tomorrow's full lookahead (including all-day events, open tasks and cross-note prep) in the evening.
 3. Ask explicitly whether they want any **opt-in standing rules** in a local skill — for instance, letting eld
    proactively hold focus blocks on their calendar when a task with a deadline matches a free slot (confirming which
-   calendar or invitee, working hours, block length and daily cap). Leave autonomous calendar edits off unless they opt
-   in.
+   calendar or invitee, working hours, block length and daily cap), or — if `@eld/apple-reminders` is enabled —
+   confirming which shared lists to allowlist and whether they want confirmed-scope daily materialization and rollover
+   cleanup captured in a local skill (such as `skills/reminders/SKILL.md`). Leave autonomous calendar edits and
+   reminders writes off unless they opt in.
 
 Run `eld check` after adding jobs or local skills.
 
@@ -91,11 +94,13 @@ Example `eld.json` snippet (replace `/path/to/eld`, phone numbers, and names wit
         "/path/to/eld/packages/bluebubbles/src/extension.ts",
         "/path/to/eld/packages/memory/src/extension.ts",
         "/path/to/eld/packages/google/src/calendar.ts",
-        "/path/to/eld/packages/google/src/mail.ts"
+        "/path/to/eld/packages/google/src/mail.ts",
+        "/path/to/eld/packages/apple-reminders/src/extension.ts"
       ],
       "skills": [
         "/path/to/eld/packages/ontology/skills/ontology",
-        "/path/to/eld/packages/google/skills/google"
+        "/path/to/eld/packages/google/skills/google",
+        "/path/to/eld/packages/apple-reminders/skills/apple-reminders"
       ]
     },
     "imessage-group": {
@@ -127,6 +132,12 @@ Example `eld.json` snippet (replace `/path/to/eld`, phone numbers, and names wit
     }
   },
   "packages": {
+    "apple-reminders": {
+      "module": "/path/to/eld/packages/apple-reminders/src/eld.ts",
+      "config": {
+        "lists": ["Today"]
+      }
+    },
     "bluebubbles": {
       "module": "/path/to/eld/packages/bluebubbles/src/eld.ts",
       "config": {

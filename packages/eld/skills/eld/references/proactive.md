@@ -67,6 +67,11 @@ Restraint keeps the noise down; cross-source context is what makes the messages 
   calendar lets you suggest a concrete window to get work done before a commitment. Only place calendar holds or
   invites yourself when the person's own standing rules explicitly allow it; when they do, text one short note naming
   the slot and why ("Noticed you're free 2-3:30pm before your 4pm — held a slot to finish X before it's due Friday").
+- **Daily scope materialization & completion reconciliation (opt-in):** Proposing today's scope (for instance in the
+  morning brief) and materializing it onto a shared reminders list _only after the person confirms_ keeps their phone's
+  checklist aligned with what they actually committed to today. Quietly reconcile unambiguous check-offs against open
+  tasks, text one concise question when scope or completion is ambiguous, and prune out-of-scope unchecked items at
+  rollover without cancelling the underlying commitments.
 
 ## Boundaries
 
@@ -141,9 +146,12 @@ what's held and what changed since the last brief, then decide each held subject
 `silent` if it no longer matters).
 ```
 
-3. **Opt-in standing rules (local skill, optional)** — by default, eld never creates, moves or deletes calendar events
-   on its own. If the person wants eld to proactively propose or hold focus blocks for tasks with deadlines, capture
-   that permission and its guardrails in a local skill (such as `skills/calendar/SKILL.md`, listed on the `proactive`
-   session): which calendar or invitee to use, working hours and quiet hours, block length and buffers around meetings,
-   daily cap, and cleanup rules (silently remove a block if the person declines it, if the task finishes early, or if a
-   real meeting conflicts with it).
+3. **Opt-in standing rules (local skill, optional)** — by default, eld never creates, moves, or deletes calendar events
+   or reminder items on its own. If the person wants eld to proactively propose or hold focus blocks for tasks with
+   deadlines, capture that permission and its guardrails in a local skill (such as `skills/calendar/SKILL.md`, listed
+   on the `proactive` session): which calendar or invitee to use, working hours and quiet hours, block length and
+   buffers around meetings, daily cap, and cleanup rules (silently remove a block if the person declines it, if the
+   task finishes early, or if a real meeting conflicts with it). Likewise, if they want daily scope materialization onto
+   a shared reminders list, capture that opt-in in a local skill (such as `skills/reminders/SKILL.md`): which list to
+   use, requiring explicit confirmation before materializing today's items, how to reconcile check-offs against open
+   tasks, and when to prune out-of-scope unchecked items at rollover without cancelling the underlying commitments.

@@ -4,7 +4,7 @@
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
-  "description": "An eld extension: Apple Reminders via macOS EventKit. A CLI and tools for a configured Reminders list, a sensor that turns completions and additions into signals, and a skill.",
+  "description": "An eld extension: Apple Reminders via macOS EventKit. A CLI and tools for configured Reminders lists, a sensor that turns completions and additions into signals, and a skill.",
   "sideEffects": false,
   "exports": {
     "./package.json": "./package.json",
@@ -25,5 +25,11 @@
     "@types/node": "catalog:",
     "typebox": "1.3.27",
     "vitest": "catalog:"
+  },
+  "eld": {
+    "signals": {
+      "completed": { "guide": "signals/completed.md" },
+      "added": { "guide": "signals/added.md" }
+    }
   }
 }
