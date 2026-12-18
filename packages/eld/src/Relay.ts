@@ -1,6 +1,19 @@
 import { NodeSocket, NodeSocketServer } from "@effect/platform-node"
-import { Clock, type Duration, Effect, FileSystem, Layer, Option, Schedule, Schema } from "effect"
-import { Rpc, RpcClient, RpcGroup, RpcSerialization, RpcServer } from "effect/rpc"
+import {
+  Clock,
+  Context,
+  Deferred,
+  type Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Predicate,
+  Schedule,
+  Schema
+} from "effect"
+import { Rpc, RpcClient, RpcClientError, RpcGroup, RpcSerialization, RpcServer } from "effect/rpc"
+import type { Socket } from "effect/socket"
 import * as Decision from "./Decision/Decision.ts"
 import * as Extension from "./Extension.ts"
 import * as FileError from "./FileError.ts"
@@ -10,6 +23,12 @@ import { File } from "./Paths.ts"
 import * as Signal from "./Signal/Signal.ts"
 import * as Thread from "./Thread/Thread.ts"
 import * as Time from "./Time.ts"
+
+const MAX_FRAME_BYTES = 128 * 1024
+
+const CALL_TIMEOUT = "45 seconds"
+
+const CLIENT_CALL_TIMEOUT = "50 seconds"
 
 export const ProcessId = Schema.Int.pipe(Schema.brand("ProcessId"))
 
@@ -94,14 +113,93 @@ const handlers = (current: Status, onRestart: Effect.Effect<void>) =>
     Restart: () => Effect.forkDetach(Effect.sleep("50 millis").pipe(Effect.andThen(onRestart))).pipe(Effect.as(current))
   })
 
+const protocolError = (socket: File, cause: unknown) =>
+  new RpcClientError.RpcClientError({
+    reason: new RpcClientError.RpcClientDefect({
+      message: new RelayError({ socket, reason: new Unreachable({ cause }) }).message,
+      cause
+    })
+  })
+
+export const protocol: Layer.Layer<RpcClient.Protocol, never, Home> = Layer.effect(
+  RpcClient.Protocol,
+  Effect.gen(function*() {
+    const { socket } = yield* Home
+    const serialization = RpcSerialization.ndjson
+
+    return yield* RpcClient.Protocol.make((writeResponse) =>
+      Effect.succeed({
+        send: (clientId, request) =>
+          !Predicate.isTagged(request, "Request")
+            ? Effect.void
+            : Effect.gen(function*() {
+              const inner = yield* RpcClient.makeProtocolSocket({ retryPolicy: Schedule.recurs(0) }).pipe(
+                Effect.provide(NodeSocket.layerNet({ path: socket })),
+                Effect.provideService(RpcSerialization.RpcSerialization, serialization)
+              )
+
+              const done = yield* Deferred.make<void, RpcClientError.RpcClientError>()
+
+              yield* inner.run(0, (response) =>
+                Predicate.isTagged(response, "ClientProtocolError")
+                  ? Deferred.fail(done, protocolError(socket, response.error)).pipe(Effect.asVoid)
+                  : writeResponse(clientId, response).pipe(
+                    Effect.andThen(
+                      Predicate.isTagged(response, "Exit") || Predicate.isTagged(response, "Defect")
+                        ? Deferred.succeed(done, undefined).pipe(Effect.asVoid)
+                        : Effect.void
+                    )
+                  )).pipe(Effect.forkScoped)
+
+              yield* inner.send(0, request).pipe(
+                Effect.catch((error) => Deferred.fail(done, error)),
+                Effect.forkScoped
+              )
+
+              yield* Deferred.await(done)
+            }).pipe(
+              Effect.scoped,
+              Effect.catchTag("SocketError", (cause) => Effect.fail(protocolError(socket, cause))),
+              Effect.catchTag("RpcClientError", (cause) => Effect.fail(protocolError(socket, cause))),
+              Effect.timeoutOrElse({
+                duration: CLIENT_CALL_TIMEOUT,
+                orElse: () => Effect.fail(protocolError(socket, "timed out"))
+              })
+            ),
+        supportsAck: false,
+        supportsTransferables: false,
+        codecFor: serialization.codecFor
+      })
+    )
+  })
+)
+
+const withClient = <Rpcs extends Rpc.Any, A, E>(
+  group: RpcGroup.RpcGroup<Rpcs>,
+  use: (
+    client: RpcClient.RpcClient<Rpcs, RpcClientError.RpcClientError>
+  ) => Effect.Effect<A, E | RpcClientError.RpcClientError>
+): Effect.Effect<A, E | RelayError, Home> =>
+  Effect.gen(function*() {
+    const { socket } = yield* Home
+    const unreachable = (cause: unknown) => new RelayError({ socket, reason: new Unreachable({ cause }) })
+
+    return yield* Effect.flatMap(RpcClient.make(group), use).pipe(
+      Effect.scoped,
+      Effect.provide(clientLayer(socket)),
+      Effect.catchIf(
+        (error): error is RpcClientError.RpcClientError | Socket.SocketError =>
+          Predicate.isTagged(error, "RpcClientError") || Predicate.isTagged(error, "SocketError"),
+        (cause) => Effect.fail(unreachable(cause))
+      )
+    )
+  })
+
 export const status = Effect.fn("Relay.status")(function*() {
   const { socket } = yield* Home
   const unreachable = (cause: unknown) => new RelayError({ socket, reason: new Unreachable({ cause }) })
 
-  return yield* Effect.flatMap(RpcClient.make(Rpcs), (client) => client.Status()).pipe(
-    Effect.scoped,
-    Effect.provide(clientLayer(socket)),
-    Effect.catchTags({ RpcClientError: unreachable, SocketError: unreachable }),
+  return yield* withClient(Rpcs, (client) => client.Status()).pipe(
     Effect.timeoutOrElse({
       duration: "2 seconds",
       orElse: () => Effect.fail(unreachable("timed out"))
@@ -127,15 +225,32 @@ export const serve = Effect.fn("Relay.serve")(function*(onRestart: Effect.Effect
     startedAt: Time.EpochMillis.make(yield* Clock.currentTimeMillis)
   }
 
+  const packageRpcs = yield* Packages.rpcs()
+  const allRpcs = Rpcs.merge(...packageRpcs.map((entry) => entry.group))
+  const coreHandlers = yield* Layer.build(handlers(current, onRestart))
+  const extraHandlers = yield* Effect.forEach(packageRpcs, (entry) => entry.handlers)
+
+  const protocolLayer = RpcServer.layerProtocolSocketServer.pipe(
+    Layer.provide(NodeSocketServer.layer({ path: socket })),
+    Layer.provide(RpcSerialization.layerNdjsonWith({ maxBufferSize: MAX_FRAME_BYTES }))
+  )
+
   yield* fs.remove(socket, { force: true }).pipe(Effect.mapError(notServed))
-  yield* Layer.build(
-    RpcServer.layer(Rpcs).pipe(
-      Layer.provide(handlers(current, onRestart)),
-      Layer.provide(RpcServer.layerProtocolSocketServer),
-      Layer.provide(NodeSocketServer.layer({ path: socket })),
-      Layer.provide(RpcSerialization.layerNdjson)
-    )
-  ).pipe(Effect.mapError(notServed))
+
+  const protocolContext = yield* Layer.build(protocolLayer).pipe(Effect.mapError(notServed))
+
+  yield* RpcServer.make(allRpcs, {
+    onRequest: (effect, request) =>
+      request.tag.includes("/")
+        ? effect.pipe(
+          Effect.timeoutOrElse({
+            duration: CALL_TIMEOUT,
+            orElse: () => Effect.die(`${request.tag} timed out in eld's daemon`)
+          })
+        )
+        : effect
+  }).pipe(Effect.provide(Context.mergeAll(coreHandlers, ...extraHandlers, protocolContext)), Effect.forkScoped)
+
   yield* fs.chmod(socket, 0o600).pipe(Effect.mapError(notServed))
 })
 
@@ -144,25 +259,14 @@ export const send = Effect.fn("Relay.send")(function*(
   text: Thread.Text,
   about: ReadonlyArray<Signal.Subject>
 ) {
-  const { socket } = yield* Home
-  const unreachable = (cause: unknown) => new RelayError({ socket, reason: new Unreachable({ cause }) })
-
-  yield* Effect.flatMap(RpcClient.make(Rpcs), (client) => client.Send({ to: Option.getOrUndefined(to), text, about }))
-    .pipe(
-      Effect.scoped,
-      Effect.provide(clientLayer(socket)),
-      Effect.catchTags({ RpcClientError: unreachable, SocketError: unreachable })
-    )
+  yield* withClient(Rpcs, (client) => client.Send({ to: Option.getOrUndefined(to), text, about }))
 })
 
 const requestRestart = Effect.fn("Relay.requestRestart")(function*() {
   const { socket } = yield* Home
   const unreachable = (cause: unknown) => new RelayError({ socket, reason: new Unreachable({ cause }) })
 
-  return yield* Effect.flatMap(RpcClient.make(Rpcs), (client) => client.Restart()).pipe(
-    Effect.scoped,
-    Effect.provide(clientLayer(socket)),
-    Effect.catchTags({ RpcClientError: unreachable, SocketError: unreachable }),
+  return yield* withClient(Rpcs, (client) => client.Restart()).pipe(
     Effect.timeoutOrElse({
       duration: "5 seconds",
       orElse: () => Effect.fail(unreachable("timed out"))

@@ -1,4 +1,5 @@
 import { eslintCompatPlugin } from "@oxlint/plugins"
+import { daemonRelayBoundaryRule } from "./rules/daemon-relay-boundary.ts"
 import { noConstantInExpectationRule } from "./rules/no-constant-in-expectation.ts"
 import { noConstantPinRule } from "./rules/no-constant-pin.ts"
 import { noRegistrySnapshotRule } from "./rules/no-registry-snapshot.ts"
@@ -20,6 +21,7 @@ import { requireWireContractReasonRule } from "./rules/require-wire-contract-rea
 export default eslintCompatPlugin({
   meta: { name: "eld" },
   rules: {
+    "daemon-relay-boundary": daemonRelayBoundaryRule,
     "no-constant-in-expectation": noConstantInExpectationRule,
     "no-constant-pin": noConstantPinRule,
     "no-registry-snapshot": noRegistrySnapshotRule,

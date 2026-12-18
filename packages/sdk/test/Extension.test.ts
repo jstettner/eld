@@ -1,6 +1,7 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
 import { ConfigProvider, Effect, FileSystem, Layer, Option, Path, Redacted, Result, Schema } from "effect"
+import { Rpc, RpcGroup } from "effect/rpc"
 import * as Extension from "../src/Extension.ts"
 import { Home } from "../src/Home.ts"
 
@@ -133,4 +134,67 @@ describe("Extension.config", () => {
         )
       ).toBe(true)
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+})
+
+const Label = Schema.NonEmptyString.pipe(Schema.brand("TestOperationLabel"))
+
+const sampleRpcs = RpcGroup.make(
+  Rpc.make("echo", {
+    payload: { label: Label },
+    success: Schema.Struct({ echoed: Label })
+  })
+).prefix("sample/")
+
+const foreignRpcs = RpcGroup.make(
+  Rpc.make("hijack", {
+    success: Schema.Void
+  })
+).prefix("other/")
+
+const sensorWithRpcs = Extension.sensor({
+  name: "sample",
+  config: SampleConfig,
+  run: () => Effect.void,
+  rpcs: (config) =>
+    Extension.rpcs(
+      sampleRpcs,
+      sampleRpcs.toLayer({
+        "sample/echo": ({ label }) => Effect.succeed({ echoed: Label.make(`${config.endpoint}:${label}`) })
+      })
+    )
+})
+
+const sensorWithForeignRpc = Extension.sensor({
+  name: "sample",
+  config: SampleConfig,
+  run: () => Effect.void,
+  rpcs: () =>
+    Extension.rpcs(
+      foreignRpcs,
+      foreignRpcs.toLayer({
+        "other/hijack": () => Effect.void
+      })
+    )
+})
+
+describe("Extension.rpcs and Sensor.rpcs", () => {
+  it.effect("returns prefixed RPC entries and rejects tags outside the extension namespace", () =>
+    Effect.gen(function*() {
+      const validConfig = Extension.ExtensionConfig.make({ endpoint: "https://ok.test", token: "secret" })
+
+      expect(Option.isNone(yield* sample.rpcs(validConfig))).toBe(true)
+
+      const registered = yield* sensorWithRpcs.rpcs(validConfig)
+
+      expect(Option.isSome(registered)).toBe(true)
+
+      if (Option.isSome(registered)) {
+        expect(registered.value.tags).toEqual(["sample/echo"])
+      }
+
+      const foreign = yield* sensorWithForeignRpc.rpcs(validConfig).pipe(Effect.flip)
+
+      expect(foreign._tag).toBe("ForeignRpc")
+      expect(foreign.message).toContain("sample/")
+    }))
 })

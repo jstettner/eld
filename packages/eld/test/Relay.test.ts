@@ -1,7 +1,8 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Fiber, FileSystem, Latch, Layer, Option, Path } from "effect"
+import { Cause, Effect, Exit, Fiber, FileSystem, Latch, Layer, Option, Path, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
+import { Rpc, RpcClient, RpcGroup } from "effect/rpc"
 import { Extension, Job, Settings, Thread, Time } from "eld"
 import * as Decision from "eld/Decision/Decision"
 import * as DecisionFiles from "eld/Decision/DecisionFiles"
@@ -11,10 +12,22 @@ import * as Relay from "eld/Relay"
 import * as Kind from "eld/Signal/Kind"
 import * as Signal from "eld/Signal/Signal"
 import * as ThreadFiles from "eld/Thread/ThreadFiles"
+import { createConnection } from "node:net"
 import { fileURLToPath } from "node:url"
+import * as OperationSensor from "./fixtures/OperationSensor.ts"
+import { seen as opsSeen } from "./fixtures/OperationSensor.ts"
 import { seen } from "./fixtures/RecordingExtension.ts"
 
 const fixture = fileURLToPath(new URL("./fixtures/RecordingExtension.ts", import.meta.url))
+
+const opsFixture = fileURLToPath(new URL("./fixtures/OperationSensor.ts", import.meta.url))
+
+const withOpsSensor = {
+  sessions: {},
+  packages: {
+    [OperationSensor.PACKAGE]: { module: opsFixture, config: { allowed: ["alpha"] } }
+  }
+}
 
 const withListener = {
   sessions: { imessage: {} },
@@ -250,5 +263,121 @@ describe("Relay", () => {
 
       expect(outcome._tag).toBe("Stopped")
       expect(outcome.previous.pid).toBe(process.pid)
+    }).pipe(Effect.scoped, Effect.provide(services)))
+
+  it.live("calls a package-registered RpcGroup over the socket and decodes typed results and domain errors", () =>
+    Effect.gen(function*() {
+      opsSeen.length = 0
+
+      const home = yield* homeIn(withOpsSensor)
+      const item = OperationSensor.Item.make("alpha")
+      const denied = OperationSensor.Item.make("beta")
+      const env = Relay.protocol.pipe(Layer.provide(Layer.succeed(Home, home)))
+
+      yield* Relay.serve(Effect.void).pipe(Effect.provideService(Home, home))
+
+      const ok = yield* Effect.flatMap(
+        RpcClient.make(OperationSensor.Rpcs),
+        (client) => client["ops-sensor/echo"]({ item })
+      ).pipe(Effect.scoped, Effect.provide(env))
+
+      expect(ok).toEqual({ echoed: "ok:alpha" })
+
+      const rejected = yield* Effect.flatMap(
+        RpcClient.make(OperationSensor.Rpcs),
+        (client) => client["ops-sensor/echo"]({ item: denied })
+      ).pipe(Effect.scoped, Effect.provide(env), Effect.flip)
+
+      expect(rejected).toBeInstanceOf(OperationSensor.Rejected)
+      expect(rejected._tag).toBe("Rejected")
+      expect(rejected.message).toContain("beta")
+      expect(opsSeen).toEqual(["alpha", "beta"])
+    }).pipe(Effect.scoped, Effect.provide(services)))
+
+  it.live("rejects unconfigured packages, unknown operations, invalid payloads, and reports daemon unavailability", () =>
+    Effect.gen(function*() {
+      opsSeen.length = 0
+
+      const home = yield* homeIn(withOpsSensor)
+      const item = OperationSensor.Item.make("alpha")
+      const env = Relay.protocol.pipe(Layer.provide(Layer.succeed(Home, home)))
+
+      const unavailable = yield* Effect.flatMap(
+        RpcClient.make(OperationSensor.Rpcs),
+        (client) => client["ops-sensor/echo"]({ item })
+      ).pipe(Effect.scoped, Effect.provide(env), Effect.flip)
+
+      expect(unavailable._tag).toBe("RpcClientError")
+      expect(unavailable.message).toContain("eld start")
+
+      yield* Relay.serve(Effect.void).pipe(Effect.provideService(Home, home))
+
+      const unconfiguredGroup = RpcGroup.make(Rpc.make("ping", { success: Schema.Void })).prefix("not-in-settings/")
+
+      const unconfigured = yield* Effect.flatMap(
+        RpcClient.make(unconfiguredGroup),
+        (client) => client["not-in-settings/ping"]()
+      ).pipe(Effect.scoped, Effect.provide(env), Effect.exit)
+
+      expect(Exit.isFailure(unconfigured)).toBe(true)
+
+      if (Exit.isFailure(unconfigured)) {
+        expect(String(Cause.squash(unconfigured.cause))).toContain("Unknown request tag")
+      }
+
+      const unknownGroup = RpcGroup.make(Rpc.make("missing", { success: Schema.Void })).prefix("ops-sensor/")
+
+      const unknown = yield* Effect.flatMap(
+        RpcClient.make(unknownGroup),
+        (client) => client["ops-sensor/missing"]()
+      ).pipe(Effect.scoped, Effect.provide(env), Effect.exit)
+
+      expect(Exit.isFailure(unknown)).toBe(true)
+
+      if (Exit.isFailure(unknown)) {
+        expect(String(Cause.squash(unknown.cause))).toContain("Unknown request tag")
+      }
+
+      const rawEchoGroup = RpcGroup.make(
+        Rpc.make("echo", { payload: Schema.Json, success: Schema.Json })
+      ).prefix("ops-sensor/")
+
+      const invalid = yield* Effect.flatMap(
+        RpcClient.make(rawEchoGroup),
+        (client) => client["ops-sensor/echo"]({ item: "" })
+      ).pipe(Effect.scoped, Effect.provide(env), Effect.exit)
+
+      expect(Exit.isFailure(invalid)).toBe(true)
+      expect(opsSeen).toEqual([])
+    }).pipe(Effect.scoped, Effect.provide(services)))
+
+  it.live("drops oversized raw socket frames while staying healthy for subsequent requests", () =>
+    Effect.gen(function*() {
+      opsSeen.length = 0
+
+      const home = yield* homeIn(withOpsSensor)
+      const env = Relay.protocol.pipe(Layer.provide(Layer.succeed(Home, home)))
+
+      yield* Relay.serve(Effect.void).pipe(Effect.provideService(Home, home))
+
+      const closed = yield* Effect.promise(
+        () =>
+          new Promise<boolean>((resolve) => {
+            const client = createConnection(home.socket)
+
+            client.on("error", () => resolve(true))
+            client.on("close", () => resolve(true))
+            client.write("x".repeat(150_000))
+          })
+      )
+
+      expect(closed).toBe(true)
+
+      const healthy = yield* Effect.flatMap(
+        RpcClient.make(OperationSensor.Rpcs),
+        (client) => client["ops-sensor/echo"]({ item: OperationSensor.Item.make("alpha") })
+      ).pipe(Effect.scoped, Effect.provide(env))
+
+      expect(healthy).toEqual({ echoed: "ok:alpha" })
     }).pipe(Effect.scoped, Effect.provide(services)))
 })

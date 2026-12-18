@@ -105,6 +105,10 @@ export class Client extends Context.Service<Client, {
   readonly remove: (target: Wire.ReminderTarget) => Effect.Effect<Wire.Removed, Errors.AppleRemindersError>
 }>()("AppleRemindersClient") {}
 
+export class Authorizer extends Context.Service<Authorizer, {
+  readonly authorize: Effect.Effect<Wire.Authorization, Errors.AppleRemindersError>
+}>()("AppleRemindersAuthorizer") {}
+
 export const make = (
   helper: File
 ): Layer.Layer<Client, never, ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem> =>
@@ -214,4 +218,11 @@ export const make = (
         remove: call("remove", Wire.ReminderTarget, Wire.Removed, byId)
       })
     })
+  )
+
+export const authorizer = (
+  helper: File
+): Layer.Layer<Authorizer, never, ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem> =>
+  Layer.effect(Authorizer, Effect.map(Client, (client) => Authorizer.of({ authorize: client.authorize }))).pipe(
+    Layer.provide(make(helper))
   )

@@ -4,14 +4,14 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, Fiber, FileSystem, Latch, Layer, Option } from "effect"
 import { TestClock } from "effect/testing"
 import { Extension, Time } from "eld"
-import * as Client from "../src/Client.ts"
+import type * as Client from "../src/Client.ts"
 import * as Config from "../src/Config.ts"
 import * as Errors from "../src/Errors.ts"
 import remindersExtension from "../src/extension.ts"
 import * as OwnWrites from "../src/OwnWrites.ts"
 import * as Tools from "../src/Tools.ts"
 import * as Wire from "../src/Wire.ts"
-import { makeHome } from "./helpers.ts"
+import { directReminders, makeHome } from "./helpers.ts"
 
 const denied = Effect.fail(Errors.fail(new Errors.PermissionDenied({})))
 
@@ -107,7 +107,7 @@ describe("Apple Reminders tools", () => {
         }
       })
 
-      const env = Layer.succeed(Client.Client, fake).pipe(Layer.provideMerge(layer))
+      const env = directReminders(fake).pipe(Layer.provideMerge(layer))
 
       const all = JSON.parse(yield* Tools.list({}).pipe(Effect.provide(env)))
 
@@ -157,7 +157,7 @@ describe("Apple Reminders tools", () => {
         }
       })
 
-      const env = Layer.succeed(Client.Client, fake).pipe(Layer.provideMerge(layer))
+      const env = directReminders(fake).pipe(Layer.provideMerge(layer))
 
       const createdDefault = JSON.parse(yield* Tools.add({ title: "Renew license" }).pipe(Effect.provide(env)))
 
@@ -228,7 +228,7 @@ describe("Apple Reminders tools", () => {
         }
       })
 
-      const env = Layer.succeed(Client.Client, fake).pipe(Layer.provideMerge(layer))
+      const env = directReminders(fake).pipe(Layer.provideMerge(layer))
 
       const cleared = JSON.parse(
         yield* Tools.update({
@@ -294,7 +294,7 @@ describe("Apple Reminders tools", () => {
           }
         })
 
-        const env = Layer.succeed(Client.Client, fake).pipe(Layer.provideMerge(layer))
+        const env = directReminders(fake).pipe(Layer.provideMerge(layer))
         const storage = yield* Extension.storage(Config.NAME).pipe(Effect.provide(layer))
 
         const done = JSON.parse(yield* Tools.complete({ id: "rem-1" }).pipe(Effect.provide(env)))
@@ -333,8 +333,7 @@ describe("Apple Reminders tools", () => {
       const inFlight = yield* Latch.make(false)
       const release = yield* Latch.make(false)
 
-      const env = Layer.succeed(
-        Client.Client,
+      const env = directReminders(
         makeFakeClient({
           complete: (change) =>
             Effect.gen(function*() {
@@ -379,7 +378,7 @@ describe("Apple Reminders tools", () => {
         }
       })
 
-      const env = Layer.succeed(Client.Client, fake).pipe(Layer.provideMerge(layer))
+      const env = directReminders(fake).pipe(Layer.provideMerge(layer))
 
       const removed = JSON.parse(yield* Tools.remove({ id: "rem-1", list: "Groceries" }).pipe(Effect.provide(env)))
 
@@ -417,7 +416,7 @@ describe("Apple Reminders tools", () => {
         remove: touch
       })
 
-      const env = Layer.succeed(Client.Client, fake).pipe(Layer.provideMerge(layer))
+      const env = directReminders(fake).pipe(Layer.provideMerge(layer))
 
       const failures = yield* Effect.forEach(
         [

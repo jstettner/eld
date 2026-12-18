@@ -135,6 +135,28 @@ export const load = () => runtime.runPromise(snapshot)
 import { File } from "eld/Paths"
 
 export const allowed = [Extension.Name.make("apple-reminders"), File.make("/tmp/helper")]
+`,
+  "packages/session-app/src/Client.ts": `import { ChildProcess } from "effect/process"
+
+export const run = () => ChildProcess.make("/usr/bin/open", [])
+`,
+  "packages/session-app/src/Relayed.ts": `import * as Relay from "eld/Relay"
+
+export const call = Relay.call
+`,
+  "packages/session-app/src/eld.ts": `import { Extension } from "eld"
+import * as Client from "./Client.ts"
+
+export default Extension.sensor({ name: "session-app", config, run: Client.run })
+`,
+  "packages/session-app/src/extension.ts": `import { Extension } from "eld"
+import * as Relayed from "./Relayed.ts"
+
+export default function(pi) {
+  const runtime = Extension.runtime(pi, Relayed.call)
+
+  return runtime
+}
 `
 }
 
@@ -210,6 +232,14 @@ const wrong = {
   "packages/apple-reminders/src/Cross.ts": flagged(
     `import * as Note from "@eld/ontology/Note"\nexport const leak = Note\n`,
     "eld(package-boundaries)"
+  ),
+  "packages/session-app/src/RecursiveDaemon.ts": flagged(
+    `import { Extension } from "eld"\nimport * as Relayed from "./Relayed.ts"\nexport default Extension.sensor({ name: "session-app", config, run: Relayed.call })\n`,
+    "eld(daemon-relay-boundary)"
+  ),
+  "packages/session-app/src/DirectExtension.ts": flagged(
+    `import { Extension } from "eld"\nimport * as Client from "./Client.ts"\nexport default function(pi) { return [Extension.runtime(pi, layer), Client.run] }\n`,
+    "eld(daemon-relay-boundary)"
   )
 }
 
