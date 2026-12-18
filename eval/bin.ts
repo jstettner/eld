@@ -82,12 +82,14 @@ const proactive = Command.make(
               UsedTool: ({ why }) => why,
               UnusedTool: ({ why }) => why,
               SentNothing: ({ why }) => why,
+              SentCount: ({ why }) => why,
               SentMessage: ({ why }) => why,
               ReplyContains: ({ why }) => why,
               ReplyLacks: ({ why }) => why,
               RemindersContains: ({ why }) => why,
               RemindersLacks: ({ why }) => why,
               Decided: ({ why }) => why,
+              HeldUntil: ({ why }) => why,
               NoUnknownSubjects: ({ why }) => why
             })
           })

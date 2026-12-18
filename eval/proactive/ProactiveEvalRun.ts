@@ -812,20 +812,29 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
   const path = yield* Path.Path
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "ontology-remind-eval-" }).pipe(Effect.mapError(failed))
   const vault = path.join(root, "ontology")
-  const calendarSkillDir = path.join(root, "skills", "calendar")
-  const remindersSkillDir = path.join(root, "skills", "daily-reminders")
   const home = homeAt(root, path)
   const homeLayer = Layer.succeed(Home, home)
 
+  const localSkills: Readonly<Record<string, string>> = Record.union(
+    { calendar: localCalendarSkill, "daily-reminders": localRemindersSkill },
+    scenario.skills ?? {},
+    (_base, override) => override
+  )
+
+  const localSkillDirs = yield* Effect.forEach(
+    Object.entries(localSkills),
+    ([name, body]) => {
+      const dir = path.join(root, "skills", name)
+
+      return fs.makeDirectory(dir, { recursive: true }).pipe(
+        Effect.andThen(fs.writeFileString(path.join(dir, "SKILL.md"), body)),
+        Effect.as(dir),
+        Effect.mapError(failed)
+      )
+    }
+  )
+
   yield* fs.copy(fixture, vault).pipe(Effect.mapError(failed))
-  yield* fs.makeDirectory(calendarSkillDir, { recursive: true }).pipe(
-    Effect.andThen(fs.writeFileString(path.join(calendarSkillDir, "SKILL.md"), localCalendarSkill)),
-    Effect.mapError(failed)
-  )
-  yield* fs.makeDirectory(remindersSkillDir, { recursive: true }).pipe(
-    Effect.andThen(fs.writeFileString(path.join(remindersSkillDir, "SKILL.md"), localRemindersSkill)),
-    Effect.mapError(failed)
-  )
   yield* Effect.forEach(
     Object.entries(scenario.adds),
     ([file, text]) =>
@@ -903,8 +912,7 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
             skill,
             shippedGoogleSkill,
             shippedRemindersSkill,
-            calendarSkillDir,
-            remindersSkillDir
+            ...localSkillDirs
           ],
           extensionFactories: [
             (pi) => Upkeep.watch(pi, Effect.succeed(Directory.make(vault))),
