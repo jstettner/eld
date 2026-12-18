@@ -1,8 +1,14 @@
+import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Result, Schema } from "effect"
+import { Effect, FileSystem, Option, Path, Result, Schema } from "effect"
 import { Settings, Thread, Time } from "eld"
 import * as Decision from "eld/Decision/Decision"
+import * as Declaration from "eld/Package/Declaration"
+import { File } from "eld/Paths"
+import * as Calibration from "eld/Signal/Calibration"
 import * as Signal from "eld/Signal/Signal"
+import * as Skill from "eld/Skill"
+import { fileURLToPath } from "node:url"
 import * as Eval from "../ontology/Eval.ts"
 import * as RemindEval from "../proactive/ProactiveEval.ts"
 
@@ -282,4 +288,49 @@ describe("RemindEval.scenarios", () => {
       }
     }
   })
+
+  it.live("declares every shipped signal guide in package.json and resolves every scenario signal kind", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const packagesRoot = fileURLToPath(new URL("../../packages", import.meta.url))
+      const packageDirs = yield* fs.readDirectory(packagesRoot)
+
+      const packagePaths = [
+        Skill.directory,
+        ...packageDirs.map((dir) => path.join(packagesRoot, dir, "package.json"))
+      ]
+
+      const guides = yield* Declaration.guides(packagePaths)
+      const declaredFiles = new Set(guides.map((guide) => guide.file))
+
+      for (const guide of guides) {
+        expect(yield* fs.exists(guide.file)).toBe(true)
+      }
+
+      for (const dir of packageDirs) {
+        const signalsDir = path.join(packagesRoot, dir, "signals")
+
+        if (!(yield* fs.exists(signalsDir))) continue
+
+        const files = yield* fs.readDirectory(signalsDir)
+
+        for (const file of files) {
+          if (!file.endsWith(".md")) continue
+
+          expect(declaredFiles.has(File.make(path.join(signalsDir, file)))).toBe(true)
+        }
+      }
+
+      for (const scenario of RemindEval.scenarios) {
+        if (!RemindEval.Mode.guards.Wake(scenario.mode)) continue
+
+        for (const signal of scenario.mode.signals) {
+          const resolved = Calibration.guideOf(guides, signal.kind)
+
+          expect(Option.isSome(resolved)).toBe(true)
+          expect(yield* fs.exists(Option.getOrThrow(resolved))).toBe(true)
+        }
+      }
+    }).pipe(Effect.provide(NodeServices.layer)))
 })

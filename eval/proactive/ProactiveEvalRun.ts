@@ -32,6 +32,7 @@ import * as DecisionFiles from "eld/Decision/DecisionFiles"
 import { extension as decisions } from "eld/Decision/extension"
 import * as Environment from "eld/Environment/Environment"
 import { Home } from "eld/Home"
+import * as Declaration from "eld/Package/Declaration"
 import { Directory, File } from "eld/Paths"
 import * as Calibration from "eld/Signal/Calibration"
 import * as Signal from "eld/Signal/Signal"
@@ -52,21 +53,6 @@ const shippedRemindersSkill = fileURLToPath(
 )
 
 const shippedGuide = fileURLToPath(new URL("../../packages/ontology/signals/remind.md", import.meta.url))
-
-const shippedGuides: Readonly<Record<string, File>> = {
-  "google/calendar": File.make(fileURLToPath(new URL("../../packages/google/signals/calendar.md", import.meta.url))),
-  "google/ended": File.make(fileURLToPath(new URL("../../packages/google/signals/ended.md", import.meta.url))),
-  "google/upcoming": File.make(fileURLToPath(new URL("../../packages/google/signals/upcoming.md", import.meta.url))),
-  "apple-reminders/completed": File.make(
-    fileURLToPath(new URL("../../packages/apple-reminders/signals/completed.md", import.meta.url))
-  ),
-  "apple-reminders/added": File.make(
-    fileURLToPath(new URL("../../packages/apple-reminders/signals/added.md", import.meta.url))
-  ),
-  "apple-reminders/updated": File.make(
-    fileURLToPath(new URL("../../packages/apple-reminders/signals/updated.md", import.meta.url))
-  )
-}
 
 const ZONE = Time.Zone.make("America/New_York")
 
@@ -797,6 +783,7 @@ const calibrationFor = (
   directory: Directory,
   notes: Readonly<Record<Conventions.VaultPath, Note.Text>>,
   signals: ReadonlyArray<Signal.Signal>,
+  guides: ReadonlyArray<Declaration.Guide>,
   guide: File
 ): Calibration.Calibration => {
   const has = (relative: string) => relative in notes
@@ -805,7 +792,7 @@ const calibrationFor = (
     general: { file: Calibration.general(directory), written: Calibration.Written.make(has("general.md")) },
     kinds: Calibration.kinds(signals).map((kind) => ({
       kind,
-      guide: kind === "ontology/remind" ? guide : shippedGuides[kind],
+      guide: kind === "ontology/remind" ? guide : Option.getOrUndefined(Calibration.guideOf(guides, kind)),
       notes: {
         file: Calibration.notesOf(directory, kind),
         written: Calibration.Written.make(has(`${kind}.md`))
@@ -853,6 +840,13 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
   const started = yield* Clock.currentTimeMillis
   const shift = started - scenario.at - 1000
 
+  const guides = yield* Declaration.guides([
+    Skill.directory,
+    skill,
+    shippedGoogleSkill,
+    shippedRemindersSkill
+  ])
+
   const prompts: ReadonlyArray<string> = yield* RemindEval.Mode.match(scenario.mode, {
     Wake: ({ jobPrompt, signals, priorDecisions, calibration }) =>
       Effect.gen(function*() {
@@ -869,7 +863,7 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
           Calibration.prompt(
             jobPrompt,
             signals,
-            calibrationFor(home.calibration, calibration, signals, File.make(guide)),
+            calibrationFor(home.calibration, calibration, signals, guides, File.make(guide)),
             priorDecisions,
             EVAL_ZONE
           )
