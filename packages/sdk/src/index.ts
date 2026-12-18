@@ -1,3 +1,5 @@
+export * as AtomicFile from "./AtomicFile.ts"
+
 export * as Extension from "./Extension.ts"
 
 export * as FakeLlm from "./FakeLlm.ts"

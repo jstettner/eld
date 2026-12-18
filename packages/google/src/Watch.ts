@@ -1,7 +1,9 @@
 import { Effect, FileSystem, Option, Path, Record, Schema, Semaphore } from "effect"
 import { Time } from "eld"
+import * as AtomicFile from "eld/AtomicFile"
 import type * as Extension from "eld/Extension"
 import * as FileError from "eld/FileError"
+import { type Directory, File } from "eld/Paths"
 import * as Kind from "eld/Signal/Kind"
 import * as Signal from "eld/Signal/Signal"
 import * as Calendar from "./Calendar/Calendar.ts"
@@ -55,12 +57,14 @@ const calendarSignals = (id: Wire.CalendarId, events: ReadonlyArray<Wire.Event>,
 
 const StateJson = Schema.fromJsonString(State)
 
+const writeState = AtomicFile.writeJson(State)
+
 const FILE = "watch.json"
 
-const read = Effect.fn("Watch.read")(function*(storage: string) {
+const read = Effect.fn("Watch.read")(function*(storage: Directory) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const file = path.join(storage, FILE)
+  const file = File.make(path.join(storage, FILE))
 
   if (!(yield* fs.exists(file).pipe(Effect.orElseSucceed(() => false)))) {
     const empty: State = { calendars: {} }
@@ -73,16 +77,10 @@ const read = Effect.fn("Watch.read")(function*(storage: string) {
   return yield* Schema.decodeEffect(StateJson)(text).pipe(Effect.orDie)
 })
 
-const write = Effect.fn("Watch.write")(function*(storage: string, state: State) {
-  const fs = yield* FileSystem.FileSystem
+const write = Effect.fn("Watch.write")(function*(storage: Directory, state: State) {
   const path = yield* Path.Path
-  const file = path.join(storage, FILE)
-  const staged = `${file}.tmp`
 
-  yield* fs.writeFileString(staged, yield* Schema.encodeEffect(StateJson)(state).pipe(Effect.orDie)).pipe(
-    Effect.andThen(fs.rename(staged, file)),
-    Effect.mapError(FileError.unwritable(file))
-  )
+  yield* writeState(File.make(path.join(storage, FILE)), state)
 })
 
 interface Store {
@@ -90,7 +88,7 @@ interface Store {
   readonly change: (next: (state: State) => State) => Effect.Effect<void, FileError.FileError>
 }
 
-const store = Effect.fn("Watch.store")(function*(storage: string) {
+const store = Effect.fn("Watch.store")(function*(storage: Directory) {
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>()
   const lock = yield* Semaphore.make(1)
 

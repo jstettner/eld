@@ -1,7 +1,9 @@
 import { Clock, Effect, FileSystem, Option, Path, Schema } from "effect"
 import { Time } from "eld"
+import * as AtomicFile from "eld/AtomicFile"
 import * as FileError from "eld/FileError"
 import { Home } from "eld/Home"
+import { File } from "eld/Paths"
 import * as Kind from "eld/Signal/Kind"
 import * as Signal from "eld/Signal/Signal"
 import * as SignalFiles from "eld/Signal/SignalFiles"
@@ -15,11 +17,13 @@ const TASKS = "tasks"
 
 const EmittedJson = Schema.fromJsonString(Reminder.Emitted)
 
+const writeState = AtomicFile.writeJson(Reminder.Emitted)
+
 const emittedFile = Effect.gen(function*() {
   const path = yield* Path.Path
   const home = yield* Home
 
-  return path.join(home.root, "ontology", "reminders.json")
+  return File.make(path.join(home.root, "ontology", "reminders.json"))
 })
 
 const readEmitted = Effect.fn("ReminderFiles.readEmitted")(function*() {
@@ -34,16 +38,7 @@ const readEmitted = Effect.fn("ReminderFiles.readEmitted")(function*() {
 })
 
 const writeEmitted = Effect.fn("ReminderFiles.writeEmitted")(function*(emitted: Reminder.Emitted) {
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const file = yield* emittedFile
-  const staged = `${file}.tmp`
-
-  yield* fs.makeDirectory(path.dirname(file), { recursive: true }).pipe(Effect.mapError(FileError.unwritable(file)))
-  yield* fs.writeFileString(staged, yield* Schema.encodeEffect(EmittedJson)(emitted).pipe(Effect.orDie)).pipe(
-    Effect.andThen(fs.rename(staged, file)),
-    Effect.mapError(FileError.unwritable(file))
-  )
+  yield* writeState(yield* emittedFile, emitted)
 })
 
 const tasks = Effect.fn("ReminderFiles.tasks")(function*() {

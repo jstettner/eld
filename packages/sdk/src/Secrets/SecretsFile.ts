@@ -1,15 +1,14 @@
 import { Effect, FileSystem, Record, Redacted, Schema } from "effect"
+import * as AtomicFile from "../AtomicFile.ts"
 import * as FileError from "../FileError.ts"
 import { Home } from "../Home.ts"
 import * as Secrets from "./Secrets.ts"
-
-const PRIVATE = 0o600
 
 const file = Schema.fromJsonString(Secrets.Secrets)
 
 const decode = Schema.decodeUnknownEffect(file, { onExcessProperty: "error" })
 
-const encode = Schema.encodeEffect(file)
+const writeSecrets = AtomicFile.writePrivateJson(Secrets.Secrets)
 
 export const read = Effect.fn("SecretsFile.read")(function*() {
   const fs = yield* FileSystem.FileSystem
@@ -27,17 +26,9 @@ export const read = Effect.fn("SecretsFile.read")(function*() {
 })
 
 const write = Effect.fn("SecretsFile.write")(function*(secrets: Secrets.Secrets) {
-  const fs = yield* FileSystem.FileSystem
   const home = yield* Home
-  const text = yield* encode(secrets).pipe(Effect.orDie)
-  const next = `${home.secrets}.next`
 
-  yield* fs.makeDirectory(home.root, { recursive: true }).pipe(
-    Effect.andThen(fs.writeFileString(next, text, { mode: PRIVATE })),
-    Effect.andThen(fs.chmod(next, PRIVATE)),
-    Effect.andThen(fs.rename(next, home.secrets)),
-    Effect.mapError(FileError.unwritable(home.secrets))
-  )
+  yield* writeSecrets(home.secrets, secrets)
 })
 
 export const set = Effect.fn("SecretsFile.set")(function*(name: Secrets.Name, value: Redacted.Redacted<string>) {

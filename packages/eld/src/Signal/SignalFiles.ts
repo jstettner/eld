@@ -1,7 +1,9 @@
 import { Clock, Effect, FileSystem, Option, Path, Schema } from "effect"
 import { createHash, randomUUID } from "node:crypto"
+import * as AtomicFile from "../AtomicFile.ts"
 import * as FileError from "../FileError.ts"
 import { Home } from "../Home.ts"
+import { File } from "../Paths.ts"
 import * as Time from "../Time.ts"
 import type * as Kind from "./Kind.ts"
 import * as Signal from "./Signal.ts"
@@ -14,7 +16,7 @@ const Json = Schema.fromJsonString(Signal.Signal)
 
 const decode = Schema.decodeEffect(Json)
 
-const encode = Schema.encodeEffect(Json)
+const writeSignal = AtomicFile.writeJson(Signal.Signal)
 
 const SUFFIX = ".json"
 
@@ -34,18 +36,13 @@ const directory = Effect.fn("SignalFiles.directory")(function*() {
 })
 
 export const emit = Effect.fn("SignalFiles.emit")(function*(draft: Draft) {
-  const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const into = yield* directory()
   const emitted = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
   const signal: Signal.Signal = { ...draft, id: Signal.Id.make(`${emitted}-${randomUUID()}`) }
-  const target = path.join(into, nameOf(signal))
-  const staged = `${target}.${randomUUID()}.tmp`
+  const target = File.make(path.join(into, nameOf(signal)))
 
-  yield* fs.writeFileString(staged, yield* encode(signal).pipe(Effect.orDie)).pipe(
-    Effect.andThen(fs.rename(staged, target)),
-    Effect.mapError(FileError.unwritable(target))
-  )
+  yield* writeSignal(target, signal)
 
   return signal
 })
@@ -59,7 +56,7 @@ export const cancel = Effect.fn("SignalFiles.cancel")(function*(kind: Kind.Kind,
   yield* fs.remove(target, { force: true }).pipe(Effect.mapError(FileError.unwritable(target)))
 })
 
-const readOne = Effect.fn("SignalFiles.readOne")(function*(file: string) {
+const readOne = Effect.fn("SignalFiles.readOne")(function*(file: File) {
   const fs = yield* FileSystem.FileSystem
   const text = yield* fs.readFileString(file).pipe(Effect.option)
 
@@ -80,7 +77,7 @@ export const all = Effect.fn("SignalFiles.all")(function*() {
 
   const read = yield* Effect.forEach(
     files.filter((file) => file.endsWith(SUFFIX)).toSorted(),
-    (file) => readOne(path.join(home.signals, file))
+    (file) => readOne(File.make(path.join(home.signals, file)))
   )
 
   return read.flatMap(Option.toArray)
@@ -93,7 +90,7 @@ export const remove = Effect.fn("SignalFiles.remove")(function*(signals: Readonl
 
   yield* Effect.forEach(signals, (signal) =>
     Effect.gen(function*() {
-      const target = path.join(home.signals, nameOf(signal))
+      const target = File.make(path.join(home.signals, nameOf(signal)))
       const current = yield* readOne(target)
 
       if (Option.exists(current, (each) => each.id === signal.id)) {

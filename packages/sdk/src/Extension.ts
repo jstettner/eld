@@ -121,9 +121,7 @@ export const configured = <C, I>(
 ) => {
   const decode = Schema.decodeUnknownEffect(schema)
   const decodeJson = Schema.decodeUnknownEffect(Schema.Json)
-  const decodeSerialized = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))
   const failed = (cause: unknown) => new ExtensionError({ extension: name, reason: new Failed({ cause }) })
-  const serialized = (config: C) => Effect.try({ try: () => JSON.stringify(config), catch: failed })
 
   const configOf = (raw: ExtensionConfig) =>
     decode(raw).pipe(
@@ -146,13 +144,8 @@ export const configured = <C, I>(
     })
 
   const redact = (raw: ExtensionConfig) =>
-    Effect.flatMap(
-      configOf(raw),
-      (config) =>
-        Effect.all([serialized(config).pipe(Effect.flatMap(decodeSerialized)), decodeJson(raw)]).pipe(
-          Effect.map(([decoded, json]) => ExtensionConfig.make(Redaction.redact(json, decoded))),
-          Effect.mapError(failed)
-        )
+    Effect.all([configOf(raw), decodeJson(raw).pipe(Effect.mapError(failed))]).pipe(
+      Effect.map(([config, json]) => ExtensionConfig.make(Redaction.redact(json, config)))
     )
 
   return { configOf, failed, redact, rpcsOf }

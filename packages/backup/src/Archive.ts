@@ -60,11 +60,13 @@ const decodeManifest = Schema.decodeUnknownEffect(manifestJson)
 
 const parsedJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))
 
+const prettyJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Json, { space: 2 }))
+
 const withoutSecrets = Effect.fn("Archive.withoutSecrets")(function*(written: string, settings: Settings.Settings) {
   const raw = yield* parsedJson(written).pipe(Effect.orDie)
-  const seen = yield* parsedJson(JSON.stringify(yield* redacted(settings))).pipe(Effect.orDie)
+  const seen = yield* redacted(settings)
 
-  return JSON.stringify(Redaction.redact(raw, seen), null, 2)
+  return yield* prettyJson(Redaction.redact(raw, seen)).pipe(Effect.orDie)
 })
 
 export const bundleOf = (extra: Extra) => `${extra.package}/${extra.name}.bundle`

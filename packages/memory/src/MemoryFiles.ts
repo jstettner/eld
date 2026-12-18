@@ -1,7 +1,8 @@
 import { Clock, Effect, FileSystem, Option, Path, Schedule } from "effect"
+import * as AtomicFile from "eld/AtomicFile"
 import * as FileError from "eld/FileError"
 import { Home } from "eld/Home"
-import { Directory } from "eld/Paths"
+import { Directory, File } from "eld/Paths"
 import * as Memory from "./Memory.ts"
 
 const STALE_LOCK_MS = 30_000
@@ -17,7 +18,7 @@ const fileAt = (dir: Directory, target: Memory.Target) =>
   Effect.gen(function*() {
     const path = yield* Path.Path
 
-    return path.join(dir, Memory.file(target))
+    return File.make(path.join(dir, Memory.file(target)))
   })
 
 export const readAt = Effect.fn("MemoryFiles.readAt")(function*(dir: Directory, target: Memory.Target) {
@@ -33,7 +34,7 @@ export const read = Effect.fn("MemoryFiles.read")(function*(target: Memory.Perso
   return yield* readAt(yield* globalDirectory, target)
 })
 
-const breakIfStale = Effect.fn("MemoryFiles.breakIfStale")(function*(lock: string) {
+const breakIfStale = Effect.fn("MemoryFiles.breakIfStale")(function*(lock: Directory) {
   const fs = yield* FileSystem.FileSystem
   const now = yield* Clock.currentTimeMillis
 
@@ -51,7 +52,7 @@ const locked = <A, E, R>(dir: Directory, effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    const lock = path.join(dir, ".lock")
+    const lock = Directory.make(path.join(dir, ".lock"))
 
     yield* fs.makeDirectory(dir, { recursive: true }).pipe(Effect.mapError(FileError.unwritable(dir)))
 
@@ -71,19 +72,14 @@ export const updateAt = Effect.fn("MemoryFiles.updateAt")(function*(
   target: Memory.Target,
   operations: ReadonlyArray<Memory.Operation>
 ) {
-  const fs = yield* FileSystem.FileSystem
   const file = yield* fileAt(dir, target)
 
   return yield* locked(
     dir,
     Effect.gen(function*() {
       const next = yield* Effect.fromResult(Memory.apply(target, yield* readAt(dir, target), operations))
-      const staged = `${file}.tmp`
 
-      yield* fs.writeFileString(staged, Memory.render(next)).pipe(
-        Effect.andThen(fs.rename(staged, file)),
-        Effect.mapError(FileError.unwritable(file))
-      )
+      yield* AtomicFile.writeString(file, Memory.render(next))
 
       return next
     })

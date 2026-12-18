@@ -26,5 +26,5 @@ export const sessions = (
     })
   )
 
-export const missing = (file: string, paths: ReadonlyArray<string>): ReadonlyArray<FileError.FileError> =>
+export const missing = (file: File, paths: ReadonlyArray<string>): ReadonlyArray<FileError.FileError> =>
   paths.map((path) => FileError.invalid(file, `lists ${path}, which doesn't exist`))
