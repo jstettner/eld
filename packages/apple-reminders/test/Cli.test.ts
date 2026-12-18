@@ -7,7 +7,7 @@ import { appleReminders } from "../src/Cli.ts"
 import * as Client from "../src/Client.ts"
 import * as Errors from "../src/Errors.ts"
 import * as Wire from "../src/Wire.ts"
-import { makeFakeBuildSpawner, makeHome } from "./helpers.ts"
+import { directReminders, makeFakeBuildSpawner, makeHome } from "./helpers.ts"
 
 const denied = Effect.fail(Errors.fail(new Errors.PermissionDenied({})))
 
@@ -31,7 +31,10 @@ const runCli = (args: ReadonlyArray<string>, client: Client.Client["Service"], h
       log: (...parts: ReadonlyArray<string>) => lines.push(parts.join(" "))
     })
 
-    const env = Layer.succeed(Client.Client, client).pipe(
+    const env = Layer.mergeAll(
+      directReminders(client),
+      Layer.succeed(Client.Authorizer, Client.Authorizer.of({ authorize: client.authorize }))
+    ).pipe(
       Layer.provideMerge(homeLayer),
       Layer.provideMerge(capture)
     )

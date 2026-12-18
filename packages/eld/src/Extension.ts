@@ -9,9 +9,9 @@ import type * as Kind from "./Signal/Kind.ts"
 import * as SignalFiles from "./Signal/SignalFiles.ts"
 import type * as Thread from "./Thread/Thread.ts"
 
-export { config, ExtensionError, isSensor, Name, runtime, sensor, storage } from "@eld/sdk/Extension"
+export { config, ExtensionError, isSensor, Name, rpcs, runtime, sensor, storage } from "@eld/sdk/Extension"
 
-export type { Sensing } from "@eld/sdk/Extension"
+export type { RpcEntry, Sensing } from "@eld/sdk/Extension"
 
 const TypeId = "~eld/Extension"
 
@@ -81,6 +81,7 @@ export interface Extension {
     to: Option.Option<Recipient>,
     text: Thread.Text
   ) => Effect.Effect<void, Sdk.ExtensionError, Sdk.Requirements>
+  readonly rpcs: Sdk.Sensor["rpcs"]
   readonly redact: (config: Settings.ExtensionConfig) => Effect.Effect<Settings.ExtensionConfig, Sdk.ExtensionError>
 }
 
@@ -98,9 +99,10 @@ export const make = <C, I>(spec: {
     to: Option.Option<Recipient>,
     text: Thread.Text
   ) => Effect.Effect<void, unknown, Sdk.Requirements>
+  readonly rpcs?: (config: C) => Sdk.RpcEntry
 }): Extension => {
   const name = Sdk.Name.make(spec.name)
-  const { configOf, failed, redact } = Sdk.configured(name, spec.config)
+  const { configOf, failed, redact, rpcsOf } = Sdk.configured(name, spec.config, Option.fromNullishOr(spec.rpcs))
 
   return {
     [TypeId]: TypeId,
@@ -109,6 +111,7 @@ export const make = <C, I>(spec: {
     run: (raw, eld) => Effect.flatMap(configOf(raw), (config) => spec.run(config, eld).pipe(Effect.mapError(failed))),
     send: (raw, notes, to, text) =>
       Effect.flatMap(configOf(raw), (config) => spec.send(config, notes, to, text).pipe(Effect.mapError(failed))),
+    rpcs: rpcsOf,
     redact
   }
 }

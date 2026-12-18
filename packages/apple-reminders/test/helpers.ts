@@ -1,7 +1,38 @@
 import { Effect, FileSystem, Layer, Match, Option, Path, Predicate, Sink, Stream } from "effect"
 import { ChildProcessSpawner } from "effect/process"
+import { RpcTest } from "effect/rpc"
 import { Home } from "eld/Home"
 import { Directory, File } from "eld/Paths"
+import * as Client from "../src/Client.ts"
+import * as Config from "../src/Config.ts"
+import * as Errors from "../src/Errors.ts"
+import * as Operations from "../src/Operations.ts"
+import * as Protocol from "../src/Protocol.ts"
+
+const notConfigured = () => Effect.fail(Errors.fail(new Errors.NotConfigured({})))
+
+export const directReminders = (client: Client.Client["Service"]) =>
+  Layer.effect(Protocol.Reminders, RpcTest.makeClient(Protocol.Rpcs)).pipe(
+    Layer.provide(
+      Layer.unwrap(
+        Config.read().pipe(
+          Effect.map(Operations.handlers),
+          Effect.catchReason("AppleRemindersError", "NotConfigured", () =>
+            Effect.succeed(
+              Protocol.Rpcs.toLayer({
+                "apple-reminders/lists": () => Effect.flatMap(Client.Client, (each) => each.lists),
+                "apple-reminders/list": notConfigured,
+                "apple-reminders/add": notConfigured,
+                "apple-reminders/update": notConfigured,
+                "apple-reminders/complete": notConfigured,
+                "apple-reminders/remove": notConfigured
+              })
+            ))
+        )
+      )
+    ),
+    Layer.provide(Layer.succeed(Client.Client, client))
+  )
 
 export const makeHome = Effect.fn("makeHome")(function*(settingsJson: Option.Option<string> = Option.none()) {
   const fs = yield* FileSystem.FileSystem

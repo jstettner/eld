@@ -2,10 +2,9 @@ import { Console, Effect, Option, Schema } from "effect"
 import { Command, Flag } from "effect/cli"
 import { File } from "eld/Paths"
 import * as Client from "./Client.ts"
-import * as Config from "./Config.ts"
 import * as Errors from "./Errors.ts"
 import * as Helper from "./Helper.ts"
-import * as Operations from "./Operations.ts"
+import * as Protocol from "./Protocol.ts"
 import * as Wire from "./Wire.ts"
 
 const OpenCount = Schema.Int.pipe(Schema.brand("AppleRemindersOpenCount"))
@@ -54,9 +53,9 @@ const authorize = Command.make(
   "authorize",
   {},
   Effect.fn(function*() {
-    const client = yield* Client.Client
+    const authorizer = yield* Client.Authorizer
 
-    yield* out(yield* client.authorize)
+    yield* out(yield* authorizer.authorize)
   })
 ).pipe(Command.withDescription("Request macOS Reminders access for the helper app bundle"))
 
@@ -64,9 +63,9 @@ const lists = Command.make(
   "lists",
   {},
   Effect.fn(function*() {
-    const client = yield* Client.Client
+    const reminders = yield* Protocol.Reminders
 
-    yield* out(yield* client.lists)
+    yield* out(yield* reminders["apple-reminders/lists"]())
   })
 ).pipe(Command.withDescription("Show all macOS Reminders list names"))
 
@@ -91,7 +90,14 @@ const list = Command.make(
         )
     })
 
-    yield* out(yield* Operations.list(target, Wire.IncludeCompleted.make(all)))
+    const reminders = yield* Protocol.Reminders
+
+    yield* out(
+      yield* reminders["apple-reminders/list"]({
+        list: Option.getOrUndefined(target),
+        includeCompleted: Wire.IncludeCompleted.make(all)
+      })
+    )
   })
 ).pipe(Command.withDescription("Show reminders on the configured Reminders lists"))
 
@@ -99,16 +105,16 @@ const verify = Command.make(
   "verify",
   {},
   Effect.fn(function*() {
-    const config = yield* Config.read()
-    const client = yield* Client.Client
+    const reminders = yield* Protocol.Reminders
 
-    const summaries = yield* Effect.forEach(config.lists, (name) =>
-      client.list({ list: name }).pipe(
-        Effect.map((listing) => ({
-          list: listing.list,
-          openCount: OpenCount.make(listing.reminders.filter((reminder) => !reminder.completed).length)
-        }))
-      ))
+    const { lists: configured, reminders: items } = yield* reminders["apple-reminders/list"]({
+      includeCompleted: Wire.IncludeCompleted.make(false)
+    })
+
+    const summaries = configured.map((name) => ({
+      list: name,
+      openCount: OpenCount.make(items.filter((reminder) => reminder.list === name && !reminder.completed).length)
+    }))
 
     yield* out({ ok: true, lists: summaries })
   })

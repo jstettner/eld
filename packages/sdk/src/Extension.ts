@@ -1,9 +1,10 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import type { NodeServices } from "@effect/platform-node"
 import {
+  type Context,
   Effect,
   FileSystem,
-  type Layer,
+  Layer,
   ManagedRuntime,
   Option,
   Path,
@@ -13,6 +14,7 @@ import {
   type Scope
 } from "effect"
 import type { HttpClient } from "effect/http"
+import type { Rpc, RpcGroup } from "effect/rpc"
 import * as FileError from "./FileError.ts"
 import { Home } from "./Home.ts"
 import { Directory } from "./Paths.ts"
@@ -25,6 +27,8 @@ import type * as Signal from "./Signal/Signal.ts"
 export const Name = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]*$/)).pipe(Schema.brand("ExtensionName"))
 
 export type Name = typeof Name.Type
+
+const RpcTag = Schema.NonEmptyString.pipe(Schema.brand("ExtensionRpcTag"))
 
 export const ExtensionConfig = Schema.Unknown.pipe(Schema.brand("ExtensionConfig"))
 
@@ -40,6 +44,30 @@ export class ForeignKind extends Schema.TaggedError<ForeignKind>()("ForeignKind"
     return `${this.extension} can only emit signals named ${this.extension}/<name>, not ${this.kind}`
   }
 }
+
+export class ForeignRpc extends Schema.TaggedError<ForeignRpc>()("ForeignRpc", {
+  extension: Name,
+  tag: RpcTag
+}) {
+  override get message(): string {
+    return `${this.extension} can only register RPCs prefixed with ${this.extension}/, not ${this.tag}`
+  }
+}
+
+export interface RpcEntry {
+  readonly group: RpcGroup.Any
+  readonly tags: ReadonlyArray<typeof RpcTag.Type>
+  readonly handlers: Effect.Effect<Context.Context<never>, never, Requirements | Scope.Scope>
+}
+
+export const rpcs = <Rpcs extends Rpc.Any>(
+  group: RpcGroup.RpcGroup<Rpcs>,
+  layer: Layer.Layer<Rpc.ToHandler<Rpcs>, never, Requirements>
+): RpcEntry => ({
+  group,
+  tags: Array.from(group.requests.keys(), (tag) => RpcTag.make(tag)),
+  handlers: Layer.build(layer)
+})
 
 export interface Sensing {
   readonly storage: Directory
@@ -79,13 +107,18 @@ export interface Sensor {
     config: ExtensionConfig,
     sensing: Sensing
   ) => Effect.Effect<void, ExtensionError, Requirements | Scope.Scope>
+  readonly rpcs: (config: ExtensionConfig) => Effect.Effect<Option.Option<RpcEntry>, ExtensionError | ForeignRpc>
   readonly redact: (config: ExtensionConfig) => Effect.Effect<ExtensionConfig, ExtensionError>
 }
 
 export const isSensor = (value: unknown): value is Sensor =>
   Predicate.hasProperty(value, SensorTypeId) && value[SensorTypeId] === SensorTypeId
 
-export const configured = <C, I>(name: Name, schema: Schema.Codec<C, I>) => {
+export const configured = <C, I>(
+  name: Name,
+  schema: Schema.Codec<C, I>,
+  registerRpcs: Option.Option<(config: C) => RpcEntry> = Option.none()
+) => {
   const decode = Schema.decodeUnknownEffect(schema)
   const decodeJson = Schema.decodeUnknownEffect(Schema.Json)
   const decodeSerialized = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))
@@ -99,6 +132,19 @@ export const configured = <C, I>(name: Name, schema: Schema.Codec<C, I>) => {
       )
     )
 
+  const rpcsOf = (raw: ExtensionConfig): Effect.Effect<Option.Option<RpcEntry>, ExtensionError | ForeignRpc> =>
+    Effect.gen(function*() {
+      if (Option.isNone(registerRpcs)) return Option.none()
+
+      const config = yield* configOf(raw)
+      const entry = registerRpcs.value(config)
+      const foreign = entry.tags.find((tag) => !tag.startsWith(`${name}/`))
+
+      if (foreign !== undefined) return yield* new ForeignRpc({ extension: name, tag: foreign })
+
+      return Option.some(entry)
+    })
+
   const redact = (raw: ExtensionConfig) =>
     Effect.flatMap(
       configOf(raw),
@@ -109,22 +155,24 @@ export const configured = <C, I>(name: Name, schema: Schema.Codec<C, I>) => {
         )
     )
 
-  return { configOf, failed, redact }
+  return { configOf, failed, redact, rpcsOf }
 }
 
 export const sensor = <C, I>(spec: {
   readonly name: string
   readonly config: Schema.Codec<C, I>
   readonly run: (config: C, sensing: Sensing) => Effect.Effect<void, unknown, Requirements | Scope.Scope>
+  readonly rpcs?: (config: C) => RpcEntry
 }): Sensor => {
   const name = Name.make(spec.name)
-  const { configOf, failed, redact } = configured(name, spec.config)
+  const { configOf, failed, redact, rpcsOf } = configured(name, spec.config, Option.fromNullishOr(spec.rpcs))
 
   return {
     [SensorTypeId]: SensorTypeId,
     name,
     run: (raw, sensing) =>
       Effect.flatMap(configOf(raw), (config) => spec.run(config, sensing).pipe(Effect.mapError(failed))),
+    rpcs: rpcsOf,
     redact
   }
 }

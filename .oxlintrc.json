@@ -39,6 +39,7 @@
     "anti-slop-effect/no-manual-tagged-construction": "error",
     "anti-slop-effect/no-service-constructor-imports": "error",
     "anti-slop-effect/prefer-effect-match": "error",
+    "eld/daemon-relay-boundary": "error",
     "eld/no-restated-constant": "error",
     "eld/no-constant-pin": "error",
     "eld/no-constant-in-expectation": "error",

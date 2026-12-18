@@ -1,4 +1,4 @@
-import { Clock, Effect, FileSystem, Option, Path, Record, Result, Schedule, Schema, Semaphore } from "effect"
+import { Array, Clock, Effect, FileSystem, Option, Path, Record, Result, Schedule, Schema, Semaphore } from "effect"
 import { pathToFileURL } from "node:url"
 import * as Decision from "./Decision/Decision.ts"
 import * as DecisionFiles from "./Decision/DecisionFiles.ts"
@@ -331,4 +331,31 @@ export const send = Effect.fn("Packages.send")(function*(
       Decision.Entry.cases.Decided.make({ subject, at, disposition: Decision.Disposition.cases.Told.make({}) })
     )
   )
+})
+
+export const rpcs = Effect.fn("Packages.rpcs")(function*() {
+  const settings = yield* SettingsFile.read().pipe(
+    Effect.catch((error) =>
+      Effect.logWarning("couldn't read eld.json for package RPCs").pipe(
+        Effect.annotateLogs({ reason: error.message }),
+        Effect.as(Settings.empty)
+      )
+    )
+  )
+
+  const loaded = yield* Effect.forEach(Record.toEntries(settings.packages), ([name, pkg]) => {
+    if (pkg.module === undefined) return Effect.succeed(Option.none<Extension.RpcEntry>())
+
+    return load(name, pkg.module).pipe(
+      Effect.flatMap((extension) => extension.rpcs(pkg.config)),
+      Effect.catch((error) =>
+        Effect.logWarning("couldn't register package RPCs").pipe(
+          Effect.annotateLogs({ package: name, reason: error.message }),
+          Effect.as(Option.none<Extension.RpcEntry>())
+        )
+      )
+    )
+  })
+
+  return Array.getSomes(loaded)
 })

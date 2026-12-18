@@ -1,16 +1,15 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { NodeServices } from "@effect/platform-node"
-import { Effect, Layer } from "effect"
+import { Layer } from "effect"
 import { Extension } from "eld"
 import { Home } from "eld/Home"
+import * as Relay from "eld/Relay"
 import { Type } from "typebox"
-import * as Client from "./Client.ts"
-import * as Helper from "./Helper.ts"
+import * as Protocol from "./Protocol.ts"
 import * as Tools from "./Tools.ts"
 
-const client = Layer.unwrap(Effect.map(Helper.configuredPath(), Client.make))
-
-const services = client.pipe(
+const services = Protocol.Reminders.layer.pipe(
+  Layer.provide(Relay.protocol),
   Layer.provideMerge(Home.layer),
   Layer.provideMerge(NodeServices.layer)
 )
