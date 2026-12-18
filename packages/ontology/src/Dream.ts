@@ -65,7 +65,7 @@ const runId = Clock.currentTimeMillis.pipe(
   Effect.map((now) => RunId.make(new Date(now).toISOString().slice(0, 19).replace("T", "-").replaceAll(":", "")))
 )
 
-const notes = Effect.fn("Dream.notes")(function*(root: string) {
+const notes = Effect.fn("Dream.notes")(function*(root: Directory) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
 
@@ -108,7 +108,7 @@ export const start = Effect.fn("Dream.start")(function*() {
 
 const decodeNotePath = Schema.decodeUnknownOption(Note.Path)
 
-const outside = (root: string, full: string): boolean => {
+const outside = (root: Directory, full: File): boolean => {
   const rel = relative(root, full)
 
   return rel === "" || rel.startsWith("..") || isAbsolute(rel) || rel.split("/").some((part) => part.startsWith("."))
@@ -117,8 +117,8 @@ const outside = (root: string, full: string): boolean => {
 export const remove = Effect.fn("Dream.remove")(function*(run: Run, target: DeleteTarget) {
   const fs = yield* FileSystem.FileSystem
   const expanded = target.replace(/^@/, "").replace(/^~(?=\/|$)/, homedir())
-  const canonicalRoot = yield* fs.realPath(run.worktree).pipe(Effect.orElseSucceed(() => run.worktree))
-  const resolved = resolve(canonicalRoot, expanded)
+  const canonicalRoot = Directory.make(yield* fs.realPath(run.worktree).pipe(Effect.orElseSucceed(() => run.worktree)))
+  const resolved = File.make(resolve(canonicalRoot, expanded))
 
   if (outside(canonicalRoot, resolved)) {
     return yield* new DeleteRefused({ reason: new OutsideWorktree({ worktree: run.worktree }) })
@@ -135,7 +135,7 @@ export const remove = Effect.fn("Dream.remove")(function*(run: Run, target: Dele
 
   if (!exists) return yield* new DeleteRefused({ reason: new Missing({ path: RelativeTarget.make(rel) }) })
 
-  const canonicalTarget = yield* fs.realPath(resolved).pipe(Effect.mapError(FileError.unreadable(resolved)))
+  const canonicalTarget = File.make(yield* fs.realPath(resolved).pipe(Effect.mapError(FileError.unreadable(resolved))))
 
   if (outside(canonicalRoot, canonicalTarget)) {
     return yield* new DeleteRefused({ reason: new OutsideWorktree({ worktree: run.worktree }) })

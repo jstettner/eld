@@ -1,7 +1,7 @@
 import { Effect, FileSystem, Option, Path, Schema } from "effect"
 import { Time } from "eld"
-import * as FileError from "eld/FileError"
-import type { Directory } from "eld/Paths"
+import * as AtomicFile from "eld/AtomicFile"
+import { type Directory, File } from "eld/Paths"
 
 const FILE = "seen.json"
 
@@ -26,6 +26,8 @@ export const plan = (seen: Option.Option<Seen>, now: Time.EpochMillis): CatchUp 
 
 const json = Schema.fromJsonString(Seen)
 
+const writeSeen = AtomicFile.writeJson(Seen)
+
 export const read = Effect.fn("Seen.read")(function*(storage: Directory) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
@@ -37,12 +39,7 @@ export const read = Effect.fn("Seen.read")(function*(storage: Directory) {
 })
 
 export const write = Effect.fn("Seen.write")(function*(storage: Directory, seen: Seen) {
-  const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const file = path.join(storage, FILE)
 
-  yield* fs.writeFileString(`${file}.next`, yield* Schema.encodeEffect(json)(seen).pipe(Effect.orDie)).pipe(
-    Effect.andThen(fs.rename(`${file}.next`, file)),
-    Effect.mapError(FileError.unwritable(file))
-  )
+  yield* writeSeen(File.make(path.join(storage, FILE)), seen)
 })

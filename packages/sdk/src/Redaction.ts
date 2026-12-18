@@ -5,37 +5,34 @@ const HIDDEN = String(Redacted.make(""))
 
 const LABELLED = String(Redacted.make("", { label: "label" })).replace("label>", "")
 
-const isHidden = (value: Schema.Json): boolean =>
-  Predicate.isString(value) && (value === HIDDEN || (value.startsWith(LABELLED) && value.endsWith(">")))
+const isHidden = <A>(value: A): boolean =>
+  Redacted.isRedacted(value)
+  || (Predicate.isString(value) && (value === HIDDEN || (value.startsWith(LABELLED) && value.endsWith(">"))))
 
 const decodeObject = Schema.decodeUnknownOption(Schema.JsonObject)
 
 const decodeArray = Schema.decodeUnknownOption(Schema.Array(Schema.Json))
 
-export const redact = (raw: Schema.Json, decoded: Schema.Json): Schema.Json => {
+export const redact = <A>(raw: Schema.Json, decoded: A): Schema.Json => {
   if (Option.isSome(Secrets.referenceIn(raw))) return raw
 
   if (isHidden(decoded)) return HIDDEN
 
-  const arrays = Option.all([decodeArray(raw), decodeArray(decoded)])
+  const rawItems = decodeArray(raw)
 
-  if (Option.isSome(arrays)) {
-    const [rawItems, decodedItems] = arrays.value
-
-    return rawItems.map((each, index) => {
-      const inner = decodedItems[index]
+  if (Option.isSome(rawItems) && Array.isArray(decoded)) {
+    return rawItems.value.map((each, index) => {
+      const inner = decoded[index]
 
       return inner === undefined ? each : redact(each, inner)
     })
   }
 
-  const objects = Option.all([decodeObject(raw), decodeObject(decoded)])
+  const rawEntries = decodeObject(raw)
 
-  if (Option.isSome(objects)) {
-    const [rawEntries, decodedEntries] = objects.value
-
-    return Record.map(rawEntries, (value, key) => {
-      const inner = decodedEntries[key]
+  if (Option.isSome(rawEntries) && Predicate.isObject(decoded)) {
+    return Record.map(rawEntries.value, (value, key) => {
+      const inner = decoded[key]
 
       return inner === undefined ? value : redact(value, inner)
     })

@@ -1,9 +1,9 @@
 import { Clock, Effect, FileSystem, Option, Path, Record, Schema } from "effect"
 import { Time } from "eld"
+import * as AtomicFile from "eld/AtomicFile"
 import type * as Extension from "eld/Extension"
 import * as FileError from "eld/FileError"
-import type { Directory } from "eld/Paths"
-import { randomUUID } from "node:crypto"
+import { type Directory, File } from "eld/Paths"
 import * as Client from "./Client.ts"
 import type * as Config from "./Config.ts"
 import * as OwnWrites from "./OwnWrites.ts"
@@ -11,6 +11,8 @@ import * as State from "./State.ts"
 import * as Wire from "./Wire.ts"
 
 const StateJson = Schema.fromJsonString(State.State)
+
+const writeState = AtomicFile.writeJson(State.State)
 
 const FILE = "watch.json"
 
@@ -27,16 +29,9 @@ const read = Effect.fn("Watch.read")(function*(storage: Directory) {
 })
 
 const write = Effect.fn("Watch.write")(function*(storage: Directory, state: State.State) {
-  const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const file = path.join(storage, FILE)
-  const staged = `${file}.${randomUUID()}.tmp`
 
-  yield* fs.makeDirectory(storage, { recursive: true }).pipe(Effect.mapError(FileError.unwritable(storage)))
-  yield* fs.writeFileString(staged, yield* Schema.encodeEffect(StateJson)(state).pipe(Effect.orDie)).pipe(
-    Effect.andThen(fs.rename(staged, file)),
-    Effect.mapError(FileError.unwritable(file))
-  )
+  yield* writeState(File.make(path.join(storage, FILE)), state)
 })
 
 const now = Effect.map(Clock.currentTimeMillis, Time.EpochMillis.make)

@@ -248,7 +248,7 @@ const parsePdfToText = (stdout: string): Extracted => {
   return fromPages(rawPages.length, rawPages)
 }
 
-const extractPdfDarwin = Effect.fn("Attachment.extractPdfDarwin")(function*(file: string) {
+const extractPdfDarwin = Effect.fn("Attachment.extractPdfDarwin")(function*(file: Paths.File) {
   const stdout = yield* runExtractor("/usr/bin/osascript", ["-l", "JavaScript", "-e", PDFKIT_SCRIPT, file])
 
   return Option.flatMap(
@@ -257,7 +257,7 @@ const extractPdfDarwin = Effect.fn("Attachment.extractPdfDarwin")(function*(file
   )
 })
 
-const extractPdfToText = Effect.fn("Attachment.extractPdfToText")(function*(file: string) {
+const extractPdfToText = Effect.fn("Attachment.extractPdfToText")(function*(file: Paths.File) {
   const stdout = yield* runExtractor("pdftotext", ["-enc", "UTF-8", file, "-"])
 
   return Option.map(stdout, parsePdfToText)
@@ -267,12 +267,13 @@ const withTempInput = Effect.fn("Attachment.withTempInput")(
   function*(
     bytes: Uint8Array,
     suffix: string,
-    use: (file: string) => Effect.Effect<Extracted, never, ChildProcessSpawner.ChildProcessSpawner>
+    use: (file: Paths.File) => Effect.Effect<Extracted, never, ChildProcessSpawner.ChildProcessSpawner>
   ) {
     const fs = yield* FileSystem.FileSystem
 
     const temp = yield* fs.makeTempFileScoped({ prefix: "eld-google-", suffix }).pipe(
       Effect.tap((file) => fs.writeFile(file, bytes, { mode: 0o600 })),
+      Effect.map(Paths.File.make),
       Effect.option
     )
 
@@ -285,7 +286,7 @@ const extractPdf = (bytes: Uint8Array) =>
   withTempInput(
     bytes,
     ".pdf",
-    Effect.fn("Attachment.extractPdf")(function*(file: string) {
+    Effect.fn("Attachment.extractPdf")(function*(file: Paths.File) {
       if (process.platform === "darwin") {
         const viaKit = yield* extractPdfDarwin(file)
 
@@ -302,7 +303,7 @@ const extractDocument = (bytes: Uint8Array, suffix: string) =>
   withTempInput(
     bytes,
     suffix,
-    Effect.fn("Attachment.extractDocument")(function*(file: string) {
+    Effect.fn("Attachment.extractDocument")(function*(file: Paths.File) {
       if (process.platform !== "darwin") return Extracted.cases.Binary.make({})
 
       const stdout = yield* runExtractor("/usr/bin/textutil", ["-convert", "txt", "-stdout", file])

@@ -1,15 +1,13 @@
-import { Effect, FileSystem, Option, Path, Schema } from "effect"
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
+import { NodeHttpServer } from "@effect/platform-node"
+import { Context, Effect, FileSystem, Layer, Path, Schema } from "effect"
+import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { createServer } from "node:http"
 
 const ToolName = Schema.NonEmptyString.pipe(Schema.brand("FakeToolName"))
 
 const ToolArgs = Schema.String.pipe(Schema.brand("FakeToolArgs"))
 
 const ReplyText = Schema.String.pipe(Schema.brand("FakeReplyText"))
-
-const Port = Schema.Int.pipe(Schema.brand("FakeServerPort"))
-
-const decodeAddress = Schema.decodeUnknownOption(Schema.Struct({ port: Port }))
 
 const Step = Schema.TaggedUnion({
   ToolCall: { name: ToolName, argsJson: ToolArgs },
@@ -23,21 +21,10 @@ export const toolCall = (name: string, args: Readonly<Record<string, string>>): 
 
 export const reply = (text: string): ScriptedStep => Step.cases.Text.make({ text: ReplyText.make(text) })
 
-const readBody = (req: IncomingMessage): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const chunks: Array<Buffer> = []
-
-    req.on("data", (chunk: Buffer) => chunks.push(chunk))
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")))
-    req.on("error", reject)
-  })
-
-const writeSse = (res: ServerResponse, step: ScriptedStep, index: number) => {
-  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" })
-
+const sseBody = (step: ScriptedStep, index: number): string => {
   const id = `chatcmpl-${index}`
 
-  Step.match(step, {
+  return Step.match(step, {
     ToolCall: ({ name, argsJson }) => {
       const first = {
         id,
@@ -67,9 +54,7 @@ const writeSse = (res: ServerResponse, step: ScriptedStep, index: number) => {
         choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }]
       }
 
-      res.write(`data: ${JSON.stringify(first)}\n\n`)
-      res.write(`data: ${JSON.stringify(done)}\n\n`)
-      res.end("data: [DONE]\n\n")
+      return `data: ${JSON.stringify(first)}\n\ndata: ${JSON.stringify(done)}\n\ndata: [DONE]\n\n`
     },
     Text: ({ text }) => {
       const chunk = {
@@ -88,9 +73,7 @@ const writeSse = (res: ServerResponse, step: ScriptedStep, index: number) => {
         choices: [{ index: 0, delta: {}, finish_reason: "stop" }]
       }
 
-      res.write(`data: ${JSON.stringify(chunk)}\n\n`)
-      res.write(`data: ${JSON.stringify(done)}\n\n`)
-      res.end("data: [DONE]\n\n")
+      return `data: ${JSON.stringify(chunk)}\n\ndata: ${JSON.stringify(done)}\n\ndata: [DONE]\n\n`
     }
   })
 }
@@ -102,44 +85,34 @@ export const start = Effect.fn("FakeLlm.start")(function*(steps: ReadonlyArray<S
   const requests: Array<string> = []
   let cursor = 0
 
-  const server = yield* Effect.acquireRelease(
-    Effect.promise(() =>
-      new Promise<{ readonly port: number; readonly close: () => Promise<void> }>((resolve, reject) => {
-        const http = createServer(async (req, res) => {
-          const body = await readBody(req)
-
-          requests.push(body)
-
-          const step = steps[cursor] ?? reply("done")
-
-          cursor += 1
-          writeSse(res, step, cursor)
-        })
-
-        http.on("error", reject)
-        http.listen(0, "127.0.0.1", () => {
-          const address = decodeAddress(http.address())
-
-          if (Option.isNone(address)) {
-            reject(new Error("expected TCP address"))
-
-            return
-          }
-
-          resolve({
-            port: address.value.port,
-            close: () => new Promise<void>((done) => http.close(() => done()))
-          })
-        })
-      })
-    ),
-    ({ close }) => Effect.promise(close)
+  const serverContext = yield* Layer.build(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })).pipe(
+    Effect.orDie
   )
+
+  const server = Context.get(serverContext, HttpServer.HttpServer)
+
+  const handle = Effect.gen(function*() {
+    const request = yield* HttpServerRequest.HttpServerRequest
+    const body = yield* request.text
+
+    requests.push(body)
+
+    const step = steps[cursor] ?? reply("done")
+
+    cursor += 1
+
+    return HttpServerResponse.text(sseBody(step, cursor), {
+      contentType: "text/event-stream",
+      headers: { "cache-control": "no-cache" }
+    })
+  })
+
+  yield* server.serve(handle)
 
   const models = {
     providers: {
       fake: {
-        baseUrl: `http://127.0.0.1:${server.port}/v1`,
+        baseUrl: `${HttpServer.formatAddress(server.address)}/v1`,
         api: "openai-completions",
         apiKey: "test",
         models: [{

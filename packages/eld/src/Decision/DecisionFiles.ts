@@ -1,6 +1,8 @@
 import { Clock, Effect, FileSystem, Path, Schema } from "effect"
+import * as AtomicFile from "../AtomicFile.ts"
 import * as FileError from "../FileError.ts"
 import { Home } from "../Home.ts"
+import { File } from "../Paths.ts"
 import * as Signal from "../Signal/Signal.ts"
 import * as SignalFiles from "../Signal/SignalFiles.ts"
 import * as Time from "../Time.ts"
@@ -14,7 +16,7 @@ const file = Effect.fn("DecisionFiles.file")(function*() {
   const path = yield* Path.Path
   const home = yield* Home
 
-  return path.join(home.root, FILE)
+  return File.make(path.join(home.root, FILE))
 })
 
 const encode = (entries: ReadonlyArray<Decision.Entry>) =>
@@ -62,7 +64,6 @@ export const all = Effect.fn("DecisionFiles.all")(function*() {
 })
 
 export const prune = Effect.fn("DecisionFiles.prune")(function*() {
-  const fs = yield* FileSystem.FileSystem
   const target = yield* file()
   const now = Time.EpochMillis.make(yield* Clock.currentTimeMillis)
   const entries = yield* all()
@@ -70,10 +71,5 @@ export const prune = Effect.fn("DecisionFiles.prune")(function*() {
 
   if (kept.length === entries.length) return
 
-  const staged = `${target}.tmp`
-
-  yield* fs.writeFileString(staged, yield* encode(kept)).pipe(
-    Effect.andThen(fs.rename(staged, target)),
-    Effect.mapError(FileError.unwritable(target))
-  )
+  yield* AtomicFile.writeString(target, yield* encode(kept))
 })

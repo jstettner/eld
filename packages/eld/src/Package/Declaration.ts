@@ -43,25 +43,25 @@ interface Declared {
 const shortName = (name: string): Option.Option<Name> =>
   Schema.decodeUnknownOption(Name)(name.split("/").at(-1)?.toLowerCase())
 
-const packageFileOf = Effect.fn("Declaration.packageFileOf")(function*(from: string) {
+const packageFileOf = Effect.fn("Declaration.packageFileOf")(function*(from: Directory) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   let directory = from
 
   while (true) {
-    const candidate = path.join(directory, "package.json")
+    const candidate = File.make(path.join(directory, "package.json"))
 
     if (yield* fs.exists(candidate).pipe(Effect.orElseSucceed(() => false))) return Option.some(candidate)
 
     const parent = path.dirname(directory)
 
-    if (parent === directory) return Option.none<string>()
+    if (parent === directory) return Option.none<File>()
 
-    directory = parent
+    directory = Directory.make(parent)
   }
 })
 
-const declaredIn = Effect.fn("Declaration.declaredIn")(function*(file: string) {
+const declaredIn = Effect.fn("Declaration.declaredIn")(function*(file: File) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const text = yield* fs.readFileString(file).pipe(Effect.option)
@@ -83,7 +83,7 @@ const startDirectory = Effect.fn("Declaration.startDirectory")(function*(target:
   const resolved = path.resolve(target)
   const info = yield* fs.stat(resolved).pipe(Effect.option)
 
-  return Option.exists(info, (each) => each.type === "Directory") ? resolved : path.dirname(resolved)
+  return Directory.make(Option.exists(info, (each) => each.type === "Directory") ? resolved : path.dirname(resolved))
 })
 
 export const owner = Effect.fn("Declaration.owner")(function*(target: string) {
@@ -105,7 +105,7 @@ export const owner = Effect.fn("Declaration.owner")(function*(target: string) {
 
 const declared = Effect.fn("Declaration.declared")(function*(paths: ReadonlyArray<string>) {
   const path = yield* Path.Path
-  const files = yield* Effect.forEach(paths, (each) => packageFileOf(path.dirname(path.resolve(each))))
+  const files = yield* Effect.forEach(paths, (each) => packageFileOf(Directory.make(path.dirname(path.resolve(each)))))
   const unique = Array.dedupe(Array.getSomes(files))
   const each = yield* Effect.forEach(unique, declaredIn)
 
