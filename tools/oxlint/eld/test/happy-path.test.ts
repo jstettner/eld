@@ -27,35 +27,38 @@ export const implementations: Readonly<Record<string, Implementation>> = {
 `
 }
 
-const imports = `import { Route } from "@eld/core"
-import { Upstream } from "@eld/inference"
+const coreImports = `import { Route } from "@eld/core"
+import { expect, it } from "@effect/vitest"
+`
+
+const inferenceImports = `import { Upstream } from "@eld/inference"
 import { expect, it } from "@effect/vitest"
 `
 
 const fixed = {
-  "packages/core/test/Route/Input.test.ts": `${imports}
+  "packages/core/test/Route/Input.test.ts": `${coreImports}
 it("routes the sentinel", () => {
   expect(Route.isRouted(Route.resolve({ model: Route.SENTINEL_MODEL }))).toBe(true)
 })
 `,
-  "packages/core/test/Route/Dummy.test.ts": `${imports}
+  "packages/core/test/Route/Dummy.test.ts": `${coreImports}
 it("passes any other model through", () => {
   expect(Route.isRouted(Route.resolve({ model: "test/dummy-model" }))).toBe(false)
 })
 `,
-  "packages/core/test/Route/Behaviour.test.ts": `${imports}
+  "packages/core/test/Route/Behaviour.test.ts": `${coreImports}
 it("lists only sentinels", () => {
   expect(Route.models.data.length).toBeGreaterThan(0)
   expect(Route.models.data.every((model) => Route.isSentinel(model.id))).toBe(true)
 })
 `,
-  "packages/core/test/Route/Wire.test.ts": `${imports}
+  "packages/core/test/Route/Wire.test.ts": `${coreImports}
 it("never echoes the client's session", () => {
   // oxlint-disable-next-line eld/no-restated-constant -- wire contract: clients read the x-session-id response header
   expect(Route.responseHeaders(explicit)).not.toHaveProperty("x-session-id")
 })
 `,
-  "packages/inference/test/Upstream/Upstream.test.ts": `${imports}
+  "packages/inference/test/Upstream/Upstream.test.ts": `${inferenceImports}
 it("has an implementation for every upstream", () => {
   expect(Object.keys(Upstream.implementations).toSorted()).toEqual([...Upstream.UPSTREAMS].toSorted())
 })
@@ -127,6 +130,11 @@ import { snapshot } from "./Memory.ts"
 const runtime = ManagedRuntime.make(services)
 
 export const load = () => runtime.runPromise(snapshot)
+`,
+  "packages/apple-reminders/src/Boundary.ts": `import { Extension } from "@eld/sdk"
+import { File } from "eld/Paths"
+
+export const allowed = [Extension.Name.make("apple-reminders"), File.make("/tmp/helper")]
 `
 }
 
@@ -154,32 +162,32 @@ const wrong = {
     "eld(no-run-outside-entry)"
   ),
   "packages/core/test/Route/RestatedInput.test.ts": flagged(
-    `${imports}expect(Route.isRouted(Route.resolve({ model: "eld/auto" }))).toBe(true)\n`,
+    `${coreImports}expect(Route.isRouted(Route.resolve({ model: "eld/auto" }))).toBe(true)\n`,
     "eld(no-restated-constant)"
   ),
   "packages/core/test/Route/RestatedExpectation.test.ts": flagged(
-    `${imports}expect(Route.resolve(request).model).toBe("eld/auto")\n`,
+    `${coreImports}expect(Route.resolve(request).model).toBe("eld/auto")\n`,
     "eld(no-restated-constant)"
   ),
   "packages/core/test/Route/Circular.test.ts": flagged(
-    `${imports}expect(Route.resolve(request).model).toBe(Route.SENTINEL_MODEL)\n`,
+    `${coreImports}expect(Route.resolve(request).model).toBe(Route.SENTINEL_MODEL)\n`,
     "eld(no-constant-in-expectation)"
   ),
   "packages/core/test/Route/Pin.test.ts": flagged(
-    `${imports}expect(Route.SENTINEL_MODEL).toBe("eld/auto")\n`,
+    `${coreImports}expect(Route.SENTINEL_MODEL).toBe("eld/auto")\n`,
     "eld(no-constant-pin)",
     "eld(no-restated-constant)"
   ),
   "packages/core/test/Route/UnreasonedDisable.test.ts": flagged(
-    `${imports}// oxlint-disable-next-line eld/no-restated-constant\nexpect(Route.resolve(request).model).toBe("eld/auto")\n`,
+    `${coreImports}// oxlint-disable-next-line eld/no-restated-constant\nexpect(Route.resolve(request).model).toBe("eld/auto")\n`,
     "eld(require-wire-contract-reason)"
   ),
   "packages/core/test/Route/UnusedDisable.test.ts": flagged(
-    `${imports}// oxlint-disable-next-line eld/no-restated-constant -- wire contract: clients send it\nexpect(Route.resolve(request).model).toBe("test/dummy-model")\n`,
+    `${coreImports}// oxlint-disable-next-line eld/no-restated-constant -- wire contract: clients send it\nexpect(Route.resolve(request).model).toBe("test/dummy-model")\n`,
     "Unused oxlint-disable directive (no problems were reported)."
   ),
   "packages/inference/test/Upstream/Snapshot.test.ts": flagged(
-    `${imports}expect(Object.keys(Upstream.implementations)).toEqual(["openrouter"])\n`,
+    `${inferenceImports}expect(Object.keys(Upstream.implementations)).toEqual(["openrouter"])\n`,
     "eld(no-registry-snapshot)"
   ),
   "packages/inference/src/Upstream/StructLambda.ts": flagged(
@@ -198,6 +206,10 @@ const wrong = {
   "packages/bluebubbles/src/Within.ts": flagged(
     `import { Effect } from "effect"\nimport { HttpClient } from "effect/http"\nexport const client = HttpClient.HttpClient\nexport const within = (call: Effect.Effect<string>) => call.pipe(Effect.retry({ times: 2 }))\n`,
     "eld(prefer-http-client-retry)"
+  ),
+  "packages/apple-reminders/src/Cross.ts": flagged(
+    `import * as Note from "@eld/ontology/Note"\nexport const leak = Note\n`,
+    "eld(package-boundaries)"
   )
 }
 

@@ -49,6 +49,7 @@
     "eld/no-undefined-in-signatures": "error",
     "eld/reason-is-tagged-union": "error",
     "eld/only-effect-classes": "error",
+    "eld/package-boundaries": "error",
     "eld/no-types-mutable": "error",
     "eld/no-unknown-parameters": "error",
     "eld/no-tag-keyed-handlers": "error",
