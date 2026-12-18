@@ -10,6 +10,7 @@ import { noTypesMutableRule } from "./rules/no-types-mutable.ts"
 import { noUndefinedInSignaturesRule } from "./rules/no-undefined-in-signatures.ts"
 import { noUnknownParametersRule } from "./rules/no-unknown-parameters.ts"
 import { onlyEffectClassesRule } from "./rules/only-effect-classes.ts"
+import { packageBoundariesRule } from "./rules/package-boundaries.ts"
 import { preferBrandRule } from "./rules/prefer-brand.ts"
 import { preferBrandedIdRule } from "./rules/prefer-branded-id.ts"
 import { preferHttpClientRetryRule } from "./rules/prefer-http-client-retry.ts"
@@ -30,6 +31,7 @@ export default eslintCompatPlugin({
     "no-undefined-in-signatures": noUndefinedInSignaturesRule,
     "no-unknown-parameters": noUnknownParametersRule,
     "only-effect-classes": onlyEffectClassesRule,
+    "package-boundaries": packageBoundariesRule,
     "prefer-brand": preferBrandRule,
     "prefer-branded-id": preferBrandedIdRule,
     "prefer-http-client-retry": preferHttpClientRetryRule,
