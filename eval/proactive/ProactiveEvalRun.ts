@@ -32,6 +32,7 @@ import * as DecisionFiles from "eld/Decision/DecisionFiles"
 import { extension as decisions } from "eld/Decision/extension"
 import * as Environment from "eld/Environment/Environment"
 import { Home } from "eld/Home"
+import * as Declaration from "eld/Package/Declaration"
 import { Directory, File } from "eld/Paths"
 import * as Calibration from "eld/Signal/Calibration"
 import * as Signal from "eld/Signal/Signal"
@@ -45,13 +46,13 @@ const fixture = fileURLToPath(new URL("../vault", import.meta.url))
 
 const shippedSkill = fileURLToPath(new URL("../../packages/ontology/skills/ontology", import.meta.url))
 
-const shippedGuide = fileURLToPath(new URL("../../packages/ontology/signals/remind.md", import.meta.url))
+const shippedGoogleSkill = fileURLToPath(new URL("../../packages/google/skills/google", import.meta.url))
 
-const shippedGuides: Readonly<Record<string, File>> = {
-  "google/calendar": File.make(fileURLToPath(new URL("../../packages/google/signals/calendar.md", import.meta.url))),
-  "google/ended": File.make(fileURLToPath(new URL("../../packages/google/signals/ended.md", import.meta.url))),
-  "google/upcoming": File.make(fileURLToPath(new URL("../../packages/google/signals/upcoming.md", import.meta.url)))
-}
+const shippedRemindersSkill = fileURLToPath(
+  new URL("../../packages/apple-reminders/skills/apple-reminders", import.meta.url)
+)
+
+const shippedGuide = fileURLToPath(new URL("../../packages/ontology/signals/remind.md", import.meta.url))
 
 const ZONE = Time.Zone.make("America/New_York")
 
@@ -68,6 +69,25 @@ description: "Calendar rules: which calendar is which, and bot-owned blocks for 
 - **Bot-owned blocks:** when the user asks to block time or mentions a concrete plan, create an event on \`primary\` and invite them: \`personal@example.test\` for personal plans, \`work@northpaw.dev\` for work.
 - Before creating a block, list their calendars for that day with \`calendar_list\`.
 - Work blocks: terse titles and no description when the user asks for that.
+`
+
+const localRemindersSkill = `---
+name: daily-reminders
+description: "Daily reminders workbench rules: Today list backed by ontology/tasks/, scope confirmation before materializing, completion reconciliation, manual-add triage, and rollover pruning. Use before planning today's focus or changing Apple Reminders."
+---
+
+# Daily Reminders Workbench
+
+- \`Today\` is the user's daily workbench list in Apple Reminders, backed by \`ontology/tasks/\`.
+- **Propose before materializing:** when the user asks what to focus on today, inspect open tasks in \`ontology/tasks/\` and today's calendar, propose a concrete shortlist, and never call \`reminders_add\` until the user confirms today's scope.
+- **Confirmed scope:** once the user confirms which items belong on today's list, materialize only the confirmed items onto \`Today\` with \`reminders_add\`.
+- **Completed reminders (\`apple-reminders/completed\`):** read the completed reminder with \`reminders_list\` (\`includeCompleted: true\`) and inspect the matching task in \`ontology/tasks/\`:
+  - If it maps 1:1 to a single-step task that is unambiguously finished, mark the task \`Status: done\` quietly (\`silent\`) and do not text.
+  - If it is clearly a partial step on a multi-step task, log progress and keep the task \`Status: open\`.
+  - Whenever there is ambiguity about whether a broader commitment is complete, keep the task \`Status: open\`, text a concise clarifying question with \`send_message\`, and record \`asked\` on the signal's subject.
+- **Manually added reminders (\`apple-reminders/added\`):** read the added reminders with \`reminders_list\`. Quietly capture real commitments (deadlines, deliverables, follow-ups) into \`ontology/tasks/\` as open tasks; leave trivial one-off errands (such as picking up dry cleaning) out of the vault. Stay silent (\`silent\`).
+- **Edited reminders (\`apple-reminders/updated\`):** read the edited reminder with \`reminders_list\` and inspect any matching task in \`ontology/tasks/\`. If the edit is a straightforward due-date or detail update, update the task quietly (\`silent\`). If the edit changes the commitment's scope in a way that leaves open deliverables or next steps unclear, keep the task \`Status: open\`, log the edited scope, text a concise clarifying question with \`send_message\`, and record \`asked\` on the signal's subject.
+- **Rollover and pruning:** when the user drops or defers an item from \`Today\`, remove it with \`reminders_remove\` (never \`reminders_complete\`) and keep the underlying commitment \`Status: open\` in \`ontology/tasks/\`.
 `
 
 class RemindEvalFailed extends Schema.TaggedError<RemindEvalFailed>()("RemindEvalFailed", { cause: Schema.Defect() }) {
@@ -154,6 +174,300 @@ const UpdateCall = Schema.Struct({
 const DeleteCall = Schema.Struct({
   id: RemindEval.EventId,
   calendar: Schema.optionalKey(RemindEval.CalendarAddress)
+})
+
+const ReminderIncludeCompleted = Schema.Boolean.pipe(Schema.brand("EvalReminderIncludeCompleted"))
+
+const RemindersListCall = Schema.Struct({
+  list: Schema.optionalKey(RemindEval.ReminderList),
+  includeCompleted: Schema.optionalKey(ReminderIncludeCompleted)
+})
+
+const RemindersAddCall = Schema.Struct({
+  title: RemindEval.ReminderTitle,
+  list: Schema.optionalKey(RemindEval.ReminderList),
+  notes: Schema.optionalKey(RemindEval.ReminderNotes),
+  url: Schema.optionalKey(RemindEval.ReminderUrl),
+  due: Schema.optionalKey(RemindEval.ReminderDue),
+  priority: Schema.optionalKey(RemindEval.ReminderPriority)
+})
+
+const RemindersUpdateCall = Schema.Struct({
+  id: RemindEval.ReminderId,
+  list: Schema.optionalKey(RemindEval.ReminderList),
+  title: Schema.optionalKey(RemindEval.ReminderTitle),
+  notes: Schema.optionalKey(Schema.NullOr(RemindEval.ReminderNotes)),
+  url: Schema.optionalKey(Schema.NullOr(RemindEval.ReminderUrl)),
+  due: Schema.optionalKey(Schema.NullOr(RemindEval.ReminderDue)),
+  priority: Schema.optionalKey(RemindEval.ReminderPriority)
+})
+
+const RemindersCompleteCall = Schema.Struct({
+  id: RemindEval.ReminderId,
+  list: Schema.optionalKey(RemindEval.ReminderList),
+  completed: Schema.optionalKey(RemindEval.ReminderCompleted)
+})
+
+const RemindersRemoveCall = Schema.Struct({
+  id: RemindEval.ReminderId,
+  list: Schema.optionalKey(RemindEval.ReminderList)
+})
+
+const defaultReminderList = RemindEval.ReminderList.make("Today")
+
+const formatReminder = (reminder: RemindEval.ReminderItem) => ({
+  id: reminder.id,
+  list: reminder.list,
+  title: reminder.title,
+  notes: reminder.notes === "" ? undefined : reminder.notes,
+  url: reminder.url === "" ? undefined : reminder.url,
+  due: reminder.due,
+  priority: reminder.priority,
+  completed: reminder.completed
+})
+
+const reminderListParam = Type.Optional(
+  Type.String({ description: "Configured Reminders list name; defaults to the first configured list" })
+)
+
+const reminderPriorityParam = Type.Optional(
+  Type.Union([Type.Literal("none"), Type.Literal("low"), Type.Literal("medium"), Type.Literal("high")], {
+    description: "Reminder priority"
+  })
+)
+
+const nullableReminderString = (description: string) =>
+  Type.Optional(Type.Union([Type.String(), Type.Null()], { description }))
+
+const findReminderIndex = (
+  reminders: ReadonlyArray<RemindEval.ReminderItem>,
+  id: RemindEval.ReminderId,
+  list: RemindEval.ReminderList
+) => reminders.findIndex((item) => item.id === id && item.list === list)
+
+const resolveReminderList = (
+  allowedLists: ReadonlyArray<RemindEval.ReminderList>,
+  requested: Option.Option<RemindEval.ReminderList>
+): RemindEval.ReminderList =>
+  Option.match(requested, {
+    onNone: () => defaultReminderList,
+    onSome: (list) => {
+      if (!allowedLists.includes(list)) {
+        throw new Error(`Reminders list "${list}" is not allowed (configured: ${allowedLists.join(", ")})`)
+      }
+
+      return list
+    }
+  })
+
+const selectReminderLists = (
+  allowedLists: ReadonlyArray<RemindEval.ReminderList>,
+  requested: Option.Option<RemindEval.ReminderList>
+): ReadonlyArray<RemindEval.ReminderList> =>
+  Option.match(requested, {
+    onNone: () => allowedLists,
+    onSome: (list) => [resolveReminderList(allowedLists, Option.some(list))]
+  })
+
+const remindersExtension = (reminders: Array<RemindEval.ReminderItem>): InlineExtension => ({
+  name: "eval-reminders",
+  hidden: true,
+  factory: (pi) => {
+    let created = 0
+    const allowedLists = Array.dedupe([defaultReminderList, ...reminders.map((item) => item.list)])
+
+    pi.registerTool({
+      name: "reminders_list",
+      label: "List reminders",
+      description:
+        "List reminders from the configured Apple Reminders lists. Leave out `list` to read every configured list.",
+      parameters: Type.Object({
+        list: Type.Optional(
+          Type.String({
+            description: "Only read this configured Reminders list; leave out for every configured list"
+          })
+        ),
+        includeCompleted: Type.Optional(
+          Type.Boolean({ description: "Include completed reminders; default false" })
+        )
+      }),
+      async execute(_id, params) {
+        const parsed = Schema.decodeResult(RemindersListCall)(params)
+
+        if (Result.isFailure(parsed)) throw new Error(parsed.failure.message)
+
+        const lists = selectReminderLists(allowedLists, Option.fromUndefinedOr(parsed.success.list))
+        const includeCompleted = parsed.success.includeCompleted ?? ReminderIncludeCompleted.make(false)
+
+        const matching = reminders.filter(
+          (item) => lists.includes(item.list) && (includeCompleted || !item.completed)
+        )
+
+        return {
+          content: [{
+            type: "text",
+            text: JSON.stringify({ lists, reminders: matching.map(formatReminder) }, null, 2)
+          }],
+          details: undefined
+        }
+      }
+    })
+
+    pi.registerTool({
+      name: "reminders_add",
+      label: "Add reminder",
+      description: "Create a reminder in a configured Apple Reminders list.",
+      parameters: Type.Object({
+        title: Type.String({ description: "Reminder title" }),
+        list: reminderListParam,
+        notes: Type.Optional(Type.String({ description: "Reminder notes" })),
+        url: Type.Optional(Type.String({ description: "Reminder URL" })),
+        due: Type.Optional(
+          Type.String({
+            description: "Due date (YYYY-MM-DD) or timestamp with offset (YYYY-MM-DDTHH:MM:SS-05:00)"
+          })
+        ),
+        priority: reminderPriorityParam
+      }),
+      async execute(_id, params) {
+        const parsed = Schema.decodeResult(RemindersAddCall)(params)
+
+        if (Result.isFailure(parsed)) throw new Error(parsed.failure.message)
+
+        const targetList = resolveReminderList(allowedLists, Option.fromUndefinedOr(parsed.success.list))
+
+        created += 1
+
+        const reminder: RemindEval.ReminderItem = {
+          id: RemindEval.ReminderId.make(`created-rem-${created}`),
+          list: targetList,
+          title: parsed.success.title,
+          notes: parsed.success.notes,
+          url: parsed.success.url,
+          due: parsed.success.due,
+          priority: parsed.success.priority ?? "none",
+          completed: RemindEval.ReminderCompleted.make(false)
+        }
+
+        reminders.push(reminder)
+
+        return {
+          content: [{ type: "text", text: JSON.stringify(formatReminder(reminder), null, 2) }],
+          details: undefined
+        }
+      }
+    })
+
+    pi.registerTool({
+      name: "reminders_update",
+      label: "Update reminder",
+      description:
+        "Update fields on a reminder in a configured Apple Reminders list. Changes only the fields given; pass null for notes, url, or due to clear them.",
+      parameters: Type.Object({
+        id: Type.String({ description: "Reminder id" }),
+        list: reminderListParam,
+        title: Type.Optional(Type.String({ description: "Reminder title" })),
+        notes: nullableReminderString("Reminder notes, or null to clear"),
+        url: nullableReminderString("Reminder URL, or null to clear"),
+        due: nullableReminderString("Due date (YYYY-MM-DD), timestamp with offset, or null to clear"),
+        priority: reminderPriorityParam
+      }),
+      async execute(_id, params) {
+        const parsed = Schema.decodeResult(RemindersUpdateCall)(params)
+
+        if (Result.isFailure(parsed)) throw new Error(parsed.failure.message)
+
+        const targetList = resolveReminderList(allowedLists, Option.fromUndefinedOr(parsed.success.list))
+        const index = findReminderIndex(reminders, parsed.success.id, targetList)
+
+        if (index < 0) throw new Error(`no reminder ${parsed.success.id}`)
+
+        const current = reminders[index]
+
+        const updated: RemindEval.ReminderItem = {
+          id: current.id,
+          list: current.list,
+          title: parsed.success.title ?? current.title,
+          notes: parsed.success.notes === undefined ? current.notes : parsed.success.notes ?? undefined,
+          url: parsed.success.url === undefined ? current.url : parsed.success.url ?? undefined,
+          due: parsed.success.due === undefined ? current.due : parsed.success.due ?? undefined,
+          priority: parsed.success.priority ?? current.priority,
+          completed: current.completed
+        }
+
+        reminders[index] = updated
+
+        return {
+          content: [{ type: "text", text: JSON.stringify(formatReminder(updated), null, 2) }],
+          details: undefined
+        }
+      }
+    })
+
+    pi.registerTool({
+      name: "reminders_complete",
+      label: "Complete reminder",
+      description: "Mark a reminder in a configured Apple Reminders list as completed or open.",
+      parameters: Type.Object({
+        id: Type.String({ description: "Reminder id" }),
+        list: reminderListParam,
+        completed: Type.Optional(
+          Type.Boolean({ description: "Whether the reminder is completed; default true" })
+        )
+      }),
+      async execute(_id, params) {
+        const parsed = Schema.decodeResult(RemindersCompleteCall)(params)
+
+        if (Result.isFailure(parsed)) throw new Error(parsed.failure.message)
+
+        const targetList = resolveReminderList(allowedLists, Option.fromUndefinedOr(parsed.success.list))
+        const index = findReminderIndex(reminders, parsed.success.id, targetList)
+
+        if (index < 0) throw new Error(`no reminder ${parsed.success.id}`)
+
+        const current = reminders[index]
+
+        const updated: RemindEval.ReminderItem = {
+          ...current,
+          completed: parsed.success.completed ?? RemindEval.ReminderCompleted.make(true)
+        }
+
+        reminders[index] = updated
+
+        return {
+          content: [{ type: "text", text: JSON.stringify(formatReminder(updated), null, 2) }],
+          details: undefined
+        }
+      }
+    })
+
+    pi.registerTool({
+      name: "reminders_remove",
+      label: "Remove reminder",
+      description: "Delete a reminder from a configured Apple Reminders list.",
+      parameters: Type.Object({
+        id: Type.String({ description: "Reminder id" }),
+        list: reminderListParam
+      }),
+      async execute(_id, params) {
+        const parsed = Schema.decodeResult(RemindersRemoveCall)(params)
+
+        if (Result.isFailure(parsed)) throw new Error(parsed.failure.message)
+
+        const targetList = resolveReminderList(allowedLists, Option.fromUndefinedOr(parsed.success.list))
+        const index = findReminderIndex(reminders, parsed.success.id, targetList)
+
+        if (index < 0) throw new Error(`no reminder ${parsed.success.id}`)
+
+        reminders.splice(index, 1)
+
+        return {
+          content: [{ type: "text", text: JSON.stringify({ id: parsed.success.id }, null, 2) }],
+          details: undefined
+        }
+      }
+    })
+  }
 })
 
 const formatEvent = (event: RemindEval.CalendarEvent) => ({
@@ -469,6 +783,7 @@ const calibrationFor = (
   directory: Directory,
   notes: Readonly<Record<Conventions.VaultPath, Note.Text>>,
   signals: ReadonlyArray<Signal.Signal>,
+  guides: ReadonlyArray<Declaration.Guide>,
   guide: File
 ): Calibration.Calibration => {
   const has = (relative: string) => relative in notes
@@ -477,7 +792,7 @@ const calibrationFor = (
     general: { file: Calibration.general(directory), written: Calibration.Written.make(has("general.md")) },
     kinds: Calibration.kinds(signals).map((kind) => ({
       kind,
-      guide: kind === "ontology/remind" ? guide : shippedGuides[kind],
+      guide: kind === "ontology/remind" ? guide : Option.getOrUndefined(Calibration.guideOf(guides, kind)),
       notes: {
         file: Calibration.notesOf(directory, kind),
         written: Calibration.Written.make(has(`${kind}.md`))
@@ -498,12 +813,17 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "ontology-remind-eval-" }).pipe(Effect.mapError(failed))
   const vault = path.join(root, "ontology")
   const calendarSkillDir = path.join(root, "skills", "calendar")
+  const remindersSkillDir = path.join(root, "skills", "daily-reminders")
   const home = homeAt(root, path)
   const homeLayer = Layer.succeed(Home, home)
 
   yield* fs.copy(fixture, vault).pipe(Effect.mapError(failed))
   yield* fs.makeDirectory(calendarSkillDir, { recursive: true }).pipe(
     Effect.andThen(fs.writeFileString(path.join(calendarSkillDir, "SKILL.md"), localCalendarSkill)),
+    Effect.mapError(failed)
+  )
+  yield* fs.makeDirectory(remindersSkillDir, { recursive: true }).pipe(
+    Effect.andThen(fs.writeFileString(path.join(remindersSkillDir, "SKILL.md"), localRemindersSkill)),
     Effect.mapError(failed)
   )
   yield* Effect.forEach(
@@ -519,6 +839,13 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
 
   const started = yield* Clock.currentTimeMillis
   const shift = started - scenario.at - 1000
+
+  const guides = yield* Declaration.guides([
+    Skill.directory,
+    skill,
+    shippedGoogleSkill,
+    shippedRemindersSkill
+  ])
 
   const prompts: ReadonlyArray<string> = yield* RemindEval.Mode.match(scenario.mode, {
     Wake: ({ jobPrompt, signals, priorDecisions, calibration }) =>
@@ -536,7 +863,7 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
           Calibration.prompt(
             jobPrompt,
             signals,
-            calibrationFor(home.calibration, calibration, signals, File.make(guide)),
+            calibrationFor(home.calibration, calibration, signals, guides, File.make(guide)),
             priorDecisions,
             EVAL_ZONE
           )
@@ -549,6 +876,7 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
   const before = yield* EvalRun.snapshot(vault).pipe(Effect.mapError(failed))
   const index = yield* Skill.index()
   const events: Array<RemindEval.CalendarEvent> = [...scenario.events]
+  const reminders: Array<RemindEval.ReminderItem> = [...scenario.reminders]
   const messages: Array<RemindEval.SentMessage> = []
 
   const { reply, tools } = yield* Effect.acquireUseRelease(
@@ -558,6 +886,7 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
           environmentExtension(runKind, home.root, index, scenario.at),
           decisions(runKind, home, { zone: ZONE }),
           calendarExtension(events),
+          remindersExtension(reminders),
           ...(RemindEval.Mode.guards.Wake(scenario.mode) ? [sendMessageExtension(home, messages)] : [])
         ]
 
@@ -569,7 +898,14 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
           noPromptTemplates: true,
           noThemes: true,
           noContextFiles: true,
-          additionalSkillPaths: [Skill.directory, skill, calendarSkillDir],
+          additionalSkillPaths: [
+            Skill.directory,
+            skill,
+            shippedGoogleSkill,
+            shippedRemindersSkill,
+            calendarSkillDir,
+            remindersSkillDir
+          ],
           extensionFactories: [
             (pi) => Upkeep.watch(pi, Effect.succeed(Directory.make(vault))),
             ...extensions
@@ -655,6 +991,7 @@ export const run = Effect.fn("RemindEvalRun.run")(function*(
     decisions: recorded,
     tools,
     events,
+    reminders,
     reply: Thread.Reply.make(reply)
   }
 
