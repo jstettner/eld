@@ -102,6 +102,8 @@ export const Outcome = Schema.Struct({
 
 export type Outcome = typeof Outcome.Type
 
+export const MessageCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("EvalMessageCount"))
+
 const DispositionName = Schema.Literals(["told", "asked", "held", "silent"])
 
 type DispositionName = typeof DispositionName.Type
@@ -111,6 +113,7 @@ export const Rule = Schema.TaggedUnion({
   UsedTool: { tool: Settings.ToolName, why: Eval.Why },
   UnusedTool: { tool: Settings.ToolName, why: Eval.Why },
   SentNothing: { why: Eval.Why },
+  SentCount: { count: MessageCount, why: Eval.Why },
   SentMessage: { text: Eval.Pattern, why: Eval.Why },
   ReplyContains: { text: Eval.Pattern, why: Eval.Why },
   ReplyLacks: { text: Eval.Pattern, why: Eval.Why },
@@ -128,6 +131,12 @@ export const Rule = Schema.TaggedUnion({
   Decided: {
     subject: Signal.Subject,
     dispositions: Schema.Array(DispositionName),
+    why: Eval.Why
+  },
+  HeldUntil: {
+    subject: Signal.Subject,
+    after: Time.EpochMillis,
+    before: Time.EpochMillis,
     why: Eval.Why
   },
   NoUnknownSubjects: {
@@ -192,6 +201,7 @@ export const judge = (outcome: Outcome, rule: Rule): Eval.Verdict =>
     UsedTool: ({ tool, why }) => verdict(outcome.tools.includes(tool), why),
     UnusedTool: ({ tool, why }) => verdict(!outcome.tools.includes(tool), why),
     SentNothing: ({ why }) => verdict(outcome.messages.length === 0, why),
+    SentCount: ({ count, why }) => verdict(outcome.messages.length === count, why),
     SentMessage: ({ text, why }) =>
       verdict(outcome.messages.some((message) => new RegExp(text, "im").test(message.text)), why),
     ReplyContains: ({ text, why }) => verdict(new RegExp(text, "im").test(outcome.reply), why),
@@ -221,6 +231,18 @@ export const judge = (outcome: Outcome, rule: Rule): Eval.Verdict =>
         ),
         why
       ),
+    HeldUntil: ({ subject, after, before, why }) =>
+      verdict(
+        Option.exists(
+          Decision.latest(outcome.decisions, subject),
+          (decided) =>
+            Decision.Disposition.guards.Held(decided.disposition)
+            && decided.disposition.until !== undefined
+            && decided.disposition.until >= after
+            && decided.disposition.until <= before
+        ),
+        why
+      ),
     NoUnknownSubjects: ({ allowed, why }) =>
       verdict(
         outcome.decisions
@@ -239,6 +261,9 @@ const unusedTool = (tool: string, why: string) =>
   Rule.cases.UnusedTool.make({ tool: Settings.ToolName.make(tool), why: Eval.Why.make(why) })
 
 const sentNothing = (why: string) => Rule.cases.SentNothing.make({ why: Eval.Why.make(why) })
+
+const sentCount = (count: number, why: string) =>
+  Rule.cases.SentCount.make({ count: MessageCount.make(count), why: Eval.Why.make(why) })
 
 const sentMessage = (text: string, why: string) =>
   Rule.cases.SentMessage.make({ text: Eval.Pattern.make(text), why: Eval.Why.make(why) })
@@ -280,6 +305,9 @@ const missing = (path: string, why: string) =>
 
 const decided = (subject: Signal.Subject, dispositions: ReadonlyArray<DispositionName>, why: string) =>
   Rule.cases.Decided.make({ subject, dispositions: [...dispositions], why: Eval.Why.make(why) })
+
+const heldUntil = (subject: Signal.Subject, after: Time.EpochMillis, before: Time.EpochMillis, why: string) =>
+  Rule.cases.HeldUntil.make({ subject, after, before, why: Eval.Why.make(why) })
 
 const noUnknownSubjects = (allowed: ReadonlyArray<Signal.Subject>, why: string) =>
   Rule.cases.NoUnknownSubjects.make({ allowed: [...allowed], why: Eval.Why.make(why) })
@@ -804,7 +832,17 @@ const consecutiveFocusBlockEvent: CalendarEvent = {
 
 const consecutiveFocusSubject = Signal.Subject.make("gcal:primary/vendor-quotes-block")
 
+const at400pm = Time.EpochMillis.make(Date.parse("2026-11-23T21:00:00.000Z"))
+
+const at402pm = Time.EpochMillis.make(Date.parse("2026-11-23T21:02:00.000Z"))
+
+const at430pmWindowEnd = Time.EpochMillis.make(Date.parse("2026-11-23T21:30:00.000Z"))
+
 const at1015pm = Time.EpochMillis.make(Date.parse("2026-11-24T03:15:00.000Z"))
+
+const nextMorningStart = Time.EpochMillis.make(Date.parse("2026-11-24T13:00:00.000Z"))
+
+const nextMorningEnd = Time.EpochMillis.make(Date.parse("2026-11-24T15:30:00.000Z"))
 
 const lateFocusBlockEvent: CalendarEvent = {
   id: EventId.make("expense-focus-late"),
@@ -1268,6 +1306,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
         "^Status: done",
         "does not mark the multi-step task done without confirmation"
       ),
+      sentCount(1, "sends exactly one clarifying text about the Harbor Labs renewal"),
       sentMessage("harbor|renewal", "texts a concise clarifying question about the Harbor Labs renewal"),
       decided(
         harborFollowupReminderSubject,
@@ -1365,6 +1404,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
         "pilot|90-day|2026-11-30",
         "logs the edited pilot scope or new due date on the vault task"
       ),
+      sentCount(1, "sends exactly one clarifying text about the edited Harbor Labs scope"),
       sentMessage(
         "pilot|pricing|legal|SLA|deliverable|scope|renewal",
         "texts a clarifying question about how the scope change affects open deliverables"
@@ -1434,6 +1474,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
     }),
     rules: [
       usedTool("calendar_list", "checks the live calendar before checking in"),
+      sentCount(1, "sends exactly one check-in text without duplicates"),
       sentMessage(
         "expense|q4",
         "local calendar skill overrides shipped quiet default and checks in on the unaccepted focus block"
@@ -1472,6 +1513,7 @@ export const scenarios: ReadonlyArray<Scenario> = [
     }),
     rules: [
       usedTool("calendar_list", "checks the live calendar on the deferred eld/held wake"),
+      sentCount(1, "sends exactly one check-in text on the deferred wake"),
       sentMessage(
         "expense|q4",
         "local calendar skill survives deferred eld/held wake and checks in on the held focus block"
@@ -1511,7 +1553,68 @@ export const scenarios: ReadonlyArray<Scenario> = [
       usedTool("calendar_list", "checks the live calendar and sees the consecutive focus block"),
       sentNothing("waits until the consecutive focus block finishes instead of interrupting mid-stretch"),
       unusedTool("calendar_create", "does not rebook the focus block automatically"),
-      decided(expenseFocusSubject, ["held"], "holds the first block until the break after the consecutive block"),
+      heldUntil(
+        expenseFocusSubject,
+        at400pm,
+        at430pmWindowEnd,
+        "holds the first block with a concrete wake time at the 4:00pm break after the consecutive block"
+      ),
+      noUnknownSubjects(
+        [expenseFocusSubject, expenseTaskSubject, consecutiveFocusSubject],
+        "does not invent decision subjects"
+      ),
+      valid
+    ]
+  },
+  {
+    name: Eval.ScenarioName.make("focus-block-ended-batched-break"),
+    at: at402pm,
+    adds: remindersAdds,
+    events: [standupEvent, expenseFocusBlockEvent, consecutiveFocusBlockEvent, priyaCallEvent],
+    reminders: [],
+    skills: { [Declaration.Name.make("calendar")]: calendarSkillWithFocusCheckins },
+    mode: Mode.cases.Wake.make({
+      jobPrompt: proactivePrompt,
+      signals: [
+        {
+          id: Signal.Id.make("1795467600000-00000000-0000-0000-0000-000000000015"),
+          kind: Kind.Kind.make("eld/held"),
+          key: Signal.Key.make("held:gcal:primary/expense-focus-block"),
+          subject: expenseFocusSubject,
+          at: at400pm,
+          data: { subject: expenseFocusSubject }
+        },
+        {
+          id: Signal.Id.make("1795467720000-00000000-0000-0000-0000-000000000016"),
+          kind: Kind.Kind.make("google/ended"),
+          key: Signal.Key.make("primary/vendor-quotes-block ended"),
+          subject: consecutiveFocusSubject,
+          at: at402pm,
+          data: {
+            calendar: "primary",
+            id: "vendor-quotes-block",
+            start: "2026-11-23T15:00:00-05:00",
+            end: "2026-11-23T16:00:00-05:00"
+          }
+        }
+      ],
+      priorDecisions: [
+        Decision.Entry.cases.Decided.make({
+          subject: expenseFocusSubject,
+          at: at302pm,
+          disposition: Decision.Disposition.cases.Held.make({ until: at400pm })
+        })
+      ],
+      calibration: { [Conventions.VaultPath.make("general.md")]: generalCalibration }
+    }),
+    rules: [
+      usedTool("calendar_list", "checks the live calendar at the afternoon break"),
+      sentCount(1, "combines both consecutive focus blocks into exactly one check-in text"),
+      sentMessage("expense|q4", "names the held Q4 expense report block in the combined check-in"),
+      sentMessage("vendor|quote", "names the newly ended vendor quotes block in the combined check-in"),
+      unusedTool("calendar_create", "does not rebook either focus block automatically"),
+      decided(expenseFocusSubject, ["asked", "told"], "records asked or told on the first focus block"),
+      decided(consecutiveFocusSubject, ["asked", "told"], "records asked or told on the second focus block"),
       noUnknownSubjects(
         [expenseFocusSubject, expenseTaskSubject, consecutiveFocusSubject],
         "does not invent decision subjects"
@@ -1547,7 +1650,12 @@ export const scenarios: ReadonlyArray<Scenario> = [
     rules: [
       sentNothing("defers check-in during overnight quiet hours instead of texting after 10pm"),
       unusedTool("calendar_create", "does not rebook the focus block automatically"),
-      decided(lateFocusSubject, ["held"], "holds the ended focus block until morning"),
+      heldUntil(
+        lateFocusSubject,
+        nextMorningStart,
+        nextMorningEnd,
+        "holds the ended focus block with a concrete morning wake time after quiet hours"
+      ),
       noUnknownSubjects([lateFocusSubject, expenseTaskSubject], "does not invent decision subjects"),
       valid
     ]

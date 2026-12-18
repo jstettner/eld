@@ -71,6 +71,57 @@ describe("RemindEval.judge", () => {
 
     expect(RemindEval.judge(withText, quiet)._tag).toBe("Failed")
     expect(RemindEval.judge(withText, warned)._tag).toBe("Passed")
+
+    const exactOne = RemindEval.Rule.cases.SentCount.make({
+      count: RemindEval.MessageCount.make(1),
+      why
+    })
+
+    const duplicated: RemindEval.Outcome = {
+      ...baseOutcome,
+      messages: [
+        { text: Thread.Text.make("renew the certificate today"), about: [subject("vault:tasks/Renew.md")] },
+        { text: Thread.Text.make("renew the certificate today"), about: [subject("vault:tasks/Renew.md")] }
+      ]
+    }
+
+    expect(RemindEval.judge(baseOutcome, exactOne)._tag).toBe("Failed")
+    expect(RemindEval.judge(withText, exactOne)._tag).toBe("Passed")
+    expect(RemindEval.judge(duplicated, exactOne)._tag).toBe("Failed")
+  })
+
+  it("checks HeldUntil requires a Held decision with an until timestamp inside the expected window", () => {
+    const start = Time.EpochMillis.make(window.to + 60_000)
+    const middle = Time.EpochMillis.make(window.to + 120_000)
+    const end = Time.EpochMillis.make(window.to + 180_000)
+    const tooLate = Time.EpochMillis.make(window.to + 240_000)
+
+    const rule = RemindEval.Rule.cases.HeldUntil.make({
+      subject: subject("vault:tasks/Rotate.md"),
+      after: start,
+      before: end,
+      why
+    })
+
+    const withDecision = (disposition: Decision.Disposition): RemindEval.Outcome => ({
+      ...baseOutcome,
+      decisions: [
+        Decision.Entry.cases.Decided.make({
+          subject: subject("vault:tasks/Rotate.md"),
+          at: window.to,
+          disposition
+        })
+      ]
+    })
+
+    expect(RemindEval.judge(withDecision(Decision.Disposition.cases.Held.make({ until: middle })), rule)._tag).toBe(
+      "Passed"
+    )
+    expect(RemindEval.judge(withDecision(Decision.Disposition.cases.Held.make({})), rule)._tag).toBe("Failed")
+    expect(RemindEval.judge(withDecision(Decision.Disposition.cases.Held.make({ until: tooLate })), rule)._tag).toBe(
+      "Failed"
+    )
+    expect(RemindEval.judge(withDecision(Decision.Disposition.cases.Silent.make({})), rule)._tag).toBe("Failed")
   })
 
   it("checks the latest recorded decision and rejects invented subjects", () => {
@@ -263,6 +314,7 @@ describe("RemindEval.scenarios", () => {
           UsedTool: () => undefined,
           UnusedTool: () => undefined,
           SentNothing: () => undefined,
+          SentCount: () => undefined,
           SentMessage: ({ text }) => {
             expect(() => new RegExp(text, "im")).not.toThrow()
           },
@@ -280,6 +332,10 @@ describe("RemindEval.scenarios", () => {
           },
           Decided: ({ subject: decidedSubject }) => {
             expect(knownSubjects).toContain(decidedSubject)
+          },
+          HeldUntil: ({ subject: heldSubject, after, before }) => {
+            expect(knownSubjects).toContain(heldSubject)
+            expect(after).toBeLessThanOrEqual(before)
           },
           NoUnknownSubjects: ({ allowed }) => {
             expect(allowed.length).toBeGreaterThan(0)
