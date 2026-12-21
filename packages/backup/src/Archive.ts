@@ -1,5 +1,5 @@
 import * as Redaction from "@eld/sdk/Redaction"
-import { Effect, FileSystem, Path, Record, Schema } from "effect"
+import { Effect, FileSystem, Path, Record, Result, Schema } from "effect"
 import { Extension, Settings } from "eld"
 import * as FileError from "eld/FileError"
 import { Home } from "eld/Home"
@@ -11,6 +11,7 @@ import { userInfo } from "node:os"
 import * as BackupError from "./BackupError.ts"
 import * as Config from "./Config.ts"
 import * as Declaration from "./Declaration.ts"
+import * as PiConfig from "./PiConfig.ts"
 import * as Run from "./Run.ts"
 
 const Account = Schema.String.pipe(Schema.brand("AccountName"))
@@ -41,8 +42,6 @@ const HOME = "home"
 const PI = "pi"
 
 export const EXTRA = "extra"
-
-const PI_FILES = ["APPEND_SYSTEM.md", "models.json", "settings.json"]
 
 const LEFT_OUT = new Set(["eld.log", "eld.sock", "secrets.json", "eld.json"])
 
@@ -83,6 +82,54 @@ const redacted = Effect.fn("Archive.redacted")(function*(settings: Settings.Sett
   return { ...settings, packages: Record.fromEntries(packages) }
 })
 
+const copyDirectory: (
+  from: string,
+  to: string
+) => Effect.Effect<void, FileError.FileError, FileSystem.FileSystem | Path.Path> = Effect.fn("Archive.copyDirectory")(
+  function*(from: string, to: string) {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const children = yield* fs.readDirectory(from).pipe(Effect.mapError(FileError.unreadable(from)))
+
+    yield* fs.makeDirectory(to, { recursive: true }).pipe(writing(to))
+    yield* Effect.forEach(
+      children.filter((child) => !PiConfig.isSkippedInDirectory(child)),
+      (child) =>
+        Effect.gen(function*() {
+          const source = path.join(from, child)
+          const target = path.join(to, child)
+          const info = yield* fs.lstat(source).pipe(Effect.mapError(FileError.unreadable(source)))
+
+          if (info.type === "Directory") {
+            yield* copyDirectory(source, target)
+          } else {
+            yield* fs.copy(source, target).pipe(writing(target))
+          }
+        })
+    )
+  }
+)
+
+const stageRedactedPiJson = Effect.fn("Archive.stageRedactedPiJson")(function*(
+  from: string,
+  to: string,
+  redact: (raw: Schema.Json) => Result.Result<Schema.Json, string>
+) {
+  const fs = yield* FileSystem.FileSystem
+  const written = yield* fs.readFileString(from).pipe(Effect.mapError(FileError.unreadable(from)))
+
+  const raw = yield* parsedJson(written).pipe(
+    Effect.mapError(() => FileError.invalid(from, "not valid JSON; fix it so backups can redact secrets safely"))
+  )
+
+  const cleaned = yield* Result.match(redact(raw), {
+    onSuccess: Effect.succeed,
+    onFailure: (issue) => Effect.fail(FileError.invalid(from, issue))
+  })
+
+  yield* fs.writeFileString(to, yield* prettyJson(cleaned).pipe(Effect.orDie)).pipe(writing(to))
+})
+
 export const stage = Effect.fn("Archive.stage")(function*(staging: Directory, agentDir: Directory) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
@@ -107,13 +154,20 @@ export const stage = Effect.fn("Archive.stage")(function*(staging: Directory, ag
   }
 
   yield* fs.makeDirectory(into(PI), { recursive: true }).pipe(writing(into(PI)))
-  yield* Effect.forEach(PI_FILES, (file) =>
+  yield* Effect.forEach(Record.toEntries(PiConfig.entries), ([name, entry]) =>
     Effect.gen(function*() {
-      const from = path.join(agentDir, file)
+      const from = path.join(agentDir, name)
 
-      if (yield* fs.exists(from).pipe(Effect.orElseSucceed(() => false))) {
-        yield* fs.copy(from, into(PI, file)).pipe(writing(into(PI, file)))
-      }
+      if (!(yield* fs.exists(from).pipe(Effect.orElseSucceed(() => false)))) return
+
+      const to = into(PI, name)
+
+      yield* PiConfig.Entry.match(entry, {
+        File: () => fs.copy(from, to).pipe(writing(to)),
+        Directory: () => copyDirectory(from, to),
+        Models: () => stageRedactedPiJson(from, to, PiConfig.redactModels),
+        Mcp: () => stageRedactedPiJson(from, to, PiConfig.redactMcp)
+      })
     }))
 
   const owned = yield* Declaration.backups(Settings.paths(settings, home.root), home.cwd)
@@ -181,17 +235,20 @@ export const restore = Effect.fn("Archive.restore")(function*(from: Directory, a
     Effect.mapError(FileError.unwritable(home.root))
   )
 
-  yield* fs.makeDirectory(agentDir, { recursive: true }).pipe(Effect.mapError(FileError.unwritable(agentDir)))
-  yield* Effect.forEach(PI_FILES, (file) =>
-    Effect.gen(function*() {
-      const source = path.join(from, PI, file)
+  const pi = path.join(from, PI)
 
-      if (yield* exists(source)) {
-        yield* fs.copy(source, path.join(agentDir, file), { overwrite: true }).pipe(
-          Effect.mapError(FileError.unwritable(path.join(agentDir, file)))
+  if (yield* exists(pi)) {
+    const piEntries = yield* fs.readDirectory(pi).pipe(Effect.mapError(FileError.unreadable(pi)))
+
+    yield* fs.makeDirectory(agentDir, { recursive: true }).pipe(Effect.mapError(FileError.unwritable(agentDir)))
+    yield* Effect.forEach(
+      piEntries,
+      (entry) =>
+        fs.copy(path.join(pi, entry), path.join(agentDir, entry), { overwrite: true }).pipe(
+          Effect.mapError(FileError.unwritable(path.join(agentDir, entry)))
         )
-      }
-    }))
+    )
+  }
 
   yield* Effect.forEach(manifest.extras, (extra) =>
     Effect.gen(function*() {

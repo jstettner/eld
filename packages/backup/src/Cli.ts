@@ -63,7 +63,7 @@ const importArchive = Command.make(
     yield* Console.error(
       `Restored eld's data${
         manifest.extras.map((extra) => `, ${extra.path}`).join("")
-      }. Put back what backups leave out: package secrets in eld.json (shown as <redacted>), and pi's login.`
+      }. Put back what backups leave out: redacted secrets in eld.json, models.json, or mcp.json (shown as <redacted>), and pi's logins.`
     )
   }, Effect.scoped)
 ).pipe(Command.withDescription("Restore a backup from stdin into an account eld hasn't set up yet"))

@@ -58,16 +58,19 @@ These steps belong to the person:
 
 ## What's in a backup
 
-| In the backup                      | From                                                                                                                                   |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `snapshot/home/`                   | eld's home: `eld.json`, `jobs/`, `sessions/` (every conversation), `runs/`, `state.json`, and whatever else is there, except `eld.log` |
-| `snapshot/pi/`                     | `APPEND_SYSTEM.md` (the soul), `models.json` and `settings.json` from `~/.pi/agent`                                                    |
-| `snapshot/extra/<package>/<name>/` | what packages declare, such as ontology's vault, without its `.git`                                                                    |
-| branches `<package>/<name>/*`      | that folder's git history                                                                                                              |
+| In the backup                      | From                                                                                                                                                                                                                                                   |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `snapshot/home/`                   | eld's home: `eld.json`, `jobs/`, `sessions/` (every conversation), `runs/`, `state.json`, and whatever else is there, except `eld.log`                                                                                                                 |
+| `snapshot/pi/`                     | `APPEND_SYSTEM.md` (the soul), `SYSTEM.md`, `settings.json`, `keybindings.json`, redacted `models.json` and `mcp.json`, and user-authored `extensions/`, `skills/`, `prompts/`, `themes/` (without nested `.git` or `node_modules`) from `~/.pi/agent` |
+| `snapshot/extra/<package>/<name>/` | what packages declare, such as ontology's vault, without its `.git`                                                                                                                                                                                    |
+| branches `<package>/<name>/*`      | that folder's git history                                                                                                                                                                                                                              |
 
-Never in it: pi's logins (`~/.pi/agent/auth.json`) and `secrets.json`. Secret references in `eld.json` are kept as
-written; any literal secret written directly into `eld.json` is replaced with `"<redacted>"`. If a package's config
-can't be read, the backup fails rather than risk copying a secret.
+Never in it: `secrets.json`, pi's logins (`~/.pi/agent/auth.json`, `oauth.json`, `mcp-auth.json`), and transient pi
+files (`models-store.json`, logs, locks, `bin/`, `npm/`, `git/`, `tmp/`, `sessions/`, `trust.json`, `crashes.json`).
+Secret references in `eld.json` and indirect references (`!command`, `$VAR`, `${VAR}`, `Bearer ${VAR}`) in
+`models.json` and `mcp.json` are kept as written; literal secrets in `eld.json`, `models.json`, and `mcp.json` are
+replaced with `"<redacted>"`. If a package's config, `models.json`, or `mcp.json` can't be read or parsed, the backup
+fails rather than risk copying a secret.
 
 Packages declare their own data in their `package.json`, with `path` relative to the account's home:
 

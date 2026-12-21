@@ -2,9 +2,10 @@
 
 Scheduled git backups and redacted tar export/import for eld:
 
-- **A daemon sensor (`src/eld.ts`)**: runs inside eld on a schedule, staging `~/.eld`, pi config (`APPEND_SYSTEM.md`,
-  `models.json`, `settings.json`), and any folders declared by packages (like `~/ontology` with its git history) into a
-  private git remote.
+- **A daemon sensor (`src/eld.ts`)**: runs inside eld on a schedule, staging `~/.eld`, pi config and user resources
+  (`APPEND_SYSTEM.md`, `SYSTEM.md`, `settings.json`, `keybindings.json`, redacted `models.json` and `mcp.json`, plus
+  `extensions/`, `skills/`, `prompts/`, `themes/`), and any folders declared by packages (like `~/ontology` with its
+  git history) into a private git remote.
 - **`eld-backup` CLI (`src/bin.ts`)**: `run`, `status`, `export`, and `import`.
 - **The `backup` skill (`skills/backup`)**: teaches sessions how to set up, inspect, and restore backups.
 
@@ -40,5 +41,6 @@ Put a thin wrapper on your `PATH` (for example `~/.local/bin/eld-backup`):
 exec node /opt/eld/packages/backup/src/bin.ts "$@"
 ```
 
-Secrets (`secrets.json`) and pi logins (`auth.json`) are never backed up, and literal secrets in `eld.json` are redacted
-before staging. See [`skills/backup/SKILL.md`](skills/backup/SKILL.md) for remote ruleset setup and restore steps.
+Secrets (`secrets.json`), pi logins (`auth.json`, `oauth.json`, `mcp-auth.json`), and transient pi caches/binaries are
+never backed up, and literal secrets in `eld.json`, `models.json`, and `mcp.json` are redacted before staging. See
+[`skills/backup/SKILL.md`](skills/backup/SKILL.md) for remote ruleset setup and restore steps.
