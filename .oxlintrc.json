@@ -53,6 +53,7 @@
     "eld/package-boundaries": "error",
     "eld/no-types-mutable": "error",
     "eld/no-unknown-parameters": "error",
+    "eld/no-untyped-json": "error",
     "eld/no-tag-keyed-handlers": "error",
     "eld/prefer-branded-id": "error",
     "eld/prefer-http-client-retry": "error",

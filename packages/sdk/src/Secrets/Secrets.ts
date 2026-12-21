@@ -55,8 +55,28 @@ const filled = (value: Schema.Json, secrets: Secrets): Schema.Json =>
       })
   })
 
+const ParseMessage = Schema.String.pipe(Schema.brand("SecretJsonParseMessage"))
+
+export const ResolveFailure = Schema.TaggedUnion({
+  InvalidJson: { message: ParseMessage },
+  MissingSecrets: { names: Schema.Array(Name) }
+}).annotate({ identifier: "SecretResolveFailure" })
+
+const decodeJson = Schema.decodeUnknownResult(Schema.fromJsonString(Schema.Json))
+
 export const resolve = (value: Schema.Json, secrets: Secrets): Result.Result<Schema.Json, ReadonlyArray<Name>> => {
   const missing = Array.dedupe(missingIn(value, secrets))
 
   return missing.length > 0 ? Result.fail(missing) : Result.succeed(filled(value, secrets))
 }
+
+export const resolveJson = (
+  text: string,
+  secrets: Secrets
+): Result.Result<Schema.Json, typeof ResolveFailure.Type> =>
+  Result.flatMap(
+    Result.mapError(decodeJson(text), (error) =>
+      ResolveFailure.cases.InvalidJson.make({ message: ParseMessage.make(error.message) })),
+    (json) =>
+      Result.mapError(resolve(json, secrets), (names) => ResolveFailure.cases.MissingSecrets.make({ names }))
+  )

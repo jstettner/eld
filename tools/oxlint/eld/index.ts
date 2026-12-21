@@ -10,6 +10,7 @@ import { noTagKeyedHandlersRule } from "./rules/no-tag-keyed-handlers.ts"
 import { noTypesMutableRule } from "./rules/no-types-mutable.ts"
 import { noUndefinedInSignaturesRule } from "./rules/no-undefined-in-signatures.ts"
 import { noUnknownParametersRule } from "./rules/no-unknown-parameters.ts"
+import { noUntypedJsonRule } from "./rules/no-untyped-json.ts"
 import { onlyEffectClassesRule } from "./rules/only-effect-classes.ts"
 import { packageBoundariesRule } from "./rules/package-boundaries.ts"
 import { preferBrandRule } from "./rules/prefer-brand.ts"
@@ -32,6 +33,7 @@ export default eslintCompatPlugin({
     "no-types-mutable": noTypesMutableRule,
     "no-undefined-in-signatures": noUndefinedInSignaturesRule,
     "no-unknown-parameters": noUnknownParametersRule,
+    "no-untyped-json": noUntypedJsonRule,
     "only-effect-classes": onlyEffectClassesRule,
     "package-boundaries": packageBoundariesRule,
     "prefer-brand": preferBrandRule,

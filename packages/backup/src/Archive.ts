@@ -57,15 +57,10 @@ const encodeManifest = Schema.encodeEffect(manifestJson)
 
 const decodeManifest = Schema.decodeUnknownEffect(manifestJson)
 
-const parsedJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))
-
-const prettyJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Json, { space: 2 }))
-
 const withoutSecrets = Effect.fn("Archive.withoutSecrets")(function*(written: string, settings: Settings.Settings) {
-  const raw = yield* parsedJson(written).pipe(Effect.orDie)
   const seen = yield* redacted(settings)
 
-  return yield* prettyJson(Redaction.redact(raw, seen)).pipe(Effect.orDie)
+  return yield* Effect.fromResult(Redaction.redactJson(written, seen)).pipe(Effect.orDie)
 })
 
 export const bundleOf = (extra: Extra) => `${extra.package}/${extra.name}.bundle`
@@ -113,21 +108,17 @@ const copyDirectory: (
 const stageRedactedPiJson = Effect.fn("Archive.stageRedactedPiJson")(function*(
   from: string,
   to: string,
-  redact: (raw: Schema.Json) => Result.Result<Schema.Json, string>
+  redact: (written: string) => Result.Result<string, string>
 ) {
   const fs = yield* FileSystem.FileSystem
   const written = yield* fs.readFileString(from).pipe(Effect.mapError(FileError.unreadable(from)))
 
-  const raw = yield* parsedJson(written).pipe(
-    Effect.mapError(() => FileError.invalid(from, "not valid JSON; fix it so backups can redact secrets safely"))
-  )
-
-  const cleaned = yield* Result.match(redact(raw), {
+  const cleaned = yield* Result.match(redact(written), {
     onSuccess: Effect.succeed,
     onFailure: (issue) => Effect.fail(FileError.invalid(from, issue))
   })
 
-  yield* fs.writeFileString(to, yield* prettyJson(cleaned).pipe(Effect.orDie)).pipe(writing(to))
+  yield* fs.writeFileString(to, cleaned).pipe(writing(to))
 })
 
 export const stage = Effect.fn("Archive.stage")(function*(staging: Directory, agentDir: Directory) {

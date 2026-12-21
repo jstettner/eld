@@ -83,16 +83,13 @@ const decodeMcp = Schema.decodeUnknownResult(McpConfig)
 
 const redactWith = <A>(
   decode: (input: Schema.Json) => Result.Result<A, Schema.SchemaError>,
-  raw: Schema.Json
-): Result.Result<Schema.Json, string> =>
-  Result.map(
-    Result.mapError(
-      decode(raw),
-      () => "unexpected shape; fix it so backups can redact secrets safely"
-    ),
-    (decoded) => Redaction.redact(raw, decoded)
+  written: string
+): Result.Result<string, string> =>
+  Result.mapError(
+    Redaction.redactJsonWith(written, decode),
+    () => "not valid JSON or unexpected structure; fix it so backups can redact secrets safely"
   )
 
-export const redactModels = (raw: Schema.Json): Result.Result<Schema.Json, string> => redactWith(decodeModels, raw)
+export const redactModels = (written: string): Result.Result<string, string> => redactWith(decodeModels, written)
 
-export const redactMcp = (raw: Schema.Json): Result.Result<Schema.Json, string> => redactWith(decodeMcp, raw)
+export const redactMcp = (written: string): Result.Result<string, string> => redactWith(decodeMcp, written)

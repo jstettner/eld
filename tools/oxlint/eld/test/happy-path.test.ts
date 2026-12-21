@@ -157,6 +157,12 @@ export default function(pi) {
 
   return runtime
 }
+`,
+  "packages/core/src/Config/ConfigFile.ts": `import { Schema } from "effect"
+
+const Name = Schema.String.pipe(Schema.brand("ConfigName"))
+
+export const Config = Schema.fromJsonString(Schema.Struct({ name: Name }))
 `
 }
 
@@ -240,6 +246,14 @@ const wrong = {
   "packages/session-app/src/DirectExtension.ts": flagged(
     `import { Extension } from "eld"\nimport * as Client from "./Client.ts"\nexport default function(pi) { return [Extension.runtime(pi, layer), Client.run] }\n`,
     "eld(daemon-relay-boundary)"
+  ),
+  "packages/core/src/Config/RawJson.ts": flagged(
+    `import { Schema } from "effect"\nexport const raw = Schema.fromJsonString(Schema.Json)\n`,
+    "eld(no-untyped-json)"
+  ),
+  "packages/core/src/Config/ParsedJson.ts": flagged(
+    `export const parse = (text: string) => JSON.parse(text)\n`,
+    "eld(no-untyped-json)"
   )
 }
 

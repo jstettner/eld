@@ -1,4 +1,4 @@
-import { Option, Predicate, Record, Redacted, Schema } from "effect"
+import { Option, Predicate, Record, Redacted, Result, Schema } from "effect"
 import * as Secrets from "./Secrets/Secrets.ts"
 
 const HIDDEN = String(Redacted.make(""))
@@ -12,6 +12,10 @@ const isHidden = <A>(value: A): boolean =>
 const decodeObject = Schema.decodeUnknownOption(Schema.JsonObject)
 
 const decodeArray = Schema.decodeUnknownOption(Schema.Array(Schema.Json))
+
+const decodeJson = Schema.decodeUnknownResult(Schema.fromJsonString(Schema.Json))
+
+const encodePrettyJson = Schema.encodeSync(Schema.fromJsonString(Schema.Json, { space: 2 }))
 
 export const redact = <A>(raw: Schema.Json, decoded: A): Schema.Json => {
   if (Option.isSome(Secrets.referenceIn(raw))) return raw
@@ -40,3 +44,15 @@ export const redact = <A>(raw: Schema.Json, decoded: A): Schema.Json => {
 
   return raw
 }
+
+export const redactJson = <A>(written: string, decoded: A): Result.Result<string, Schema.SchemaError> =>
+  Result.map(decodeJson(written), (raw) => encodePrettyJson(redact(raw, decoded)))
+
+export const redactJsonWith = <A>(
+  written: string,
+  decode: (raw: Schema.Json) => Result.Result<A, Schema.SchemaError>
+): Result.Result<string, Schema.SchemaError> =>
+  Result.flatMap(
+    decodeJson(written),
+    (raw) => Result.map(decode(raw), (decoded) => encodePrettyJson(redact(raw, decoded)))
+  )
