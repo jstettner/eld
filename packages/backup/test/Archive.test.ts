@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, FileSystem, Path } from "effect"
+import { Effect, FileSystem, Option, Path } from "effect"
 import { Home } from "eld/Home"
 import { Directory } from "eld/Paths"
 import { createServer, type Server } from "node:net"
@@ -234,6 +234,56 @@ describe("Archive", () => {
 
       expect(error.message).toContain("mcp.json")
       expect(error.message).not.toContain("do-not-leak")
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+  it.effect("stages and restores extra files and directories listed in backup config include", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const before = yield* account()
+
+      const agent = yield* settled(
+        before,
+        Option.some({
+          to: "/remote.git",
+          include: [
+            ".pi/agent/web-search.json",
+            ".pi/agent/web-search.json",
+            ".config/my-tool",
+            ".config/does-not-exist.json"
+          ]
+        })
+      )
+
+      const staging = Directory.make(yield* fs.makeTempDirectoryScoped())
+
+      yield* fs.writeFileString(path.join(agent, "web-search.json"), "{\"provider\":\"brave\"}\n")
+      yield* fs.makeDirectory(path.join(before.cwd, ".config", "my-tool", ".git"), { recursive: true })
+      yield* fs.makeDirectory(path.join(before.cwd, ".config", "my-tool", "node_modules", "dep"), { recursive: true })
+      yield* fs.writeFileString(path.join(before.cwd, ".config", "my-tool", "config.toml"), "mode = \"fast\"\n")
+      yield* fs.writeFileString(path.join(before.cwd, ".config", "my-tool", ".git", "HEAD"), "ref: refs/heads/main\n")
+      yield* fs.writeFileString(path.join(before.cwd, ".config", "my-tool", "node_modules", "dep", "a.js"), "x\n")
+      yield* fs.writeFileString(path.join(before.cwd, ".config", "my-tool", ".DS_Store"), "junk")
+
+      const manifest = yield* Archive.stage(staging, agent).pipe(Effect.provideService(Home, before))
+
+      expect(manifest.included).toEqual([".pi/agent/web-search.json", ".config/my-tool"])
+      expect(yield* exists(path.join(staging, "included", ".pi", "agent", "web-search.json"))).toBe(true)
+      expect(yield* exists(path.join(staging, "included", ".config", "my-tool", "config.toml"))).toBe(true)
+      expect(yield* exists(path.join(staging, "included", ".config", "my-tool", ".git"))).toBe(false)
+      expect(yield* exists(path.join(staging, "included", ".config", "my-tool", "node_modules"))).toBe(false)
+      expect(yield* exists(path.join(staging, "included", ".config", "my-tool", ".DS_Store"))).toBe(false)
+
+      const after = yield* account()
+      const restoredAgent = Directory.make(path.join(after.cwd, ".pi", "agent"))
+
+      const restored = yield* Archive.restore(staging, restoredAgent).pipe(Effect.provideService(Home, after))
+
+      expect(restored.included).toEqual([".pi/agent/web-search.json", ".config/my-tool"])
+      expect(yield* fs.readFileString(path.join(restoredAgent, "web-search.json"))).toBe("{\"provider\":\"brave\"}\n")
+      expect(yield* fs.readFileString(path.join(after.cwd, ".config", "my-tool", "config.toml"))).toBe(
+        "mode = \"fast\"\n"
+      )
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
   it.effect("refuses something that isn't a backup", () =>

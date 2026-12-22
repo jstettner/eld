@@ -59,10 +59,11 @@ const importArchive = Command.make(
     yield* tar(["-x", "-f", "-", "-C", staging], { stdin: "inherit", stderr: "inherit" })
 
     const manifest = yield* Archive.restore(staging, agentDir())
+    const restored = [...manifest.extras.map((extra) => extra.path), ...(manifest.included ?? [])]
 
     yield* Console.error(
       `Restored eld's data${
-        manifest.extras.map((extra) => `, ${extra.path}`).join("")
+        restored.map((item) => `, ${item}`).join("")
       }. Put back what backups leave out: redacted secrets in eld.json, models.json, or mcp.json (shown as <redacted>), and pi's logins.`
     )
   }, Effect.scoped)

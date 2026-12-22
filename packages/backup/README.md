@@ -4,8 +4,8 @@ Scheduled git backups and redacted tar export/import for eld:
 
 - **A daemon sensor (`src/eld.ts`)**: runs inside eld on a schedule, staging `~/.eld`, pi config and user resources
   (`APPEND_SYSTEM.md`, `SYSTEM.md`, `settings.json`, `keybindings.json`, redacted `models.json` and `mcp.json`, plus
-  `extensions/`, `skills/`, `prompts/`, `themes/`), and any folders declared by packages (like `~/ontology` with its
-  git history) into a private git remote.
+  `extensions/`, `skills/`, `prompts/`, `themes/`), any folders declared by packages (like `~/ontology` with its git
+  history), and any extra paths listed in `include` into a private git remote.
 - **`eld-backup` CLI (`src/bin.ts`)**: `run`, `status`, `export`, and `import`.
 - **The `backup` skill (`skills/backup`)**: teaches sessions how to set up, inspect, and restore backups.
 
@@ -28,11 +28,12 @@ Add `backup` under `packages` in `~/.eld/eld.json`:
 }
 ```
 
-| Key     |                                                                                                         |
-| ------- | ------------------------------------------------------------------------------------------------------- |
-| `to`    | Private git remote URL over HTTPS                                                                       |
-| `token` | Fine-grained token for that repo (`Contents: read and write`), saved with `eld secret set backup-token` |
-| `every` | Minutes between backups, default `240`                                                                  |
+| Key       |                                                                                                                 |
+| --------- | --------------------------------------------------------------------------------------------------------------- |
+| `to`      | Private git remote URL over HTTPS                                                                               |
+| `token`   | Fine-grained token for that repo (`Contents: read and write`), saved with `eld secret set backup-token`         |
+| `every`   | Minutes between backups, default `240`                                                                          |
+| `include` | Optional list of extra files or directories relative to `~` (e.g. `.pi/agent/web-search.json`), copied verbatim |
 
 Put a thin wrapper on your `PATH` (for example `~/.local/bin/eld-backup`):
 

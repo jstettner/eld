@@ -1,5 +1,5 @@
 import * as Redaction from "@eld/sdk/Redaction"
-import { Effect, FileSystem, Path, Record, Result, Schema } from "effect"
+import { Array, Effect, FileSystem, Path, Record, Result, Schema } from "effect"
 import { Extension, Settings } from "eld"
 import * as FileError from "eld/FileError"
 import { Home } from "eld/Home"
@@ -16,12 +16,10 @@ import * as Run from "./Run.ts"
 
 const Account = Schema.String.pipe(Schema.brand("AccountName"))
 
-const Within = Schema.String.pipe(Schema.brand("BackupPath"))
-
 export const Extra = Schema.Struct({
   package: DeclarationName,
   name: DeclarationName,
-  path: Within,
+  path: Config.Within,
   history: Schema.Boolean.pipe(Schema.brand("BackupHasHistory"))
 }).annotate({ identifier: "BackupExtra" })
 
@@ -30,7 +28,8 @@ export type Extra = typeof Extra.Type
 export const Manifest = Schema.Struct({
   version: Schema.Literal(1),
   account: Account,
-  extras: Schema.Array(Extra)
+  extras: Schema.Array(Extra),
+  included: Schema.optional(Schema.Array(Config.Within))
 }).annotate({ identifier: "BackupManifest" })
 
 export type Manifest = typeof Manifest.Type
@@ -40,6 +39,8 @@ const MANIFEST = "manifest.json"
 const HOME = "home"
 
 const PI = "pi"
+
+const INCLUDED = "included"
 
 export const EXTRA = "extra"
 
@@ -104,6 +105,34 @@ const copyDirectory: (
     )
   }
 )
+
+const stageEntry = Effect.fn("Archive.stageEntry")(function*(source: string, target: string) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const info = yield* fs.lstat(source).pipe(Effect.mapError(FileError.unreadable(source)))
+
+  if (info.type === "Directory") {
+    yield* copyDirectory(source, target)
+  } else {
+    yield* fs.makeDirectory(path.dirname(target), { recursive: true }).pipe(writing(path.dirname(target)))
+    yield* fs.copy(source, target).pipe(writing(target))
+  }
+})
+
+const configuredInclude = Effect.fn("Archive.configuredInclude")(function*(
+  settings: Settings.Settings,
+  settingsFile: string
+) {
+  const pkg = settings.packages[BACKUP_NAME]
+
+  if (pkg === undefined) return Array.empty<typeof Config.Within.Type>()
+
+  const decoded = yield* Schema.decodeUnknownEffect(Config.Config)(pkg.config).pipe(
+    Effect.mapError((error) => FileError.invalid(settingsFile, error.message))
+  )
+
+  return Array.dedupe(decoded.include ?? [])
+})
 
 const stageRedactedPiJson = Effect.fn("Archive.stageRedactedPiJson")(function*(
   from: string,
@@ -175,7 +204,7 @@ export const stage = Effect.fn("Archive.stage")(function*(staging: Directory, ag
       const extra: Extra = {
         package: each.package,
         name: each.name,
-        path: Within.make(path.relative(home.cwd, each.path)),
+        path: Config.Within.make(path.relative(home.cwd, each.path)),
         history: Extra.fields.history.make(history)
       }
 
@@ -194,7 +223,21 @@ export const stage = Effect.fn("Archive.stage")(function*(staging: Directory, ag
       return extra
     }))
 
-  const manifest: Manifest = { version: 1, account: Account.make(userInfo().username), extras }
+  const requested = yield* configuredInclude(settings, home.settings)
+
+  const included = yield* Effect.filter(
+    requested,
+    (relative) => fs.exists(path.join(home.cwd, relative)).pipe(Effect.orElseSucceed(() => false))
+  )
+
+  yield* Effect.forEach(included, (relative) => stageEntry(path.join(home.cwd, relative), into(INCLUDED, relative)))
+
+  const manifest: Manifest = {
+    version: 1,
+    account: Account.make(userInfo().username),
+    extras,
+    included: included.length > 0 ? included : undefined
+  }
 
   yield* fs.writeFileString(into(MANIFEST), yield* encodeManifest(manifest).pipe(Effect.orDie)).pipe(
     writing(into(MANIFEST))
@@ -255,6 +298,20 @@ export const restore = Effect.fn("Archive.restore")(function*(from: Directory, a
       yield* fs.copy(path.join(from, EXTRA, extra.package, extra.name), target, { overwrite: true }).pipe(
         Effect.mapError(FileError.unwritable(target))
       )
+    }))
+
+  yield* Effect.forEach(manifest.included ?? [], (relative) =>
+    Effect.gen(function*() {
+      const source = path.join(from, INCLUDED, relative)
+
+      if (!(yield* exists(source))) return
+
+      const target = path.resolve(home.cwd, relative)
+
+      yield* fs.makeDirectory(path.dirname(target), { recursive: true }).pipe(
+        Effect.mapError(FileError.unwritable(path.dirname(target)))
+      )
+      yield* fs.copy(source, target, { overwrite: true }).pipe(Effect.mapError(FileError.unwritable(target)))
     }))
 
   return manifest

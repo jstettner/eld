@@ -39,7 +39,13 @@ const backingUp = Effect.fn(function*(remoteExists: boolean) {
 
   if (remoteExists) git(path.dirname(remote), "init", "-q", "--bare", remote)
 
-  const agentDir = yield* settled(home, Option.some({ to: remote, token: TOKEN }))
+  const agentDir = yield* settled(
+    home,
+    Option.some({ to: remote, token: TOKEN, include: [".pi/agent/web-search.json"] })
+  )
+
+  yield* fs.writeFileString(path.join(agentDir, "web-search.json"), "{\"provider\":\"exa\"}\n")
+
   const commands = yield* Ref.make<ReadonlyArray<string>>([])
 
   const spawner = ChildProcessSpawner.make((command) =>
@@ -77,9 +83,11 @@ describe("Backup.run", () => {
       expect(git(remote, "rev-list", "--count", "main")).toBe("1")
 
       const settings = git(remote, "show", "main:snapshot/home/eld.json")
+      const webSearch = git(remote, "show", "main:snapshot/included/.pi/agent/web-search.json")
 
       expect(settings).not.toContain(TOKEN)
       expect(settings).not.toContain("hunter2")
+      expect(webSearch).toBe("{\"provider\":\"exa\"}")
       expect((yield* Ref.get(commands)).join("\n")).not.toContain(TOKEN)
       expect(yield* fs.readFileString(path.join(home.cwd, ".eld-backup", "last.json"))).not.toContain(TOKEN)
       expect(git(path.join(home.cwd, ".eld-backup", "repo"), "config", "--list")).not.toContain("extraheader")
