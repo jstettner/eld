@@ -1,6 +1,6 @@
 ---
 name: backup
-description: Set up and run @eld/backup to back up eld to a private git remote on a schedule, or export and restore redacted tar archives. Use when the person wants automated backups, asks how backups work, or wants to export or restore an eld account.
+description: Set up and run @eld/backup to back up eld to a private git remote on a schedule, maintain its include list when creating or editing non-secret config files outside ~/.eld and core pi config, or export and restore redacted tar archives. Use when the person wants automated backups, asks how backups work, wants to export or restore an eld account, or when you create or edit an extension or tool config file outside ~/.eld and core pi files.
 ---
 
 # Backup
@@ -79,6 +79,18 @@ Packages declare their own data in their `package.json`, with `path` relative to
 ```json
 "eld": { "backup": [{ "name": "vault", "path": "ontology" }] }
 ```
+
+## Maintaining `include`
+
+Whenever you create or edit a durable, non-secret config file outside `~/.eld` and the built-in pi files listed above
+(for example a third-party pi extension config like `~/.pi/agent/<ext>.json` or a tool config under `~/.config/`),
+check whether `packages.backup.config.include` in `eld.json` already covers it:
+
+- **Add it** (as a path relative to `~`, such as `.pi/agent/web-search.json`) only if the file contains no literal
+  secrets — `include` copies files verbatim without redaction. Never add credential files, tokens, or configs with
+  inline API keys (use environment variable references first, or leave the file out).
+- **Remove stale entries** if you delete or stop using a previously included config file.
+- Run `eld check` after editing `eld.json`, and `eld restart` if you changed `packages.backup.config`.
 
 ## Checking on it
 

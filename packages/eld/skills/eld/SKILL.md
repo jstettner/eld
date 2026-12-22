@@ -112,6 +112,10 @@ yourself, then run `eld check` and fix what it reports before you tell them it's
 until it's fixed. Say which files you changed and whether it needs a restart (see [configuration](references/configuration.md)).
 Change local config and local skills only when the person authorizes it.
 
+If you create or edit a durable, non-secret config file outside `~/.eld` and pi's built-in config files (such as a
+third-party extension or tool config), check whether backups are configured and whether the file should be added to the
+backup's include list (see the backup skill if loaded; never add files containing literal secrets).
+
 ## References
 
 - [onboarding](references/onboarding.md): setting up a new eld by chatting, discovering packages, and first-run order.
