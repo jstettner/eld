@@ -11,3 +11,6 @@ reference/*
 .tsbuild/
 
 dist/
+
+.agents/skills/measured/
+.claude/skills/measured/
