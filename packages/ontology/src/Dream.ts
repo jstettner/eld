@@ -8,7 +8,7 @@ import { isAbsolute, relative, resolve } from "node:path"
 import * as Graph from "./Graph.ts"
 import * as Note from "./Note.ts"
 import * as Overview from "./Overview.ts"
-import { checkpoint, Commit, git, isRepo, message, NotAVault, VaultError, vaultOf } from "./Vault.ts"
+import { checkpoint, Commit, git, gitRaw, isRepo, message, NotAVault, VaultError, vaultOf } from "./Vault.ts"
 
 export const DeleteTarget = Schema.NonEmptyString.pipe(Schema.brand("DreamDeleteTarget"))
 
@@ -185,6 +185,9 @@ const prune = Effect.fn("Dream.prune")(function*(run: Run) {
   yield* Effect.forEach(staleBranches(branches, run.id), (branch) => git(run.vault, ["branch", "-D", branch]))
 })
 
+const changedFiles = (output: string): ReadonlyArray<Note.Path> =>
+  output.split("\0").flatMap((entry) => Option.toArray(decodeNotePath(entry)))
+
 export const finish = Effect.fn("Dream.finish")(function*(run: Run) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
@@ -199,14 +202,12 @@ export const finish = Effect.fn("Dream.finish")(function*(run: Run) {
 
   yield* git(run.vault, ["diff", "--binary", `--output=${patch}`, run.baseline, `dream/${run.id}`])
 
-  const names = yield* git(run.vault, ["diff", "--name-only", run.baseline, `dream/${run.id}`])
+  const files = changedFiles(yield* gitRaw(run.vault, ["diff", "-z", "--name-only", run.baseline, `dream/${run.id}`]))
 
   yield* git(run.vault, ["worktree", "remove", "--force", run.worktree])
   yield* prune(run)
 
   const reported = yield* fs.exists(run.report).pipe(Effect.mapError(FileError.unreadable(run.report)))
-
-  const files = names.split("\n").flatMap((line) => (line === "" ? [] : [Note.Path.make(line)]))
 
   return { patch, files, reported }
 })

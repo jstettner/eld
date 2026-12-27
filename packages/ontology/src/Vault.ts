@@ -40,7 +40,7 @@ const gitFailed = (args: ReadonlyArray<string>, exitCode: typeof ExitCode.Type) 
     reason: new GitFailed({ command: GitCommand.make(args.join(" ")), exitCode })
   })
 
-export const git = Effect.fn("Vault.git")(function*(cwd: Directory, args: ReadonlyArray<string>) {
+export const gitRaw = Effect.fn("Vault.gitRaw")(function*(cwd: Directory, args: ReadonlyArray<string>) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const handle = yield* spawner.spawn(ChildProcess.make("git", ["-C", cwd, ...args]))
 
@@ -49,12 +49,16 @@ export const git = Effect.fn("Vault.git")(function*(cwd: Directory, args: Readon
     { concurrency: "unbounded" }
   )
 
-  return exitCode === 0 ? output.trim() : yield* gitFailed(args, ExitCode.make(exitCode))
+  return exitCode === 0 ? output : yield* gitFailed(args, ExitCode.make(exitCode))
 }, (effect, _cwd, args) =>
   effect.pipe(
     Effect.scoped,
     Effect.catchTag("PlatformError", () => Effect.fail(gitFailed(args, ExitCode.make(-1))))
   ))
+
+export const git = Effect.fn("Vault.git")(function*(cwd: Directory, args: ReadonlyArray<string>) {
+  return (yield* gitRaw(cwd, args)).trim()
+})
 
 export const vaultOf = Effect.gen(function*() {
   const path = yield* Path.Path

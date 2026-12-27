@@ -67,6 +67,74 @@ describe("Dream", () => {
       })
     ))
 
+  it.live("finishes cleanly when created, modified, or deleted notes have non-ASCII filenames", () =>
+    withVault((vault) =>
+      Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const modified = "tasks/Verify Taira’s signed CIIA.md"
+        const retired = "people/José García.md"
+        const created = "topics/Café — notes.md"
+
+        sh(vault, "config", "core.quotePath", "true")
+        yield* fs.makeDirectory(path.join(vault, "tasks"), { recursive: true })
+        yield* fs.writeFileString(path.join(vault, modified), "# Verify Taira’s signed CIIA\n\nPending.\n")
+        yield* fs.writeFileString(path.join(vault, retired), "# José García\n\nFormer vendor.\n")
+        sh(vault, "add", "-A")
+        sh(vault, "commit", "-q", "-m", "vault: add non-ASCII notes")
+
+        const { run } = yield* Dream.start()
+
+        yield* fs.writeFileString(path.join(run.worktree, modified), "# Verify Taira’s signed CIIA\n\nSigned.\n")
+        yield* Dream.remove(run, Dream.DeleteTarget.make(retired))
+        yield* fs.makeDirectory(path.join(run.worktree, "topics"), { recursive: true })
+        yield* fs.writeFileString(path.join(run.worktree, created), "# Café — notes\n\nNotes.\n")
+
+        const finished = yield* Dream.finish(run)
+
+        expect(finished.files).toEqual([retired, modified, created])
+        sh(vault, "apply", "--check", finished.patch)
+      })
+    ))
+
+  it.live("preserves leading whitespace in changed note filenames", () =>
+    withVault((vault) =>
+      Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const leading = " leading.md"
+
+        const { run } = yield* Dream.start()
+
+        yield* fs.writeFileString(path.join(run.worktree, leading), "# Leading space\n")
+
+        const finished = yield* Dream.finish(run)
+
+        expect(finished.files).toEqual([leading])
+        sh(vault, "apply", "--check", finished.patch)
+      })
+    ))
+
+  it.live("ignores non-markdown files in the worktree instead of failing finish", () =>
+    withVault((vault) =>
+      Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const note = "people/Ben Hollis.md"
+
+        const { run } = yield* Dream.start()
+
+        yield* fs.writeFileString(path.join(run.worktree, ".DS_Store"), "finder metadata\n")
+        yield* fs.writeFileString(path.join(run.worktree, "scratch.txt"), "scratch\n")
+        yield* fs.writeFileString(path.join(run.worktree, note), "# Ben Hollis\n\nUpdated.\n")
+
+        const finished = yield* Dream.finish(run)
+
+        expect(finished.files).toEqual([note])
+        sh(vault, "apply", "--check", finished.patch)
+      })
+    ))
+
   it.live("prunes older dream folders and branches once a new dream finishes", () =>
     withVault((vault) =>
       Effect.gen(function*() {
