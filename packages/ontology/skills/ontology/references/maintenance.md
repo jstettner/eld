@@ -4,10 +4,10 @@
 
 Filesystem first:
 
-1. `rg` the vault by title, alias, and content.
+1. `rg` the vault by title, alias, content, and category or collection terms (`topics/`, `tags/`) when an entity name alone misses.
 2. `read` the smallest set of matching notes.
 3. Follow plausible leads through outgoing `[[wikilinks]]` and backlinks (`rg -F "[[Note Title]]"`), wherever a lead could change identity, current state, contradictions, or the conclusion.
-4. Use judgment, not a hop count. Tag notes and other hubs are discovery surfaces: check their backlinks for plausible leads, but don't enumerate unrelated notes because they share a tag. Stop when the remaining branches are unlikely to matter.
+4. Use judgment, not a hop count. Tag notes and collection hubs are discovery surfaces: when an entity search misses a class of item (a show, restaurant, book, or recurring tracker), check matching `topics/` hubs and `tags/` notes and their backlinks before concluding nothing tracks it, without enumerating unrelated notes just because they share a tag. Stop when the remaining branches are unlikely to matter.
 5. Synthesize once you have enough context, and say what you couldn't resolve.
 
 - For current work, start in `tasks/`. Search `archive/tasks/` for history, completion, provenance, or outcome questions.

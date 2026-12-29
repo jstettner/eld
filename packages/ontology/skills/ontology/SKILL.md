@@ -18,7 +18,10 @@ answers, **capture** durable facts, plans, interests, decisions and commitments 
 
 ## Before every write
 
-1. **Search.** `rg -i` the vault for every name, nickname, place and occasion in what you learned. Read the matches.
+1. **Search.** `rg -i` the vault for every name, nickname, place and occasion in what you learned. When the request
+   names a category or collection — or when you found the item in mail or calendar but not in the vault by name — also
+   search `topics/` and `tags/` for the category or collection hub and check its backlinks before concluding it has no
+   note or list entry. Read the matches.
 2. **Find the real subject.** Ask what this is _about_: the occasion, outcome, person or company that other things
    hang off. Someone's travel, a booking, a reservation, a ticket or an email is a detail of something bigger, such as
    a holiday, a wedding, a trip, a deal or a hire. Test: what would the user search for in a year, and what will
@@ -48,23 +51,23 @@ about it.
 
 ## Where things go
 
-| What you learned                                                                                 | Where it goes                                                                                     |
-| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| A list for one occasion or period (Black Friday 2026, holiday gifts 2026, a trip's packing list) | An event named for the occasion, with the list in its body; not a section of a standing list      |
-| A list the user keeps going (a wishlist, books to read, restaurants to try)                      | A topic tagged `[[collection]]`; add to it rather than starting another                           |
-| News about something on the user's list (new date, sold out, cancelled, moved)                   | That item's event or topic note. Lists change only when the user chooses                          |
-| Logistics: flights, arrivals, hotels, reservations, tickets                                      | The event they serve (`New Year's Eve 2026`, `Theo's wedding September 2027`)                     |
-| Who is coming to an event                                                                        | `Attendees:` on the event, linking their people notes                                             |
-| Something the user committed to do                                                               | One task per outcome in `tasks/`, with `Status: open`                                             |
-| Interest the user is exploring, not yet committed ("eventually", "maybe", "someday")             | A topic for the subject (or the existing one), saying it's exploratory; no task until they commit |
-| Another sub-case of a topic the vault already has                                                | That topic's note, not a sibling note; if its title is too narrow, suggest a rename in your reply |
-| A reminder ("remind me Friday at 9")                                                             | `Remind:` on that task, creating the task if needed. eld texts them then                          |
-| How one person did, said or decided something                                                    | That person's note (or the meeting's), linking the topic                                          |
-| A change to a reusable method, list or framework                                                 | The topic note, only when the user adopts the change                                              |
-| What a company needs, decided or is doing                                                        | The company note; a dated meeting note if there was a meeting                                     |
-| A new reply, meeting, or step in an ongoing thread                                               | Update the existing note's current-state prose and add a dated Log bullet when history changed    |
-| Another alert or notice about an incident already in the vault                                   | Update that entry in place; no new Log bullet or section per repeat alert                         |
-| General questions with no personal detail, small talk, promos, cold outreach, automated noise    | Nowhere                                                                                           |
+| What you learned                                                                                  | Where it goes                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A list for one occasion or period (Black Friday 2026, holiday gifts 2026, a trip's packing list)  | An event named for the occasion, with the list in its body; not a section of a standing list                                                                |
+| A list the user keeps going (a wishlist, books to read, restaurants to try)                       | A topic tagged `[[collection]]`; add to it rather than starting another                                                                                     |
+| News about something on the user's list (new date, sold out, cancelled, moved)                    | That item's event or topic note. Lists change only when the user chooses                                                                                    |
+| Logistics: flights, arrivals, hotels, reservations, tickets                                       | The event they serve (`New Year's Eve 2026`, `Theo's wedding September 2027`)                                                                               |
+| Who is coming to an event                                                                         | `Attendees:` on the event, linking their people notes                                                                                                       |
+| Something the user committed to do                                                                | One task per outcome in `tasks/`, with `Status: open`                                                                                                       |
+| Interest the user is exploring, not yet committed ("eventually", "maybe", "someday")              | A topic for the subject (or the existing one), saying it's exploratory; no task until they commit                                                           |
+| Another sub-case of a topic the vault already has                                                 | That topic's note, not a sibling note; if its title is too narrow, suggest a rename in your reply                                                           |
+| A reminder or time-specific commitment ("remind me Friday at 9", "water the plants this evening") | `Remind:` (ISO time with explicit UTC offset) on that task, creating the task if needed. `Due:` alone never triggers a text; `Remind:` is what eld wakes on |
+| How one person did, said or decided something                                                     | That person's note (or the meeting's), linking the topic                                                                                                    |
+| A change to a reusable method, list or framework                                                  | The topic note, only when the user adopts the change                                                                                                        |
+| What a company needs, decided or is doing                                                         | The company note; a dated meeting note if there was a meeting                                                                                               |
+| A new reply, meeting, or step in an ongoing thread                                                | Update the existing note's current-state prose and add a dated Log bullet when history changed                                                              |
+| Another alert or notice about an incident already in the vault                                    | Update that entry in place; no new Log bullet or section per repeat alert                                                                                   |
+| General questions with no personal detail, small talk, promos, cold outreach, automated noise     | Nowhere                                                                                                                                                     |
 
 Write a list of things the user is tracking as a table, one row per item, with the columns that help them decide
 (item, details or why, price, link, status), shaped like the user's other lists. Bullets are hard to scan.
@@ -91,7 +94,9 @@ The user's accountant, at [[Hollis & Grant]].
 ```
 
 - Frontmatter is exactly `created` and `aliases`. `created` is the date and time now, from the timestamp on the
-  latest message, as `YYYY-MM-DD HH:mm`; never guess it. Templates are in `templates/`.
+  latest message, as `YYYY-MM-DD HH:mm`; never guess it. Templates are in `templates/`. Every new note (including
+  events and meetings) starts from its template with frontmatter, a `Tags:` line, and `# <filename>` — never a bare
+  heading and body.
 - Tags go only on the `Tags:` line, never in the body. They link tag stubs in `tags/` (create a missing one from
   `templates/Tag.md`, and add a one-line scope note if the boundary could be ambiguous). Check `tags/` before tagging,
   reuse existing tags when they genuinely fit, and don't make synonyms. Subject tags (`[[taxes]]`, `[[shopping]]`,
@@ -124,7 +129,10 @@ The user's accountant, at [[Hollis & Grant]].
 ## Tasks and reminders
 
 - "What do I need to do?" comes from `rg "^Status:" tasks/` and the `Due:`/`Remind:` lines.
-- To remind the user, set `Remind:` on the task; eld texts them at that time. Clear or move it once it has passed.
+- To remind the user (or whenever they make a time-specific commitment they expect a ping for), set `Remind:` with an
+  explicit UTC offset on the open task; `Due:` alone is only a deadline and never triggers a text. Read the task back
+  and verify `Remind:` before confirming, and if scheduling fails say so rather than falling back to an external
+  checklist. Clear or move `Remind:` once it has passed, and verify the updated timestamp when rescheduling.
 - List upcoming reminders: `rg --no-heading -o '^Remind: (\S+)' -r '$1' tasks/ | awk -F'\\.md:' '{print $2"\t"$1".md"}' | sort`.
 - When a task is done, cancelled, replaced, or no longer wanted, find the matching open task in `tasks/` and close it
   in place: set `Status: done`, clear `Remind:`, add an outcome bullet, and rewrite the body so it reflects the outcome

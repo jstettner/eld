@@ -9,4 +9,4 @@ Ongoing topics, plans, collections, and trackers are reference pages the user op
 - **Preserve history when reorganizing.** Move Log bullets intact with their sources, and don't silently discard evidence.
 - **Instructions aren't notes.** Agent procedure belongs in a skill, never in a vault note, not even a support note.
 
-Example: a concert collection's main page is `# Concerts`, a one-line ticket legend, `## Upcoming`, then the shows, with caveats beside the affected rows. Its import origin and tag decisions live in `Concerts support`. How to recognize a ticket purchase belongs in a skill.
+Example: a concert collection's main page is `# Concerts`, a one-line ticket legend, `## Upcoming`, then the shows, with caveats beside the affected rows. Its import origin and tag decisions live in `Concerts support`. Every member note linked from the hub carries the same subject tag as the hub and support note; when adding a new member, update the hub table and tag the member in the same pass. How to recognize a ticket purchase belongs in a skill.
