@@ -199,6 +199,8 @@ const style = (pi: ExtensionAPI) => {
   const pulse = () => Option.map(since, (start) => Scanner.at(Date.now() - start))
 
   pi.on("agent_start", () => {
+    if (Option.isNone(screen)) return
+
     settle()
     since = Option.some(Date.now())
     ticker = Option.some(setInterval(redraw, Scanner.interval))

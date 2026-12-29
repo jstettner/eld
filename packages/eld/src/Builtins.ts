@@ -24,12 +24,29 @@ const codemodeExtension = (activate: boolean): InlineExtension => ({
   }
 })
 
-export const extensions = (session: Settings.Session): ReadonlyArray<InlineExtension> => [
-  codemodeExtension(session.tools === undefined),
-  ...(session.mcp === true
-    ? [
+export type McpMode = "configured" | "registered" | "disabled"
+
+export const forMode = (options: {
+  readonly activateCodemode: boolean
+  readonly mcp: McpMode
+}): ReadonlyArray<InlineExtension> => [
+  codemodeExtension(options.activateCodemode),
+  ...(options.mcp === "disabled"
+    ? []
+    : [
       { name: "eld-tool-search", hidden: true, factory: createToolSearchExtension() },
-      { name: "eld-mcp", hidden: true, factory: createMcpExtension() }
-    ]
-    : [])
+      {
+        name: "eld-mcp",
+        hidden: true,
+        factory: options.mcp === "configured"
+          ? createMcpExtension()
+          : createMcpExtension({ loadConfig: () => ({ servers: [], errors: [] }) })
+      }
+    ])
 ]
+
+export const extensions = (session: Settings.Session): ReadonlyArray<InlineExtension> =>
+  forMode({
+    activateCodemode: session.tools === undefined,
+    mcp: session.mcp === true ? "configured" : "disabled"
+  })

@@ -32,6 +32,7 @@
     "lint": "oxlint && dprint check && knip",
     "format": "dprint fmt",
     "eld": "node packages/eld/src/bin.ts",
+    "eld-pi": "node packages/eld/src/pi-bin.ts",
     "eval": "node eval/bin.ts",
     "ontology": "node packages/ontology/src/bin.ts",
     "deploy": "sh scripts/deploy.sh"
