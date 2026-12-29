@@ -41,7 +41,9 @@ When a signal names a subject, eld keeps the last decision about it in `decision
 woke you" shows it. Record one for each subject a run handles, with the `decide` tool:
 
 - `told` or `asked`: you texted them about it. `send_message` with `about` records `told` for you, and refuses a
-  second text about a subject nothing new has arrived on since.
+  second text about a subject nothing new has arrived on since. Pass the subject of the specific item or occurrence
+  being reported (`gmail:<account>/<id>`, `vault:tasks/<note>.md`, or `vault:topics/<list>.md#<item>`), not a standing
+  collection or hub note when reporting one member of it.
 - `held`: it can wait. The `held` tool lists what's held, for a brief or a later run to pick up. With `until`, eld
   emits an `eld/held` signal for the subject at that time; a job that wants it lists `eld/held` in `on`.
 - `silent`: it doesn't need them. A run that decides nothing about a subject it took leaves it `silent`.

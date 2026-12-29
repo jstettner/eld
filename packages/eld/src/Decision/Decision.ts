@@ -128,7 +128,7 @@ export const timer = (decided: Decided): Timer => {
 export const repeatedMessage = (subject: Signal.Subject, told: Time.EpochMillis, zone: DateTime.TimeZone): string =>
   `they were already told about ${subject} at ${
     Time.format(told, zone)
-  }, and nothing new has arrived on it since: remove this item from both the message text and \`about\` (don't mention it while omitting it from \`about\`), or call \`decide\` with \`held\` and \`until\` if it should come back later`
+  }, and nothing new has arrived on it since: remove only content about ${subject} from the message text and remove it from \`about\` while keeping all other items and their own subjects (if ${subject} is a standing note or collection hub, resend using the specific item's subject instead; don't mention ${subject} while omitting it from \`about\`), or call \`decide\` with \`held\` and \`until\` if it should come back later`
 
 export class Repeated extends Schema.TaggedError<Repeated>()("Repeated", {
   subject: Signal.Subject,

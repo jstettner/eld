@@ -101,9 +101,11 @@ Before changing anything, say where the current behavior comes from (runtime def
 decide explicitly which layer the change belongs in:
 
 - **Interruption preference** (whether or when to ping): update `calibration/` (see [proactive](references/proactive.md)).
-- **Durable workflow preference** (how work should be performed across signals, briefs and chats): update the relevant
-  local skill (`skills/<name>/SKILL.md`) with the person's authorization, and check that every session touching that
-  workflow loads it in `eld.json`.
+- **Durable workflow preference or operational workaround** (how work should be performed across signals, briefs and
+  chats, or a discovered tool/site workaround that prevents repeat failures): update the relevant local skill
+  (`skills/<name>/SKILL.md`) and any affected job file once the person authorizes it, read back the edits, and check
+  that every session touching that workflow loads the skill in `eld.json`. Never leave a recurring workaround only in
+  chat history.
 - **General personal preference** (tone, style, facts true across every task): update memory's user profile.
 - **Universal improvement or personal policy baked into a shipped default**: flag it upstream for the eld repo.
 
