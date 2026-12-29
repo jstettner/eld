@@ -42,6 +42,7 @@ pasting secrets. Tell them the exact steps instead of trying.
 | Command                                     | Does                                                                                                     |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `eld`                                       | Opens the main session in the terminal.                                                                  |
+| `eld-pi [pi-args...]`                       | Runs pi wrapped with an `eld.json` session (`ELD_SESSION`, default `main`) for RPC/CLI hosts or scripts. |
 | `eld jobs`                                  | Lists jobs and when each runs next.                                                                      |
 | `eld check`                                 | Checks `eld.json`, every job file, and each session's skills and extensions the way a run loads them.    |
 | `eld inspect [session]`                     | Shows what comes from eld's runtime and packages vs. the person's local config (overall or per session). |

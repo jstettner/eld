@@ -108,6 +108,7 @@ eld runs fine in your own account. If you want a tighter blast radius, give it i
 
 ```text
 eld                             open the main session in the terminal
+eld-pi [pi-args...]             run pi wrapped with an eld.json session (ELD_SESSION, default main)
 eld check                       validate eld.json, jobs, skills, and extensions
 eld inspect [session]           show runtime vs. local config (overall or one session)
 eld jobs                        list jobs and when each runs next

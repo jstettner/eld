@@ -31,7 +31,8 @@
     }
   },
   "bin": {
-    "eld": "src/bin.ts"
+    "eld": "src/bin.ts",
+    "eld-pi": "src/pi-bin.ts"
   },
   "engines": {
     "node": ">=22.19"
