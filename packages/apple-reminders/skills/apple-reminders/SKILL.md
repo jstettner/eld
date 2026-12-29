@@ -11,7 +11,7 @@ other list fail.
 
 ## Tools (`src/extension.ts`)
 
-Every tool returns JSON. When `list` is omitted on `reminders_list`, it reads every allowlisted list. When `list` is
+Every tool returns JSON text (parse it before reading fields in a script). When `list` is omitted on `reminders_list`, it reads every allowlisted list. When `list` is
 omitted on write tools (`reminders_add`, `reminders_update`, `reminders_complete`, `reminders_remove`), it targets the
 first list in `config.lists`.
 
