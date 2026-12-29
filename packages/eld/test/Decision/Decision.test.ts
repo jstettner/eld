@@ -92,7 +92,7 @@ describe("Decision.describe", () => {
 })
 
 describe("Decision.Repeated", () => {
-  it("formats the told time in the person's zone and tells callers to drop the item from both text and about", () => {
+  it("formats the told time in the person's zone and scopes removal to the repeated subject while preserving other items", () => {
     const error = new Decision.Repeated({
       subject: mail,
       told: Time.EpochMillis.make(Date.parse("2026-12-11T15:01:00Z")),
@@ -100,7 +100,9 @@ describe("Decision.Repeated", () => {
     })
 
     expect(error.message).toContain("10:01 AM EST")
-    expect(error.message).toContain("remove this item from both the message text and `about`")
+    expect(error.message).toContain(`remove only content about ${mail}`)
+    expect(error.message).toContain("keeping all other items")
+    expect(error.message).toContain("specific item's subject")
   })
 })
 

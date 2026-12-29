@@ -74,9 +74,9 @@ List every changed, retired, and reviewed-but-skipped note.
 
 This happens in an interactive session after the user approves, never in the dream itself.
 
-1. Check that the patch still applies to the live vault (`git apply --check <patch>`). Notes may have changed since the run.
-2. Apply what applies cleanly. For a note that changed since the run, reconcile by hand: keep its newer fields, next actions, and evidence, and apply the dream's mature-history cleanup around them. Never replace current content with the dream's older version.
-3. Verify each changed note and its links, then commit (`dream: applied <run>`).
+1. When the user asks to review a dream, read its `report.md`, inspect `changes.patch` (and the `dream/<run>` commit stat), and run `git apply --check <patch>` against the live vault without applying it. Surface any unresolved facts or timing questions with their dated estimates and explicit vault limitations, confirm nothing has been applied yet, and wait for explicit approval.
+2. Once approved, apply what applies cleanly (`git apply <patch>`). For a note that changed since the run, reconcile by hand: keep its newer fields, next actions, and evidence, and apply the dream's mature-history cleanup around them. Never replace current content with the dream's older version. If the user confirmed or corrected a fact during review, record it with the date and `(chat)` provenance and remove stale contradictory prose.
+3. Verify each changed note, read back any hand-edited lines, confirm zero dangling `[[wikilinks]]` (including inbound links to retired notes), and commit (`dream: applied <run>`) with a clean working tree.
 4. If the user gives feedback on what the dream did or shouldn't have done, record the smallest reusable lesson in `calibration/ontology/dream.md` inside eld's home directory so future dreams learn from it.
 
 An approval covers that run only; it doesn't relax the rules for the next one.

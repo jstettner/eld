@@ -169,6 +169,10 @@ const bashFooter = Effect.fn("Upkeep.bashFooter")(function*(
   return Graph.bashFooter(notes, command, output, maxNotes)
 })
 
+const DIRECT = new Set(["read", "write", "edit", "grep", "find", "ls"])
+
+const snapshotsChanges = (toolName: string): boolean => !DIRECT.has(toolName)
+
 export const watch = (
   pi: ExtensionAPI,
   vault: Effect.Effect<Directory>,
@@ -199,7 +203,7 @@ export const watch = (
   })
 
   pi.on("tool_call", async (event) => {
-    if (event.toolName !== "bash") return
+    if (!snapshotsChanges(event.toolName)) return
 
     const root = await runtime.runPromise(vault)
 
@@ -227,7 +231,7 @@ export const watch = (
 
     const notes = await runtime.runPromise(
       Effect.gen(function*() {
-        if (event.toolName === "bash") {
+        if (snapshotsChanges(event.toolName)) {
           const start = before.get(event.toolCallId)
 
           before.delete(event.toolCallId)

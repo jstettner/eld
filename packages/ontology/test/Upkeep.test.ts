@@ -96,6 +96,51 @@ describe("Upkeep.watch", () => {
       expect(reading).toBeUndefined()
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
 
+  it.effect("checks vault notes written by extension tools outside write, edit, and bash", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const { root, vault, handlers } = yield* vaultIn
+      const [onCall] = handlers.get("tool_call") ?? []
+      const [onResult] = handlers.get("tool_result") ?? []
+
+      const invoke = (id: string, change: Effect.Effect<void>, isError = false) =>
+        Effect.gen(function*() {
+          const event = {
+            toolCallId: id,
+            toolName: "script_runner",
+            input: { code: "tools.write(...)" },
+            content: [{ type: "text", text: "" }],
+            isError
+          }
+
+          yield* Effect.promise(async () => onCall?.(event, { cwd: root }))
+          yield* change
+
+          return yield* Effect.promise(async () => onResult?.(event, { cwd: root }))
+        })
+
+      const bare = yield* invoke(
+        "ext-1",
+        fs.writeFileString(path.join(vault, "events", "Concert.md"), "# Concert\n\nBare body.\n").pipe(Effect.orDie)
+      )
+
+      const partialOnError = yield* invoke(
+        "ext-2",
+        fs.writeFileString(path.join(vault, "events", "Picnic.md"), picnic.replace("[[family]]", "[[outings]]")).pipe(
+          Effect.orDie
+        ),
+        true
+      )
+
+      const unchanged = yield* invoke("ext-3", Effect.void)
+
+      expect(JSON.stringify(bare)).toContain("events/Concert.md:")
+      expect(JSON.stringify(bare)).toContain("frontmatter")
+      expect(JSON.stringify(partialOnError)).toContain("tags/outings.md")
+      expect(unchanged).toBeUndefined()
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
   it.effect("tells the model what to fix after it writes a note that breaks the conventions", () =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
