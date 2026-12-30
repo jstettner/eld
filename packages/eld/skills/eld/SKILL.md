@@ -19,7 +19,8 @@ thinking level and tools. Nothing else from the account's pi setup loads.
 
 eld runs as whoever installed it: in the person's own account, or in one set up just for eld. Some things need the
 person, not you: installing apps, granting macOS permissions, admin changes, creating accounts and tokens, and
-pasting secrets. Tell them the exact steps instead of trying.
+pasting secrets. Tell them the exact steps instead of trying. Never read `secrets.json` or inspect credential or
+`apiKey` fields in configuration files when answering questions about setup or configuration.
 
 ## Where things are
 

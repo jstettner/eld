@@ -1,6 +1,20 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Clock, Console, Effect, Exit, Fiber, FileSystem, Latch, Layer, Option, Path, Ref, Schema } from "effect"
+import {
+  Clock,
+  Console,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  FileSystem,
+  Latch,
+  Layer,
+  Option,
+  Path,
+  Ref,
+  Schema
+} from "effect"
 import { Command } from "effect/cli"
 import { FetchHttpClient } from "effect/http"
 import { Rpc, RpcClient, RpcGroup } from "effect/rpc"
@@ -398,13 +412,14 @@ describe("Apple Reminders daemon relay", () => {
 
   it.live("daemon sensor polls directly without relay recursion and suppresses relayed writes without duplicate signals", () =>
     Effect.gen(function*() {
-      const { script } = yield* makeHelper()
+      const { script, readState } = yield* makeHelper()
       const { home, layer: homeLayer } = yield* makeHome(settingsFor(script, ["Eld"]))
       const storage = yield* Extension.storage(Config.NAME).pipe(Effect.provide(homeLayer))
       const emitted = yield* Ref.make<ReadonlyArray<Signal.Draft>>([])
       const firstPollDone = yield* Latch.make(false)
       const allowSecondPoll = yield* Latch.make(false)
       const secondPollDone = yield* Latch.make(false)
+      const pollInterval = 5
       let sleeps = 0
 
       const realClock = yield* Clock.Clock
@@ -416,7 +431,11 @@ describe("Apple Reminders daemon relay", () => {
         currentTimeNanos: realClock.currentTimeNanos,
         monotonicTimeNanosUnsafe: () => realClock.monotonicTimeNanosUnsafe(),
         monotonicTimeNanos: realClock.monotonicTimeNanos,
-        sleep: Effect.fn("Clock.sleep")(function*() {
+        sleep: Effect.fn("Clock.sleep")(function*(duration) {
+          if (!Duration.equals(duration, Duration.minutes(pollInterval))) {
+            return yield* realClock.sleep(duration)
+          }
+
           sleeps += 1
 
           if (sleeps === 1) {
@@ -439,7 +458,7 @@ describe("Apple Reminders daemon relay", () => {
         cancel: () => Effect.void
       }
 
-      const rawConfig = Settings.ExtensionConfig.make({ lists: ["Eld"], helper: script })
+      const rawConfig = Settings.ExtensionConfig.make({ lists: ["Eld"], pollEvery: pollInterval, helper: script })
 
       const watchFiber = yield* sensor.run(rawConfig, sensing).pipe(
         Effect.provideService(Clock.Clock, steppingClock),
@@ -460,6 +479,9 @@ describe("Apple Reminders daemon relay", () => {
       yield* secondPollDone.await
       yield* Fiber.interrupt(watchFiber)
 
+      const state = yield* readState()
+
+      expect(state.calls.map((call) => call.sub)).toEqual(["list", "add", "complete", "list"])
       expect(yield* Ref.get(emitted)).toEqual([])
     }).pipe(Effect.scoped, Effect.provide(services)))
 })

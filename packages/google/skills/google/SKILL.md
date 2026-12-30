@@ -33,6 +33,10 @@ Available via the `src/mail.ts` pi extension or `eld-google mail`:
 Queries use Gmail's search syntax: see [gmail-search](references/gmail-search.md). Keep searches narrow (`newer_than:2d`,
 `from:`, `in:inbox`) and read only the messages you need.
 
+When the person asks about the status of a commitment or follow-up involving email (such as emailing someone or waiting
+on a reply), search Gmail for that person or thread before answering, and scope any absence to the mailbox `@eld/google`
+can read (mail on another account that was not forwarded isn't visible).
+
 When `mail_attachment` / `mail attachment` returns a `path` (for images, scanned PDFs, other binaries, `out`, or
 `truncated: true` text), use `read` on that `path` to view images or page through large text.
 

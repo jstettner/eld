@@ -3,8 +3,9 @@
 Passwords and tokens live in `secrets.json` in eld's home (mode 600), not in `eld.json`. `eld.json` refers to them by
 name, so it can be read, shown and backed up whole.
 
-**Never read `secrets.json`, and never repeat a secret's value**, not even partly or to confirm it. Anything you read
-lands in this conversation's transcript, which is kept and backed up.
+**Never read `secrets.json`, and never repeat a secret's value**, not even partly or to confirm it. Likewise, never
+inspect credential or `apiKey` fields in configuration files when answering questions about setup or configuration.
+Anything you read lands in this conversation's transcript, which is kept and backed up.
 
 ## Referring to a secret
 
