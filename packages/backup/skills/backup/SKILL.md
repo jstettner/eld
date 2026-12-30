@@ -29,7 +29,7 @@ Add `backup` under `packages` in `eld.json`:
 
 | Key       |                                                                                                                                      |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `to`      | A private git repository, over HTTPS. It holds every conversation, so it must be private.                                            |
+| `to`      | A private git repository, over HTTPS. It holds your config, memory, calibration, and package data, so it must be private.            |
 | `token`   | A fine-grained token for that one repository, with only Contents: read and write, saved as a secret (`eld secret set backup-token`). |
 | `every`   | Minutes between backups. Default 240.                                                                                                |
 | `include` | Optional list of extra files or directories relative to `~` (such as `.pi/agent/web-search.json`), copied as-is without redaction.   |
@@ -61,13 +61,13 @@ These steps belong to the person:
 
 | In the backup                      | From                                                                                                                                                                                                                                                   |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `snapshot/home/`                   | eld's home: `eld.json`, `jobs/`, `sessions/` (every conversation), `runs/`, `state.json`, and whatever else is there, except `eld.log`                                                                                                                 |
+| `snapshot/home/`                   | eld's home: `eld.json`, `jobs/`, `state.json`, `calibration/`, `signals/`, `decisions.jsonl`, `memory/`, `workspaces/`, `packages/`, and whatever else is there, except `eld.log`, `eld.sock`, `secrets.json`, `sessions/`, and `runs/`                |
 | `snapshot/pi/`                     | `APPEND_SYSTEM.md` (the soul), `SYSTEM.md`, `settings.json`, `keybindings.json`, redacted `models.json` and `mcp.json`, and user-authored `extensions/`, `skills/`, `prompts/`, `themes/` (without nested `.git` or `node_modules`) from `~/.pi/agent` |
 | `snapshot/extra/<package>/<name>/` | what packages declare, such as ontology's vault, without its `.git`                                                                                                                                                                                    |
 | `snapshot/included/<path>`         | extra files or directories listed in `packages.backup.config.include` (relative to `~`, copied verbatim without nested `.git` or `node_modules`)                                                                                                       |
 | branches `<package>/<name>/*`      | that folder's git history                                                                                                                                                                                                                              |
 
-Never in it: `secrets.json`, pi's logins (`~/.pi/agent/auth.json`, `oauth.json`, `mcp-auth.json`), and transient pi
+Never in it: `secrets.json`, `eld.log`, `eld.sock`, `sessions/`, `runs/`, pi's logins (`~/.pi/agent/auth.json`, `oauth.json`, `mcp-auth.json`), and transient pi
 files (`models-store.json`, logs, locks, `bin/`, `npm/`, `git/`, `tmp/`, `sessions/`, `trust.json`, `crashes.json`).
 Secret references in `eld.json` and indirect references (`!command`, `$VAR`, `${VAR}`, `Bearer ${VAR}`) in
 `models.json` and `mcp.json` are kept as written; literal secrets in `eld.json`, `models.json`, and `mcp.json` are

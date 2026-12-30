@@ -8,7 +8,7 @@ import * as Archive from "../src/Archive.ts"
 import { account, exists, git, settled } from "./account.ts"
 
 describe("Archive", () => {
-  it.effect("takes eld's data, the soul and what packages declare, without secrets, logs or pi's login", () =>
+  it.effect("takes eld's data, the soul and what packages declare, without secrets, logs, transcripts or pi's login", () =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
@@ -22,7 +22,8 @@ describe("Archive", () => {
       expect(settings).toContain("<redacted>")
       expect(settings).not.toContain("hunter2")
       expect(yield* exists(path.join(staging, "home", "jobs", "brief.md"))).toBe(true)
-      expect(yield* exists(path.join(staging, "home", "sessions", "notes", "chat.jsonl"))).toBe(true)
+      expect(yield* exists(path.join(staging, "home", "sessions"))).toBe(false)
+      expect(yield* exists(path.join(staging, "home", "runs"))).toBe(false)
       expect(yield* exists(path.join(staging, "home", "eld.log"))).toBe(false)
       expect(yield* exists(path.join(staging, "pi", "APPEND_SYSTEM.md"))).toBe(true)
       expect(yield* exists(path.join(staging, "pi", "auth.json"))).toBe(false)

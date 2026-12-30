@@ -42,6 +42,7 @@ Put a thin wrapper on your `PATH` (for example `~/.local/bin/eld-backup`):
 exec node /opt/eld/packages/backup/src/bin.ts "$@"
 ```
 
-Secrets (`secrets.json`), pi logins (`auth.json`, `oauth.json`, `mcp-auth.json`), and transient pi caches/binaries are
-never backed up, and literal secrets in `eld.json`, `models.json`, and `mcp.json` are redacted before staging. See
-[`skills/backup/SKILL.md`](skills/backup/SKILL.md) for remote ruleset setup and restore steps.
+Secrets (`secrets.json`), transcripts (`sessions/`, `runs/`), pi logins (`auth.json`, `oauth.json`, `mcp-auth.json`),
+and transient pi caches/binaries are never backed up, and literal secrets in `eld.json`, `models.json`, and `mcp.json`
+are redacted before staging. See [`skills/backup/SKILL.md`](skills/backup/SKILL.md) for remote ruleset setup and restore
+steps.

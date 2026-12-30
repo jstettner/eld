@@ -44,7 +44,7 @@ const INCLUDED = "included"
 
 export const EXTRA = "extra"
 
-const LEFT_OUT = new Set(["eld.log", "eld.sock", "secrets.json", "eld.json"])
+const LEFT_OUT = new Set(["eld.log", "eld.sock", "secrets.json", "eld.json", "sessions", "runs"])
 
 const BACKUP_NAME = Extension.Name.make("backup")
 
