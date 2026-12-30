@@ -88,9 +88,6 @@ Tags: [[finances]]
 # Ben Hollis
 
 The user's accountant, at [[Hollis & Grant]].
-
-## Log
-- 2026-11-23 advised filing an extension in March (chat)
 ```
 
 - Frontmatter is exactly `created` and `aliases`. `created` is the date and time now, from the timestamp on the
@@ -112,8 +109,9 @@ The user's accountant, at [[Hollis & Grant]].
 - Tasks add `Status:` (`open`, `waiting on <who>`, or `done`), `Due:` (`YYYY-MM-DD`, or a time with an offset) and
   `Remind:` (an ISO time with an offset, such as `2026-11-27T09:00:00-05:00`) under `Tags:`.
 - Prose at the top is current understanding: rewrite it freely as things change.
-- The Log is selective history, oldest first: decisions, corrections, outcomes, provenance. See
-  [log](references/log.md) before adding bullets.
+- `## Log` is optional: omit it on a new note until there is a real dated bullet (`- 2026-11-23 advised filing an
+  extension in March (chat)`). The Log is selective history, oldest first: decisions, corrections, outcomes,
+  provenance. See [log](references/log.md) before adding bullets.
 
 ## People and identity
 
@@ -129,6 +127,9 @@ The user's accountant, at [[Hollis & Grant]].
 ## Tasks and reminders
 
 - "What do I need to do?" comes from `rg "^Status:" tasks/` and the `Due:`/`Remind:` lines.
+- When asked about the status of a task involving an external exchange (sending a message, awaiting a reply, or
+  checking a delivery), check the session's live communication or source tools alongside the task note rather than
+  assuming no reply or closing the task from the note alone.
 - To remind the user (or whenever they make a time-specific commitment they expect a ping for), set `Remind:` with an
   explicit UTC offset on the open task; `Due:` alone is only a deadline and never triggers a text. Read the task back
   and verify `Remind:` before confirming, and if scheduling fails say so rather than falling back to an external

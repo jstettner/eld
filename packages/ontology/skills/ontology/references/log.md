@@ -8,4 +8,4 @@ The Log is selective history, not a record of every observation or edit.
 - Bullets are oldest first, newest last, appended at the end of the Log. Use the date you learned or decided it, mentioning older event dates inside the bullet. Never invent times or backdate.
 - Add a source in parentheses only when provenance matters (`<source>:<id>`, `session:<id>`, or a URL). Never invent or approximate one.
 - A substantive correction is a new bullet stating what changed ("previously X, actually Y"). Never rewrite old claims. Filling in an unknown detail or adding a tag is ordinary enrichment, not a correction.
-- Omit an empty Log section.
+- Omit `## Log` when empty; add the heading only once the note has a real dated bullet (for example, `- 2026-11-23 advised filing an extension in March (chat)`).
