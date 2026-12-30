@@ -43,6 +43,7 @@ export const settled = Effect.fn(
 
     yield* fs.makeDirectory(home.jobs, { recursive: true })
     yield* fs.makeDirectory(path.join(home.sessions, "notes"), { recursive: true })
+    yield* fs.makeDirectory(path.join(home.runs, "brief"), { recursive: true })
     yield* fs.makeDirectory(agent, { recursive: true })
     yield* fs.makeDirectory(notes)
 
@@ -63,6 +64,7 @@ export const settled = Effect.fn(
     yield* fs.writeFileString(home.settings, JSON.stringify(settings))
     yield* fs.writeFileString(path.join(home.jobs, "brief.md"), "---\nevery: 60\n---\nGo.\n")
     yield* fs.writeFileString(path.join(home.sessions, "notes", "chat.jsonl"), "{}\n")
+    yield* fs.writeFileString(path.join(home.runs, "brief", "run.jsonl"), "{}\n")
     yield* fs.writeFileString(path.join(home.root, "eld.log"), "log\n")
     yield* fs.writeFileString(path.join(agent, "APPEND_SYSTEM.md"), "You are eld.\n")
     yield* fs.writeFileString(path.join(agent, "auth.json"), "{\"token\":\"secret\"}\n")
