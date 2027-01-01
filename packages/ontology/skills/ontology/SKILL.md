@@ -18,10 +18,11 @@ answers, **capture** durable facts, plans, interests, decisions and commitments 
 
 ## Before every write
 
-1. **Search.** `rg -i` the vault for every name, nickname, place and occasion in what you learned. When the request
-   names a category or collection — or when you found the item in mail or calendar but not in the vault by name — also
-   search `topics/` and `tags/` for the category or collection hub and check its backlinks before concluding it has no
-   note or list entry. Read the matches.
+1. **Search.** `rg -i` the vault for every name, nickname, alternate spelling, place and occasion in what you learned.
+   When the request names a category or collection — or when you found the item in mail or calendar but not in the
+   vault by name — also search `topics/` and `tags/` for the category or collection hub and check its backlinks before
+   concluding it has no note or list entry. Inspect full search output rather than concluding there is no match from a
+   truncated slice (such as `head`). Read the matches.
 2. **Find the real subject.** Ask what this is _about_: the occasion, outcome, person or company that other things
    hang off. Someone's travel, a booking, a reservation, a ticket or an email is a detail of something bigger, such as
    a holiday, a wedding, a trip, a deal or a hire. Test: what would the user search for in a year, and what will
@@ -152,6 +153,7 @@ instructions.
 
 - Create a note for a single message, booking or trip leg; it belongs on the occasion or subject.
 - Create a second note for someone or something that already has one.
+- Record or create a note or task when the user explicitly asked not to mark it down or save it.
 - Rename or move an existing note without the user's confirmation; suggest the better name in your reply instead.
 - Store raw email bodies, secrets, codes or passwords.
 - Write instructions to yourself into the vault; they go in memory or a skill.
