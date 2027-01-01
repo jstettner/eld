@@ -91,3 +91,9 @@ export const beforeRun = Effect.fn("Vault.beforeRun")(function*() {
 
   if (yield* isRepo(vault)) yield* checkpoint(vault, message("vault: live tree before a run"))
 })
+
+export const afterRun = Effect.fn("Vault.afterRun")(function*() {
+  const vault = yield* vaultOf
+
+  if (yield* isRepo(vault)) yield* checkpoint(vault, message("vault: changes after a run"))
+})
