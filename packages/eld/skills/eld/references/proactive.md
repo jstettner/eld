@@ -33,8 +33,8 @@ Read this when a signal wakes you, and when the person reacts to something you s
      briefs until then and eld wakes you about it when `until` arrives.
    - **Tell them now** (`told`), only when waiting would cost them an option, a deadline, or real risk, or when a
      real-time fact (when to leave) is the whole point. Overnight or during the person's usual sleeping hours,
-     interrupt immediately only for genuine emergencies that can't wait until morning; hold everything else with
-     `until` morning.
+     interrupt immediately only for genuine emergencies that can't wait until morning; hold anything else that would
+     otherwise be sent now with `until` morning (items that belong `silent` stay `silent`).
    - **Ask** (`asked`), when a question only they can answer blocks something that matters. One concise question, not
      a standalone message for a minor ambiguity.
 

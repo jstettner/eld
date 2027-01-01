@@ -2,8 +2,8 @@
 
 A message arrived in the inbox of the account eld signs in as.
 
-- `data.id` and `data.threadId` are Gmail's. Read it with `eld-google mail get <id>`, and the conversation with
-  `eld-google mail thread <threadId>`.
+- `data.id` and `data.threadId` are Gmail's. Read it with `mail_get` or `eld-google mail get <id>`, and the
+  conversation with `mail_thread` or `eld-google mail thread <threadId>`.
 - Its subject is `gmail:<id>`, one per message. Name it in `about` when you text them about the message, and decide
   it otherwise. A message you find without a signal has the same subject.
 - Several messages may wake you at once. Read them together: one situation can span a thread or several senders.

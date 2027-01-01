@@ -52,6 +52,10 @@ export const attach = (pi: ExtensionAPI, homeLayer: Layer.Layer<Home>) => {
         Effect.andThen(ArchiveFiles.sync()),
         Effect.catch((error) =>
           Effect.logWarning("closed tasks weren't archived").pipe(Effect.annotateLogs({ reason: error.message }))
+        ),
+        Effect.andThen(Vault.afterRun()),
+        Effect.catch((error) =>
+          Effect.logWarning("the vault wasn't checkpointed").pipe(Effect.annotateLogs({ reason: error.message }))
         )
       )
     )

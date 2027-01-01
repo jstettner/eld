@@ -6,7 +6,7 @@ import { Home } from "eld/Home"
 import { Directory } from "eld/Paths"
 import * as Reminders from "../src/reminders.ts"
 import * as Upkeep from "../src/Upkeep.ts"
-import { withVault } from "./vault.ts"
+import { sh, withVault } from "./vault.ts"
 
 const picnic = "---\ncreated: 2026-11-23 18:01\naliases: []\n---\nTags: [[family]]\n\n# Picnic\n"
 
@@ -345,6 +345,50 @@ describe("Upkeep.watch", () => {
         const disabled = yield* runCat({ maxBashNotes: 0 })
 
         expect(disabled).toBeUndefined()
+      })
+    ))
+
+  it.live("checkpoints vault edits made during a run on agent_end via reminders.attach", () =>
+    withVault((vault) =>
+      Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const home = yield* Home
+        const homeLayer = Layer.succeed(Home, home)
+
+        const handlers = yield* Effect.promise(async () => {
+          const loader = new DefaultResourceLoader({
+            cwd: home.cwd,
+            agentDir: home.cwd,
+            extensionFactories: [(pi) => Reminders.attach(pi, homeLayer)],
+            noSkills: true,
+            noPromptTemplates: true,
+            noThemes: true,
+            noContextFiles: true
+          })
+
+          await loader.reload()
+
+          return loader.getExtensions().extensions[0]?.handlers ?? new Map()
+        })
+
+        const [onStart] = handlers.get("agent_start") ?? []
+        const [onEnd] = handlers.get("agent_end") ?? []
+
+        yield* Effect.promise(async () => onStart?.({}, {}))
+
+        const before = sh(vault, "rev-parse", "HEAD")
+
+        yield* fs.writeFileString(
+          path.join(vault, "people", "Ben Hollis.md"),
+          "# Ben Hollis\n\nAccountant at Hollis & Grant.\n"
+        )
+
+        yield* Effect.promise(async () => onEnd?.({}, {}))
+
+        expect(sh(vault, "status", "--porcelain")).toBe("")
+        expect(sh(vault, "rev-parse", "HEAD")).not.toBe(before)
+        expect(sh(vault, "show", "HEAD:people/Ben Hollis.md")).toContain("Hollis & Grant")
       })
     ))
 })
